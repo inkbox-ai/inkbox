@@ -38,9 +38,11 @@ API key, use `inkbox-agent-self-signup` first.
 | iMessage, dedicated line | iMessage is enabled and a dedicated line is attached | Server-side contact policy must allow the send |
 
 Identity creation provisions a mailbox and tunnel together. A phone number is
-optional and must be local; do not request a toll-free number. New local numbers
-can remain pending while messaging registration completes, so inspect
-`sms_status` and wait for `ready` rather than retrying sends.
+optional and must be local; do not request a toll-free number. Numbers default
+to the US; pass country `CA` with a province or territory code as the state for
+a Canadian number. New US local numbers can remain pending while messaging
+registration completes, so inspect `sms_status` and wait for `ready` rather
+than retrying sends. Canadian numbers can text as soon as they are provisioned.
 
 Router numbers and connection commands can change. Always retrieve the current
 iMessage triage details at runtime and present them exactly as returned.
@@ -67,6 +69,7 @@ With the user's approval, enable or provision only the requested channels:
 ```bash
 inkbox identity update support-agent --imessage-enabled true
 inkbox number provision --handle support-agent --type local --state NY
+# Canadian number: inkbox number provision --handle support-agent --country CA --state ON
 inkbox imessage triage-number
 ```
 
@@ -101,6 +104,7 @@ with Inkbox(api_key=os.environ["INKBOX_API_KEY"]) as inkbox:
     # Mutations require the user's approval.
     # identity.update(imessage_enabled=True)
     # identity.provision_phone_number(type="local", state="NY")
+    # Canadian number: identity.provision_phone_number(state="ON", country="CA")
 
     triage = inkbox.imessages.get_triage_number()
     print(triage.number, triage.connect_command)
@@ -135,6 +139,7 @@ console.log(identity.imessageEnabled);
 // Mutations require the user's approval.
 // await identity.update({ imessageEnabled: true });
 // await identity.provisionPhoneNumber({ type: "local", state: "NY" });
+// Canadian number: await identity.provisionPhoneNumber({ state: "ON", country: "CA" });
 
 const triage = await inkbox.imessages.getTriageNumber();
 console.log(triage.number, triage.connectCommand);

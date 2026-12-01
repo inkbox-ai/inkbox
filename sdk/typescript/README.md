@@ -1442,6 +1442,8 @@ const number = await inkbox.phoneNumbers.get("phone-number-uuid");
 // Provision a new number
 const num   = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot" }); // local by default
 const inNy  = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot", state: "NY" });
+// Canadian local number: state takes a province or territory code
+const inOn  = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot", state: "ON", country: "CA" });
 
 // Update incoming call behaviour
 await inkbox.phoneNumbers.update(num.id, {

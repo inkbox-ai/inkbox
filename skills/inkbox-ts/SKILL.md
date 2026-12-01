@@ -95,6 +95,8 @@ console.log(identity.tunnel?.publicHost);      // e.g. "sales-agent.inkboxwire.c
 
 // Phone numbers are still opt-in
 const phone = await identity.provisionPhoneNumber({ type: "local", state: "NY" });  // local only; toll_free is rejected (422)
+// Canadian local number: country "CA" and a province or territory code
+// const phone = await identity.provisionPhoneNumber({ state: "ON", country: "CA" });
 console.log(phone.number);                     // e.g. "+12125551234"
 
 // Release the phone number (vendor + local)
@@ -1008,6 +1010,7 @@ await inkbox.createIdentity("sales-bot-2", { sendingDomain: null });
 const numbers = await inkbox.phoneNumbers.list();
 const number  = await inkbox.phoneNumbers.get("phone-number-uuid");
 const num     = await inkbox.phoneNumbers.provision({ agentHandle: "my-agent", type: "local", state: "NY" });  // local only; toll_free is rejected (422)
+const numCa   = await inkbox.phoneNumbers.provision({ agentHandle: "my-agent", state: "ON", country: "CA" });  // Canadian local number; country defaults to "US"
 
 await inkbox.phoneNumbers.update(num.id, {
   incomingCallAction: "webhook",               // also auto_accept, auto_reject, hosted_agent, or forward

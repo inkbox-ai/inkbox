@@ -875,7 +875,8 @@ inkbox number get <id>                       # Get phone number details
 inkbox number provision                      # Provision a new number
   --handle <handle>                          #   Agent handle (required)
   --type <type>                              #   local (default); toll_free is no longer offered (422)
-  --state <state>                            #   US state abbreviation (for local)
+  --state <state>                            #   State or province code (e.g. NY, or ON with --country CA)
+  --country <country>                        #   US (default) or CA
 inkbox number update <id>                    # Update phone number config
   --incoming-call-action <action>            #   auto_accept, auto_reject, webhook,
                                              #     or hosted_agent (needs no URL)

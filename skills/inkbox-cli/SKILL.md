@@ -744,11 +744,12 @@ inkbox mailbox rules delete <rule-id> --mailbox <email>                         
 inkbox number list
 inkbox number get <id>
 inkbox number provision --handle <handle> [--type local] [--state NY]   # local only; toll_free is rejected (422)
+inkbox number provision --handle <handle> --country CA --state ON       # Canadian local number
 inkbox number update <id> [--incoming-call-action auto_accept|auto_reject|webhook|hosted_agent|forward] [--forward-to-phone <number> | --forward-to-sip <uri>] [--filter-mode whitelist|blacklist] ...
 inkbox number release <number-id>
 ```
 
-Use `--state` only when provisioning a local number. Phone-number rows also carry `filterMode` / `agentIdentityId`; `number update --filter-mode` is the **deprecated** channel path (admin-only; prints a stderr note when the value changes). Prefer `inkbox identity update <handle> --phone-filter-mode whitelist|blacklist`.
+Use `--state` only when provisioning a local number. `--country` is `US` (default) or `CA`; with `CA`, `--state` takes a province or territory code. Canadian numbers can send and receive texts as soon as they are provisioned. Phone-number rows also carry `filterMode` / `agentIdentityId`; `number update --filter-mode` is the **deprecated** channel path (admin-only; prints a stderr note when the value changes). Prefer `inkbox identity update <handle> --phone-filter-mode whitelist|blacklist`.
 
 ### Number Contact Rules (`inkbox number rules …`) — DEPRECATED
 

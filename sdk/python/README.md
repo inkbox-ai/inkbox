@@ -1332,6 +1332,8 @@ number = inkbox.phone_numbers.get("phone-number-uuid")
 # Provision a new number
 number = inkbox.phone_numbers.provision(agent_handle="sales-bot")  # local by default
 in_ny  = inkbox.phone_numbers.provision(agent_handle="sales-bot", state="NY")
+# Canadian local number: state takes a province or territory code
+in_on  = inkbox.phone_numbers.provision(agent_handle="sales-bot", state="ON", country="CA")
 
 # Update incoming call behaviour
 inkbox.phone_numbers.update(

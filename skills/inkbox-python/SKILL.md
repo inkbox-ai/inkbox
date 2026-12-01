@@ -96,6 +96,8 @@ print(identity.tunnel.public_host)       # e.g. "sales-agent.inkboxwire.com"
 
 # Phone numbers are still opt-in
 phone = identity.provision_phone_number(type="local", state="NY")  # local only; toll_free is rejected (422)
+# Canadian local number: country="CA" and a province or territory code
+# phone = identity.provision_phone_number(state="ON", country="CA")
 print(phone.number)                      # e.g. "+12125551234"
 
 # Release the phone number (vendor + local)
@@ -1022,6 +1024,7 @@ inkbox.create_identity("sales-bot-2", sending_domain=None)
 numbers = inkbox.phone_numbers.list()
 number  = inkbox.phone_numbers.get("phone-number-uuid")
 number  = inkbox.phone_numbers.provision(agent_handle="my-agent", type="local", state="NY")  # local only; toll_free is rejected (422)
+number  = inkbox.phone_numbers.provision(agent_handle="my-agent", state="ON", country="CA")  # Canadian local number; country defaults to "US"
 
 inkbox.phone_numbers.update(
     number.id,
