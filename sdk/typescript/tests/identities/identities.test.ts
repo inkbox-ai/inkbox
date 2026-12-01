@@ -84,6 +84,22 @@ describe("IdentitiesResource.create", () => {
     expect(identity.emailAddress).toBe("sales.team@inkboxmail.com");
   });
 
+  it("sends country for a Canadian phone number", async () => {
+    const http = mockHttp();
+    vi.mocked(http.post).mockResolvedValue(RAW_IDENTITY);
+    const res = new IdentitiesResource(http);
+
+    await res.create({
+      agentHandle: HANDLE,
+      phoneNumber: { type: "local", state: "ON", country: "CA" },
+    });
+
+    expect(http.post).toHaveBeenCalledWith("/", {
+      agent_handle: HANDLE,
+      phone_number: { type: "local", state: "ON", country: "CA" },
+    });
+  });
+
   it.each([
     { incomingCallAction: "forward" as const, forwardingTargetType: "phone" as const },
     { incomingCallAction: "forward" as const, forwardingTargetType: "sip" as const },

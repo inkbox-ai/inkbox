@@ -191,6 +191,21 @@ describe("AgentIdentity channel management", () => {
     expect(phone).toEqual(PARSED_PHONE);
   });
 
+  it("provisionPhoneNumber forwards country and province", async () => {
+    const ink = mockInkbox();
+    vi.mocked(ink._numbers.provision).mockResolvedValue(undefined as never);
+    vi.mocked(ink._idsResource.get).mockResolvedValue(makeData());
+    const identity = new AgentIdentity(makeData({ phoneNumber: null }), ink);
+
+    await identity.provisionPhoneNumber({ state: "ON", country: "CA" });
+
+    expect(ink._numbers.provision).toHaveBeenCalledWith({
+      agentHandle: "sales-agent",
+      state: "ON",
+      country: "CA",
+    });
+  });
+
   it("releasePhoneNumber releases the linked number", async () => {
     const ink = mockInkbox();
     vi.mocked(ink._idsResource.releasePhoneNumber).mockResolvedValue(undefined);

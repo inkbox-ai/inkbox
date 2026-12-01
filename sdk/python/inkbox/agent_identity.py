@@ -546,19 +546,27 @@ class AgentIdentity:
     ## Channel management
 
     def provision_phone_number(
-        self, *, type: str = "local", state: str | None = None
+        self,
+        *,
+        type: str = "local",
+        state: str | None = None,
+        country: str | None = None,
     ) -> IdentityPhoneNumber:
         """Provision a new phone number and link it to this identity.
 
         Args:
             type: Number type to provision. Only ``"local"`` is supported. Defaults to ``"local"``.
-            state: US state abbreviation (e.g. ``"NY"``) to request a number in that state.
+            state: State or province code to request a number in. A US state
+                (e.g. ``"NY"``) by default, or a Canadian province or territory
+                (e.g. ``"ON"``) when ``country`` is ``"CA"``.
+            country: ``"US"`` (the default when omitted) or ``"CA"`` for a
+                Canadian local number.
 
         Returns:
             The newly provisioned and linked phone number.
         """
         self._inkbox._numbers.provision(
-            agent_handle=self.agent_handle, type=type, state=state
+            agent_handle=self.agent_handle, type=type, state=state, country=country
         )
         data = self._inkbox._ids_resource.get(self.agent_handle)
         self._phone_number = data.phone_number

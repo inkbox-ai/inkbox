@@ -143,7 +143,10 @@ impl PhoneNumbersResource {
         Ok(serde_json::from_value(data)?)
     }
 
-    /// Provision a new phone number and link it to an agent identity.
+    /// Provision a new US phone number and link it to an agent identity.
+    ///
+    /// Use [`provision_with_country`](Self::provision_with_country) to
+    /// request a Canadian number.
     ///
     /// # Arguments
     /// * `agent_handle` - Handle of the agent identity to assign this number to.
@@ -159,11 +162,39 @@ impl PhoneNumbersResource {
         type_: &str,
         state: Option<&str>,
     ) -> Result<PhoneNumber> {
+        self.provision_with_country(agent_handle, type_, state, None)
+    }
+
+    /// Provision a new phone number in a given country and link it to an
+    /// agent identity.
+    ///
+    /// # Arguments
+    /// * `agent_handle` - Handle of the agent identity to assign this number to.
+    /// * `type_` - Number type to provision. Only `"local"` is supported.
+    /// * `state` - State or province code to request a number in: a US state
+    ///   (e.g. `"NY"`) by default, or a Canadian province or territory
+    ///   (e.g. `"ON"`) when `country` is `"CA"`.
+    /// * `country` - `"US"` (the default when `None`) or `"CA"` for a Canadian
+    ///   local number. Canadian numbers can send and receive texts as soon as
+    ///   they are provisioned. `None` omits the field from the request.
+    ///
+    /// # Returns
+    /// The provisioned phone number.
+    pub fn provision_with_country(
+        &self,
+        agent_handle: &str,
+        type_: &str,
+        state: Option<&str>,
+        country: Option<&str>,
+    ) -> Result<PhoneNumber> {
         let mut body = Map::new();
         body.insert("agent_handle".into(), agent_handle.into());
         body.insert("type".into(), type_.into());
         if let Some(s) = state {
             body.insert("state".into(), s.into());
+        }
+        if let Some(c) = country {
+            body.insert("country".into(), c.into());
         }
         let data = self.http.post(BASE, Some(&body), crate::http::NO_QUERY)?;
         Ok(serde_json::from_value(data)?)

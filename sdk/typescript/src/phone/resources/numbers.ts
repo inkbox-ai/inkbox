@@ -94,12 +94,18 @@ export class PhoneNumbersResource {
    *
    * @param options.agentHandle - Handle of the agent identity to assign this number to.
    * @param options.type - Number type to provision. Only `"local"` is supported. Defaults to `"local"`.
-   * @param options.state - US state abbreviation (e.g. `"NY"`) to request a number in that state.
+   * @param options.state - State or province code to request a number in: a US state
+   *   (e.g. `"NY"`) by default, or a Canadian province or territory (e.g. `"ON"`)
+   *   when `country` is `"CA"`.
+   * @param options.country - `"US"` (the default when omitted) or `"CA"` for a
+   *   Canadian local number. Canadian numbers can send and receive texts as soon
+   *   as they are provisioned.
    */
   async provision(options: {
     agentHandle: string;
     type?: string;
     state?: string;
+    country?: string;
   }): Promise<PhoneNumber> {
     const body: Record<string, unknown> = {
       agent_handle: options.agentHandle,
@@ -107,6 +113,9 @@ export class PhoneNumbersResource {
     };
     if (options.state !== undefined) {
       body["state"] = options.state;
+    }
+    if (options.country !== undefined) {
+      body["country"] = options.country;
     }
     const data = await this.http.post<RawPhoneNumber>(BASE, body);
     return parsePhoneNumber(data);

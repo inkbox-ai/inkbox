@@ -128,6 +128,39 @@ describe("PhoneNumbersResource.provision", () => {
     expect(number.type).toBe("local");
   });
 
+  it("omits country when not given", async () => {
+    const http = mockHttp();
+    vi.mocked(http.post).mockResolvedValue(RAW_PHONE_NUMBER);
+    const res = new PhoneNumbersResource(http);
+
+    await res.provision({ agentHandle: "sales-agent", state: "NY" });
+
+    const [, body] = vi.mocked(http.post).mock.calls[0] as [string, Record<string, unknown>];
+    expect("country" in body).toBe(false);
+  });
+
+  it("sends country and province for Canadian numbers", async () => {
+    const http = mockHttp();
+    vi.mocked(http.post).mockResolvedValue({
+      ...RAW_PHONE_NUMBER,
+      number: "+14165550123",
+      country: "CA",
+      state: "ON",
+    });
+    const res = new PhoneNumbersResource(http);
+
+    const number = await res.provision({ agentHandle: "sales-agent", state: "ON", country: "CA" });
+
+    expect(http.post).toHaveBeenCalledWith("/numbers", {
+      agent_handle: "sales-agent",
+      type: "local",
+      state: "ON",
+      country: "CA",
+    });
+    expect(number.country).toBe("CA");
+    expect(number.state).toBe("ON");
+  });
+
 });
 
 describe("PhoneNumbersResource.release", () => {
