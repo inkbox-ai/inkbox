@@ -40,7 +40,7 @@ export interface BundleOffer {
 export interface BundleAgreement {
   id: string; code: BundleCode; name: string; line_kind: "voip" | "imessage"; monthly_amount: string;
   status: string; paid_through: string | null; cancel_at_period_end: boolean; change_pending: boolean;
-  /** ISO-8601 time the line stops instead of renewing; null when it renews. */
+  /** ISO-8601 time the line stops instead of renewing. Null or omitted means no confirmed end date. */
   ends_at?: string | null;
 }
 export interface LineBundlesResponse {

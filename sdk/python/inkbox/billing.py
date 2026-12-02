@@ -104,7 +104,7 @@ class BundleAgreement(TypedDict):
     cancel_at_period_end: bool
     change_pending: bool
     ends_at: NotRequired[str | None]
-    """ISO-8601 time the line stops instead of renewing, or None when it renews."""
+    """ISO-8601 time the line stops instead of renewing. None or omitted means no confirmed end date."""
 
 
 class LineBundlesResponse(TypedDict):

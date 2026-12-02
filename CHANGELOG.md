@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- Line-bundle agreements and quotes include `ends_at` in Python, TypeScript and Rust: the ISO-8601 time a line stops instead of renewing. On an agreement, null or omitted means there's no confirmed end date. It doesn't guarantee that the line renews.
+
+### Compatibility
+
+- Rust: `BundleAgreement` and `BundleQuote` have a new `ends_at: Option<String>` field. JSON deserialization stays backward-compatible (a missing field becomes `None`), but code that builds either struct with a struct literal must now set it, for example `ends_at: None`.
+
 ## 0.7.43
 
 ### Changed

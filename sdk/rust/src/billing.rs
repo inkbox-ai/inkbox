@@ -113,7 +113,8 @@ pub struct BundleAgreement {
     pub paid_through: Option<String>,
     pub cancel_at_period_end: bool,
     pub change_pending: bool,
-    /// ISO-8601 time the line stops instead of renewing; `None` when it renews.
+    /// ISO-8601 time the line stops instead of renewing. `None` (null or omitted) means
+    /// no confirmed end date.
     #[serde(default)]
     pub ends_at: Option<String>,
 }

@@ -76,7 +76,7 @@ it.each([true, false])("saves edits to a listed alert without response-only fiel
   expect(JSON.parse(String(fetch.mock.calls[1][1].body))).toEqual({ metric: "identities", threshold: 80, enabled: false, mailbox_id: null });
 });
 
-it("returns line bundle end dates when present and null when the line renews", async () => {
+it("returns line bundle end dates when present and null when there is no confirmed end", async () => {
   const agreement = { id: "a3f22fcb-d805-4811-830c-2c61c3da5316", code: "personal_imessage_line_bundle", name: "iMessage line",
     line_kind: "imessage", monthly_amount: "50", status: "active", paid_through: "2026-12-31T00:00:00Z",
     cancel_at_period_end: true, change_pending: false };

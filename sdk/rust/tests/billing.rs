@@ -166,15 +166,15 @@ fn line_bundle_end_dates_deserialize_when_present_null_or_absent() {
         "line_kind":"imessage", "monthly_amount":"50", "status":"active",
         "paid_through":"2026-12-31T00:00:00Z", "cancel_at_period_end":true, "change_pending":false})
     };
-    let (ending, renewing, legacy) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let (ending, open_ended, legacy) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
     let mut ending_body = agreement(ending);
     ending_body["ends_at"] = json!("2026-12-31T00:00:00Z");
-    let mut renewing_body = agreement(renewing);
-    renewing_body["ends_at"] = json!(null);
+    let mut open_ended_body = agreement(open_ended);
+    open_ended_body["ends_at"] = json!(null);
     let list = server.mock(|when, then| {
         when.method(GET).path("/api/v1/billing/line-bundles");
         then.status(200).json_body(
-            json!({"offers":[], "agreements":[ending_body, renewing_body, agreement(legacy)],
+            json!({"offers":[], "agreements":[ending_body, open_ended_body, agreement(legacy)],
             "voice_seconds_remaining":0, "messages_remaining":0}),
         );
     });
