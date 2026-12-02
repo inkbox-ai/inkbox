@@ -113,6 +113,9 @@ pub struct BundleAgreement {
     pub paid_through: Option<String>,
     pub cancel_at_period_end: bool,
     pub change_pending: bool,
+    /// ISO-8601 time the line stops instead of renewing; `None` when it renews.
+    #[serde(default)]
+    pub ends_at: Option<String>,
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct LineBundlesResponse {
@@ -135,6 +138,9 @@ pub struct BundleQuote {
     pub voice_seconds: i64,
     pub messages: i64,
     pub period_end: String,
+    /// ISO-8601 time the quoted line would stop instead of renewing; `None` when it renews.
+    #[serde(default)]
+    pub ends_at: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]

@@ -57,6 +57,22 @@ def test_line_bundle_purchase_retry_and_lifecycle_paths():
     assert http.post.call_args.args == (f"/billing/line-bundles/{key}/resume",)
 
 
+def test_line_bundle_end_dates_are_returned_when_present_or_null():
+    http = MagicMock()
+    resource = BillingResource(http)
+    http.get.return_value = {"offers": [], "voice_seconds_remaining": 0, "messages_remaining": 0, "agreements": [
+        {"id": "a3f22fcb-d805-4811-830c-2c61c3da5316", "ends_at": "2026-12-31T00:00:00Z"},
+        {"id": "b7cde7d9-cf46-53c3-84fd-259a878c9874", "ends_at": None},
+    ]}
+    agreements = resource.line_bundles()["agreements"]
+    assert agreements[0].get("ends_at") == "2026-12-31T00:00:00Z"
+    assert agreements[1].get("ends_at") is None
+    http.post.return_value = {"period_end": "2026-12-31T00:00:00Z", "ends_at": "2026-12-31T00:00:00Z"}
+    assert resource.quote_line_bundle("voip_line_bundle").get("ends_at") == "2026-12-31T00:00:00Z"
+    http.post.return_value = {"period_end": "2026-12-31T00:00:00Z", "ends_at": None}
+    assert resource.quote_line_bundle("voip_line_bundle").get("ends_at") is None
+
+
 def test_usage_alert_disable_and_restore_default():
     http = MagicMock()
     resource = BillingResource(http)
