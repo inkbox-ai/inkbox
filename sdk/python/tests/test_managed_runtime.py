@@ -145,6 +145,36 @@ def test_inbox_latest_failure_clears_only_after_a_later_agent_turn_completes(tmp
         assert inbox.latest_failure() is None
         failed = run(7, completed=False, failure="model_quota_exceeded")
         assert inbox.latest_failure()["event_id"] == failed
+        # A companion delivery that is itself the agent turn says so explicitly.
+        run(8, scope="conversation", completed=True, agent_turn=True)
+        assert inbox.latest_failure() is None
+        failed = run(9, completed=False, failure="model_auth_failed")
+        run(10, completed=True, agent_turn=False)
+        assert inbox.latest_failure()["event_id"] == failed
+    finally:
+        inbox.close()
+
+
+def test_inbox_sender_rejection_is_not_cleared_by_later_turns(tmp_path):
+    activation = str(uuid4())
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        def run(number, **outcome):
+            inbox.accept(event(activation, number))
+            identifier, _ = inbox.claim()
+            assert inbox.finish(identifier, **outcome)
+            time.sleep(0.01)
+            return identifier
+
+        rejected = run(1, completed=False, failure="native_sender_not_authorized")
+        run(2, completed=True)
+        assert inbox.latest_failure()["event_id"] == rejected
+        failed = run(3, completed=False, failure="model_unavailable")
+        assert inbox.latest_failure()["event_id"] == failed
+        run(4, completed=True)
+        assert inbox.latest_failure()["event_id"] == rejected
+        with pytest.raises(InboxError):
+            inbox.finish(rejected, completed=True, agent_turn="yes")
     finally:
         inbox.close()
 

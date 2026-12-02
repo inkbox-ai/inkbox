@@ -34,6 +34,8 @@ FAILURE_CODES = frozenset({
     'model_auth_failed',
     'model_unavailable',
 })
+# Failures a later completed agent turn clears; a sender rejection stays until it is replaced.
+_RECOVERABLE = ('model_quota_exceeded', 'model_auth_failed', 'model_unavailable')
 
 
 class InboxError(ValueError):
@@ -169,34 +171,41 @@ class ManagedInbox:
                             (boot_id(), os.getenv('INKBOX_MANAGED_OWNER_ID'), self.activation_id, row[0]))
             return row[0], json.loads(row[1])
 
-    def finish(self, event_id: str, *, completed: bool, failure: str | None = None) -> bool:
+    def finish(self, event_id: str, *, completed: bool, failure: str | None = None,
+               agent_turn: bool | None = None) -> bool:
         """Record a dispatched delivery's outcome.
 
         Pass ``failure`` (one of ``FAILURE_CODES``, only with ``completed=False``)
         when the turn ended with a known error; otherwise ``completed=False``
-        leaves the outcome unknown.
+        leaves the outcome unknown. ``agent_turn`` says whether the delivery ran an
+        agent turn; by default it is inferred from the envelope (``starts_agent``
+        and no companion handoff).
         """
         if type(completed) is not bool or (failure is not None and (
-                completed or type(failure) is not str or failure not in FAILURE_CODES)):
+                completed or type(failure) is not str or failure not in FAILURE_CODES)) or (
+                agent_turn is not None and type(agent_turn) is not bool):
             raise InboxError('Invalid delivery outcome')
         now, drop = time.time(), completed or failure is not None
         with self.transaction():
             # SET reads the pre-update payload, so agent_turn survives the payload drop.
-            row = self.db.execute("UPDATE deliveries SET state=?,finished=?,settled_at=?,failure_code=?,agent_turn=json_extract(payload,'$.hosted_delivery.starts_agent')=1 AND json_extract(payload,'$.companion') IS NULL,payload=CASE WHEN ? THEN NULL ELSE payload END,bytes=CASE WHEN ? THEN 0 ELSE bytes END WHERE activation=? AND event_id=? AND state='dispatching'",
-                                  ('completed' if completed else 'unknown', now, now if failure else None, failure, drop, drop,
+            row = self.db.execute("UPDATE deliveries SET state=?,finished=?,settled_at=?,failure_code=?,agent_turn=COALESCE(?,json_extract(payload,'$.hosted_delivery.starts_agent')=1 AND json_extract(payload,'$.companion') IS NULL),payload=CASE WHEN ? THEN NULL ELSE payload END,bytes=CASE WHEN ? THEN 0 ELSE bytes END WHERE activation=? AND event_id=? AND state='dispatching'",
+                                  ('completed' if completed else 'unknown', now, now if failure else None, failure,
+                                   None if agent_turn is None else int(agent_turn), drop, drop,
                                    self.activation_id, event_id))
             return row.rowcount == 1
 
     def latest_failure(self) -> dict | None:
-        """The most recent failed delivery, or None once a later agent turn completed.
+        """The most recent failed delivery still in effect, or None.
 
-        Protocol events and companion handoffs complete without running a turn, so
-        they do not clear a failure.
+        A model failure ends once a later delivery that ran an agent turn completed;
+        protocol events and companion handoffs complete without running a turn, so
+        they do not clear it. A sender rejection is not cleared by later turns.
         """
         row = self.db.execute("SELECT event_id,failure_code,finished FROM deliveries f WHERE activation=? AND failure_code IS NOT NULL"
-                              " AND NOT EXISTS(SELECT 1 FROM deliveries s WHERE s.activation=f.activation AND s.state='completed'"
-                              " AND s.agent_turn=1 AND s.finished>f.finished) ORDER BY finished DESC,event_id DESC LIMIT 1",
-                              (self.activation_id,)).fetchone()
+                              f" AND (failure_code NOT IN ({','.join('?' * len(_RECOVERABLE))})"
+                              " OR NOT EXISTS(SELECT 1 FROM deliveries s WHERE s.activation=f.activation AND s.state='completed'"
+                              " AND s.agent_turn=1 AND s.finished>f.finished)) ORDER BY finished DESC,event_id DESC LIMIT 1",
+                              (self.activation_id, *_RECOVERABLE)).fetchone()
         return {'event_id': row[0], 'code': row[1], 'finished_unix_ms': int(row[2] * 1000)} if row else None
 
     def quarantine(self, event_id: str) -> dict:

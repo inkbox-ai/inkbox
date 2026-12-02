@@ -5,7 +5,8 @@
 ### Added
 
 - **Python:** the managed inbox (`inkbox.managed_inbox`) can record a failed turn. `ManagedInbox.finish(event_id, completed=False, failure=code)` takes a code from the new `FAILURE_CODES` (`native_sender_not_authorized`, `model_quota_exceeded`, `model_auth_failed`, `model_unavailable`) when a turn ended with a known error and nothing is still running. The delivery is settled at once: it is not replayed, does not count as unknown, and does not hold later deliveries in the same conversation. Any other code, or a code with `completed=True`, raises `InboxError`. `completed=False` without a code still records an unknown outcome.
-- **Python:** `ManagedInbox.latest_failure()` returns the most recent failed delivery as `{"event_id", "code", "finished_unix_ms"}`, or `None`. It returns `None` once a later delivery that ran an agent turn completed; protocol events and companion handoffs do not clear a failure.
+- **Python:** `ManagedInbox.latest_failure()` returns the most recent failed delivery still in effect as `{"event_id", "code", "finished_unix_ms"}`, or `None`. A model failure (`model_quota_exceeded`, `model_auth_failed`, `model_unavailable`) ends once a later delivery that ran an agent turn completed; protocol events and companion handoffs do not clear it. `native_sender_not_authorized` is not cleared by later turns.
+- **Python:** `ManagedInbox.finish()` takes an optional `agent_turn` (`True` or `False`) for callers that know whether the delivery ran an agent turn, such as a companion delivery that is itself the turn. By default it is inferred from the envelope's `starts_agent` and the absence of a companion handoff.
 - **Python:** `ManagedInbox.summary()` adds `in_flight` (deliveries that may still be executing) and `unsettled` (unknown outcomes whose execution may not have stopped). `active` and `unknown` keep their values (`active == in_flight`, `unknown == unsettled`), and `review_required` is unchanged.
 
 ### Changed
