@@ -83,7 +83,7 @@ class ManagedInbox:
             columns = {row[1] for row in self.db.execute('PRAGMA table_info(deliveries)')}
             if 'owner_id' not in columns:
                 self.db.execute('ALTER TABLE deliveries ADD COLUMN owner_id TEXT')
-            for name, kind in (('boot_id', 'TEXT'), ('settled_at', 'REAL'), ('failure_code', 'TEXT')):
+            for name, kind in (('boot_id', 'TEXT'), ('settled_at', 'REAL'), ('failure_code', 'TEXT'), ('agent_turn', 'INTEGER')):
                 if name not in columns:
                     self.db.execute(f'ALTER TABLE deliveries ADD COLUMN {name} {kind}')
             self.db.execute("UPDATE deliveries SET boot_id=? WHERE boot_id IS NULL AND state!='completed'", (boot_id(),))
@@ -181,14 +181,21 @@ class ManagedInbox:
             raise InboxError('Invalid delivery outcome')
         now, drop = time.time(), completed or failure is not None
         with self.transaction():
-            row = self.db.execute("UPDATE deliveries SET state=?,finished=?,settled_at=?,failure_code=?,payload=CASE WHEN ? THEN NULL ELSE payload END,bytes=CASE WHEN ? THEN 0 ELSE bytes END WHERE activation=? AND event_id=? AND state='dispatching'",
+            # SET reads the pre-update payload, so agent_turn survives the payload drop.
+            row = self.db.execute("UPDATE deliveries SET state=?,finished=?,settled_at=?,failure_code=?,agent_turn=json_extract(payload,'$.hosted_delivery.starts_agent')=1 AND json_extract(payload,'$.companion') IS NULL,payload=CASE WHEN ? THEN NULL ELSE payload END,bytes=CASE WHEN ? THEN 0 ELSE bytes END WHERE activation=? AND event_id=? AND state='dispatching'",
                                   ('completed' if completed else 'unknown', now, now if failure else None, failure, drop, drop,
                                    self.activation_id, event_id))
             return row.rowcount == 1
 
     def latest_failure(self) -> dict | None:
-        """The most recent failed delivery, or None."""
-        row = self.db.execute("SELECT event_id,failure_code,finished FROM deliveries WHERE activation=? AND failure_code IS NOT NULL ORDER BY finished DESC,event_id DESC LIMIT 1",
+        """The most recent failed delivery, or None once a later agent turn completed.
+
+        Protocol events and companion handoffs complete without running a turn, so
+        they do not clear a failure.
+        """
+        row = self.db.execute("SELECT event_id,failure_code,finished FROM deliveries f WHERE activation=? AND failure_code IS NOT NULL"
+                              " AND NOT EXISTS(SELECT 1 FROM deliveries s WHERE s.activation=f.activation AND s.state='completed'"
+                              " AND s.agent_turn=1 AND s.finished>f.finished) ORDER BY finished DESC,event_id DESC LIMIT 1",
                               (self.activation_id,)).fetchone()
         return {'event_id': row[0], 'code': row[1], 'finished_unix_ms': int(row[2] * 1000)} if row else None
 

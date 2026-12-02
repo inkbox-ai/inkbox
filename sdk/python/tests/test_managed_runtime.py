@@ -120,6 +120,35 @@ def test_inbox_failed_outcome_settles_and_reports_latest_failure(tmp_path):
         inbox.close()
 
 
+def test_inbox_latest_failure_clears_only_after_a_later_agent_turn_completes(tmp_path):
+    activation = str(uuid4())
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        def run(number, *, starts_agent=True, scope=None, **outcome):
+            envelope = event(activation, number, scope)
+            envelope["hosted_delivery"]["starts_agent"] = starts_agent
+            inbox.accept(envelope)
+            identifier, _ = inbox.claim(protocol_only=not starts_agent)
+            assert identifier == envelope["id"]
+            assert inbox.finish(identifier, **outcome)
+            time.sleep(0.01)
+            return identifier
+
+        run(1, completed=True)
+        failed = run(2, completed=False, failure="model_unavailable")
+        assert inbox.latest_failure()["event_id"] == failed
+        run(3, starts_agent=False, completed=True)
+        run(4, scope="conversation", completed=True)
+        run(5, completed=False)
+        assert inbox.latest_failure()["event_id"] == failed
+        run(6, completed=True)
+        assert inbox.latest_failure() is None
+        failed = run(7, completed=False, failure="model_quota_exceeded")
+        assert inbox.latest_failure()["event_id"] == failed
+    finally:
+        inbox.close()
+
+
 def test_inbox_failed_outcome_does_not_hold_its_conversation(tmp_path):
     activation = str(uuid4())
     inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
