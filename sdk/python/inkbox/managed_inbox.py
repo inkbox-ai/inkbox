@@ -1,4 +1,14 @@
-"""Bounded durable acceptance for supervised webhook delivery."""
+"""Bounded durable acceptance for supervised webhook delivery.
+
+Every dispatched delivery ends in one of three outcomes:
+
+- completed: the turn finished.
+- failed: the turn ended with a known error from ``FAILURE_CODES`` and nothing
+  is still running. The delivery is settled at once and is never replayed.
+- unknown: the process vanished or the turn ended without a classified error,
+  so its external effects cannot be established. The delivery stays unsettled,
+  holding its conversation, until it is reviewed after the execution stops.
+"""
 from __future__ import annotations
 
 import hashlib
@@ -18,6 +28,12 @@ MAX_BYTES = 32 * 1024 * 1024
 MAX_EVENTS = 4096
 MAX_DELIVERY_BYTES = 2 * 1024 * 1024
 RECEIPT_RETENTION = 7 * 86400
+FAILURE_CODES = frozenset({
+    'native_sender_not_authorized',
+    'model_quota_exceeded',
+    'model_auth_failed',
+    'model_unavailable',
+})
 
 
 class InboxError(ValueError):
@@ -67,7 +83,7 @@ class ManagedInbox:
             columns = {row[1] for row in self.db.execute('PRAGMA table_info(deliveries)')}
             if 'owner_id' not in columns:
                 self.db.execute('ALTER TABLE deliveries ADD COLUMN owner_id TEXT')
-            for name, kind in (('boot_id', 'TEXT'), ('settled_at', 'REAL')):
+            for name, kind in (('boot_id', 'TEXT'), ('settled_at', 'REAL'), ('failure_code', 'TEXT')):
                 if name not in columns:
                     self.db.execute(f'ALTER TABLE deliveries ADD COLUMN {name} {kind}')
             self.db.execute("UPDATE deliveries SET boot_id=? WHERE boot_id IS NULL AND state!='completed'", (boot_id(),))
@@ -153,14 +169,28 @@ class ManagedInbox:
                             (boot_id(), os.getenv('INKBOX_MANAGED_OWNER_ID'), self.activation_id, row[0]))
             return row[0], json.loads(row[1])
 
-    def finish(self, event_id: str, *, completed: bool) -> bool:
-        if type(completed) is not bool:
+    def finish(self, event_id: str, *, completed: bool, failure: str | None = None) -> bool:
+        """Record a dispatched delivery's outcome.
+
+        Pass ``failure`` (one of ``FAILURE_CODES``, only with ``completed=False``)
+        when the turn ended with a known error; otherwise ``completed=False``
+        leaves the outcome unknown.
+        """
+        if type(completed) is not bool or (failure is not None and (
+                completed or type(failure) is not str or failure not in FAILURE_CODES)):
             raise InboxError('Invalid delivery outcome')
+        now, drop = time.time(), completed or failure is not None
         with self.transaction():
-            row = self.db.execute("UPDATE deliveries SET state=?,finished=?,payload=CASE WHEN ? THEN NULL ELSE payload END,bytes=CASE WHEN ? THEN 0 ELSE bytes END WHERE activation=? AND event_id=? AND state='dispatching'",
-                                  ('completed' if completed else 'unknown', time.time(), completed, completed,
+            row = self.db.execute("UPDATE deliveries SET state=?,finished=?,settled_at=?,failure_code=?,payload=CASE WHEN ? THEN NULL ELSE payload END,bytes=CASE WHEN ? THEN 0 ELSE bytes END WHERE activation=? AND event_id=? AND state='dispatching'",
+                                  ('completed' if completed else 'unknown', now, now if failure else None, failure, drop, drop,
                                    self.activation_id, event_id))
             return row.rowcount == 1
+
+    def latest_failure(self) -> dict | None:
+        """The most recent failed delivery, or None."""
+        row = self.db.execute("SELECT event_id,failure_code,finished FROM deliveries WHERE activation=? AND failure_code IS NOT NULL ORDER BY finished DESC,event_id DESC LIMIT 1",
+                              (self.activation_id,)).fetchone()
+        return {'event_id': row[0], 'code': row[1], 'finished_unix_ms': int(row[2] * 1000)} if row else None
 
     def quarantine(self, event_id: str) -> dict:
         with self.transaction():
@@ -184,12 +214,21 @@ class ManagedInbox:
         return int(value * 1000)
 
     def summary(self) -> dict:
+        """Delivery counts.
+
+        ``in_flight`` deliveries may still be executing. ``unsettled`` ones have
+        an unknown outcome from an execution that may not have stopped;
+        ``review_required`` ones have an unknown outcome from an execution that
+        has stopped. ``active`` equals ``in_flight`` and ``unknown`` equals
+        ``unsettled``. Failed deliveries are settled and not counted.
+        """
         counts = dict(self.db.execute('SELECT state,count(*) FROM deliveries WHERE activation=? AND settled_at IS NULL GROUP BY state',
                                       (self.activation_id,)))
         review = self.review_required()
         pending = self.db.execute("SELECT count(*) FROM deliveries d WHERE d.activation=? AND d.state='pending' AND (json_extract(d.payload,'$.hosted_delivery.starts_agent')=0 OR NOT EXISTS(SELECT 1 FROM deliveries busy WHERE busy.activation=d.activation AND busy.state='unknown' AND busy.settled_at IS NULL AND json_extract(busy.payload,'$.companion.scope_id')=json_extract(d.payload,'$.companion.scope_id')))", (self.activation_id,)).fetchone()[0]
-        return {'pending': pending, 'active': counts.get('dispatching', 0),
-                'unknown': counts.get('unknown', 0) - review, 'review_required': review}
+        in_flight, unsettled = counts.get('dispatching', 0), counts.get('unknown', 0) - review
+        return {'pending': pending, 'active': in_flight, 'in_flight': in_flight,
+                'unsettled': unsettled, 'unknown': unsettled, 'review_required': review}
 
     def review_required(self) -> int:
         rows = self.db.execute("SELECT boot_id,owner_id FROM deliveries WHERE activation=? AND state='unknown' AND settled_at IS NULL", (self.activation_id,))
