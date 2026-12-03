@@ -103,6 +103,8 @@ class BundleAgreement(TypedDict):
     paid_through: str | None
     cancel_at_period_end: bool
     change_pending: bool
+    ends_at: NotRequired[str | None]
+    """ISO-8601 time the line stops instead of renewing. None or omitted means no confirmed end date."""
 
 
 class LineBundlesResponse(TypedDict):
@@ -125,6 +127,8 @@ class BundleQuote(TypedDict):
     voice_seconds: int
     messages: int
     period_end: str
+    ends_at: NotRequired[str | None]
+    """ISO-8601 time the quoted line would stop instead of renewing, or None when it renews."""
 
 
 IdentityPackStatus = Literal[

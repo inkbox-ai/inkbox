@@ -152,3 +152,65 @@ fn usage_alert_explicit_disable_and_delete() {
     client.billing().delete_usage_alert(&id).unwrap();
     delete.assert();
 }
+
+#[test]
+fn line_bundle_end_dates_deserialize_when_present_null_or_absent() {
+    use inkbox::billing::BundleCode;
+    let server = MockServer::start();
+    let client = Inkbox::builder("synthetic")
+        .base_url(server.base_url())
+        .build()
+        .unwrap();
+    let agreement = |id: Uuid| {
+        json!({"id":id, "code":"personal_imessage_line_bundle", "name":"iMessage line",
+        "line_kind":"imessage", "monthly_amount":"50", "status":"active",
+        "paid_through":"2026-12-31T00:00:00Z", "cancel_at_period_end":true, "change_pending":false})
+    };
+    let (ending, open_ended, legacy) = (Uuid::new_v4(), Uuid::new_v4(), Uuid::new_v4());
+    let mut ending_body = agreement(ending);
+    ending_body["ends_at"] = json!("2026-12-31T00:00:00Z");
+    let mut open_ended_body = agreement(open_ended);
+    open_ended_body["ends_at"] = json!(null);
+    let list = server.mock(|when, then| {
+        when.method(GET).path("/api/v1/billing/line-bundles");
+        then.status(200).json_body(
+            json!({"offers":[], "agreements":[ending_body, open_ended_body, agreement(legacy)],
+            "voice_seconds_remaining":0, "messages_remaining":0}),
+        );
+    });
+    let bundles = client.billing().line_bundles().unwrap();
+    assert_eq!(
+        bundles.agreements[0].ends_at.as_deref(),
+        Some("2026-12-31T00:00:00Z")
+    );
+    assert_eq!(bundles.agreements[1].ends_at, None);
+    assert_eq!(bundles.agreements[2].ends_at, None);
+    list.assert();
+
+    let quote_body = json!({"code":"personal_imessage_line_bundle", "name":"iMessage line",
+        "quote":"accepted", "expires_at":2000000000, "monthly_amount":"50",
+        "bundle_amount_cents":5000, "amount_due_cents":5000, "invoice_total_cents":5000,
+        "currency":"usd", "voice_seconds":0, "messages":1000,
+        "period_end":"2026-12-31T00:00:00Z", "ends_at":"2026-12-31T00:00:00Z"});
+    let mut quote_mock = server.mock(|when, then| {
+        when.method(POST).path("/api/v1/billing/line-bundles/quote");
+        then.status(200).json_body(quote_body.clone());
+    });
+    let quote = client
+        .billing()
+        .quote_line_bundle(BundleCode::PersonalImessageLineBundle)
+        .unwrap();
+    assert_eq!(quote.ends_at.as_deref(), Some("2026-12-31T00:00:00Z"));
+    quote_mock.delete();
+    let mut renewing_quote = quote_body.clone();
+    renewing_quote["ends_at"] = json!(null);
+    server.mock(|when, then| {
+        when.method(POST).path("/api/v1/billing/line-bundles/quote");
+        then.status(200).json_body(renewing_quote);
+    });
+    let quote = client
+        .billing()
+        .quote_line_bundle(BundleCode::PersonalImessageLineBundle)
+        .unwrap();
+    assert_eq!(quote.ends_at, None);
+}

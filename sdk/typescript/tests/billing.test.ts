@@ -75,3 +75,19 @@ it.each([true, false])("saves edits to a listed alert without response-only fiel
   await client.billing.saveUsageAlert(listed.id, { ...listed, threshold: 80, enabled: false });
   expect(JSON.parse(String(fetch.mock.calls[1][1].body))).toEqual({ metric: "identities", threshold: 80, enabled: false, mailbox_id: null });
 });
+
+it("returns line bundle end dates when present and null when there is no confirmed end", async () => {
+  const agreement = { id: "a3f22fcb-d805-4811-830c-2c61c3da5316", code: "personal_imessage_line_bundle", name: "iMessage line",
+    line_kind: "imessage", monthly_amount: "50", status: "active", paid_through: "2026-12-31T00:00:00Z",
+    cancel_at_period_end: true, change_pending: false };
+  const list = { offers: [], voice_seconds_remaining: 0, messages_remaining: 0,
+    agreements: [{ ...agreement, ends_at: "2026-12-31T00:00:00Z" }, { ...agreement, ends_at: null }] };
+  const quote = { code: "voip_line_bundle", period_end: "2026-12-31T00:00:00Z", ends_at: null };
+  const fetch = vi.fn(async (_url: unknown, init: RequestInit) => Response.json(init.method === "GET" ? list : quote));
+  vi.stubGlobal("fetch", fetch);
+  const client = new Inkbox({ apiKey: "synthetic-test-key" });
+  const { agreements } = await client.billing.lineBundles();
+  expect(agreements[0].ends_at).toBe("2026-12-31T00:00:00Z");
+  expect(agreements[1].ends_at).toBeNull();
+  expect((await client.billing.quoteLineBundle("voip_line_bundle")).ends_at).toBeNull();
+});
