@@ -393,11 +393,15 @@ export class AgentIdentity {
    * Provision a new phone number and link it to this identity.
    *
    * @param options.type - Number type to provision. Only `"local"` is supported. Defaults to `"local"`.
-   * @param options.state - US state abbreviation (e.g. `"NY"`) to request a number in that state.
+   * @param options.state - State or province code to request a number in: a US state
+   *   (e.g. `"NY"`) by default, or a Canadian province or territory (e.g. `"ON"`)
+   *   when `country` is `"CA"`.
+   * @param options.country - `"US"` (the default when omitted) or `"CA"` for a
+   *   Canadian local number.
    * @returns The newly provisioned and linked {@link IdentityPhoneNumber}.
    */
   async provisionPhoneNumber(
-    options: { type?: string; state?: string } = {},
+    options: { type?: string; state?: string; country?: string } = {},
   ): Promise<IdentityPhoneNumber> {
     await this._inkbox._numbers.provision({ agentHandle: this.agentHandle, ...options });
     const data = await this._inkbox._idsResource.get(this.agentHandle);

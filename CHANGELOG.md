@@ -10,6 +10,26 @@
 
 - Rust: `BundleAgreement` and `BundleQuote` have a new `ends_at: Option<String>` field. JSON deserialization stays backward-compatible (a missing field becomes `None`), but code that builds either struct with a struct literal must now set it, for example `ends_at: None`.
 
+## 0.7.45
+
+### Added
+
+- Provision Canadian local phone numbers. Phone number provisioning takes an optional `country`: `"US"` (the default) or `"CA"`. With `"CA"`, `state` takes a province or territory code such as `"ON"`. Canadian numbers can send and receive texts as soon as they are provisioned.
+- Python: `phone_numbers.provision(..., country=...)`, `identity.provision_phone_number(..., country=...)` and `IdentityPhoneNumberCreateOptions(country=...)`.
+- TypeScript: `phoneNumbers.provision({ country })`, `identity.provisionPhoneNumber({ country })` and `IdentityPhoneNumberCreateOptions.country`.
+- Rust: `phone_numbers().provision_with_country(agent_handle, type_, state, country)`, `AgentIdentity::provision_phone_number_with_country(type, state, country)` and `IdentityPhoneNumberCreateOptions::country`.
+- CLI: `number provision --country <US|CA>`; `--state` accepts a state or province code. `number provision` and `number list` show `country` and `state`, and `number get` shows `country`.
+- `country` is sent only when you set it, so existing calls send the same request as before.
+
+### Fixed
+
+- The `use-inkbox-cli` phone example provisions a local number and prints its number.
+
+### Compatibility
+
+- Rust `provision` and `provision_phone_number` keep their signatures and request US numbers as before. `IdentityPhoneNumberCreateOptions` adds a public `country` field, so struct literals that list every field must add `country: None`; literals using `..Default::default()` are unchanged.
+- Python `IdentityPhoneNumberCreateOptions` appends `country` with a `None` default, so positional construction is unchanged.
+
 ## 0.7.44
 
 ### Added

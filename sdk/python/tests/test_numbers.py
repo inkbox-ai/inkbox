@@ -198,6 +198,31 @@ class TestNumbersProvision:
         _, kwargs = transport.post.call_args
         assert kwargs["json"]["type"] == "local"
         assert kwargs["json"]["agent_handle"] == "sales-bot"
+        assert "country" not in kwargs["json"]
+
+    def test_provision_canadian_number_sends_country(self, client, transport):
+        transport.post.return_value = {
+            **PHONE_NUMBER_DICT,
+            "number": "+14165550123",
+            "country": "CA",
+            "state": "ON",
+        }
+
+        number = client._numbers.provision(
+            agent_handle="sales-bot", state="ON", country="CA"
+        )
+
+        transport.post.assert_called_once_with(
+            "/numbers",
+            json={
+                "agent_handle": "sales-bot",
+                "type": "local",
+                "state": "ON",
+                "country": "CA",
+            },
+        )
+        assert number.country == "CA"
+        assert number.state == "ON"
 
 
 class TestNumbersRelease:

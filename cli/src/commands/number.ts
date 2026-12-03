@@ -196,7 +196,7 @@ export function registerNumberCommands(program: Command): void {
         const numbers = await inkbox.phoneNumbers.list();
         output(numbers, {
           json: !!opts.json,
-          columns: ["number", "id", "type", "status", "filterMode", "inboundFilterMode", "outboundFilterMode", "agentIdentityId", "createdAt"],
+          columns: ["number", "id", "type", "country", "state", "status", "filterMode", "inboundFilterMode", "outboundFilterMode", "agentIdentityId", "createdAt"],
         });
       }),
     );
@@ -206,11 +206,12 @@ export function registerNumberCommands(program: Command): void {
     .description("Provision a new phone number")
     .requiredOption("--handle <handle>", "Agent handle to provision for")
     .option("--type <type>", "Number type (only local is supported)", "local")
-    .option("--state <state>", "US state abbreviation (for local numbers)")
+    .option("--state <state>", "State or province code (e.g. NY, or ON with --country CA)")
+    .option("--country <country>", "Country: US (default) or CA")
     .action(
       withErrorHandler(async function (
         this: Command,
-        cmdOpts: { handle: string; type: string; state?: string },
+        cmdOpts: { handle: string; type: string; state?: string; country?: string },
       ) {
         const opts = getGlobalOpts(this);
         const inkbox = createClient(opts);
@@ -218,12 +219,15 @@ export function registerNumberCommands(program: Command): void {
           agentHandle: cmdOpts.handle,
           type: cmdOpts.type,
           state: cmdOpts.state,
+          country: cmdOpts.country,
         });
         output(
           {
             number: num.number,
             id: num.id,
             type: num.type,
+            country: num.country,
+            state: num.state,
             status: num.status,
             filterMode: num.filterMode,
             inboundFilterMode: num.inboundFilterMode ?? num.filterMode,
@@ -262,6 +266,7 @@ export function registerNumberCommands(program: Command): void {
             filterMode: num.filterMode,
             inboundFilterMode: num.inboundFilterMode ?? num.filterMode,
             outboundFilterMode: num.outboundFilterMode ?? num.filterMode,
+            country: num.country,
             state: num.state,
             agentIdentityId: num.agentIdentityId,
             createdAt: num.createdAt,

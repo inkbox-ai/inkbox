@@ -117,6 +117,29 @@ class TestIdentitiesCreate:
         )
         assert identity.email_address == "sales.team@inkboxmail.com"
 
+    def test_creates_identity_with_canadian_phone_number(self):
+        res, http = _resource()
+        http.post.return_value = IDENTITY_DETAIL_DICT
+
+        res.create(
+            agent_handle=HANDLE,
+            phone_number=IdentityPhoneNumberCreateOptions(
+                state="ON",
+                country="CA",
+            ),
+        )
+
+        _, kwargs = http.post.call_args
+        assert kwargs["json"]["phone_number"] == {
+            "type": "local",
+            "incoming_call_action": "auto_reject",
+            "state": "ON",
+            "country": "CA",
+        }
+
+    def test_phone_number_options_omit_country_when_unset(self):
+        assert "country" not in IdentityPhoneNumberCreateOptions().to_wire()
+
     @pytest.mark.parametrize(
         "options",
         [

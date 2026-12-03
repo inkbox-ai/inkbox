@@ -85,10 +85,14 @@ class IdentityPhoneNumberCreateOptions:
 
     Attributes:
         type: Type of phone number to provision. Only ``"local"`` is supported; defaults to ``"local"``.
-        state: Optional US state abbreviation filter for local numbers.
+        state: Optional state or province code for local numbers: a US state
+            by default, or a Canadian province or territory when ``country``
+            is ``"CA"``.
         incoming_call_action: How to handle inbound calls on the provisioned number.
         client_websocket_url: WebSocket URL for ``"auto_accept"`` call handling.
         incoming_call_webhook_url: Webhook URL for ``"webhook"`` call handling.
+        country: Optional country: ``"US"`` (the default when omitted) or
+            ``"CA"`` for a Canadian local number.
     """
 
     type: str = "local"
@@ -99,6 +103,7 @@ class IdentityPhoneNumberCreateOptions:
     forwarding_target_type: ForwardingTargetType | str | None = None
     forwarding_phone_number: str | None = None
     forwarding_sip_uri: str | None = None
+    country: str | None = None
 
     def to_wire(self) -> dict[str, Any]:
         """Return a JSON-serializable dict matching the API schema."""
@@ -140,6 +145,8 @@ class IdentityPhoneNumberCreateOptions:
         }
         if self.state is not None:
             body["state"] = self.state
+        if self.country is not None:
+            body["country"] = self.country
         if self.client_websocket_url is not None:
             body["client_websocket_url"] = self.client_websocket_url
         if self.incoming_call_webhook_url is not None:

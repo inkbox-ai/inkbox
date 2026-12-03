@@ -362,7 +362,10 @@ impl AgentIdentity {
     // Channel management
     // -----------------------------------------------------------------------
 
-    /// Provision a new phone number and link it to this identity.
+    /// Provision a new US phone number and link it to this identity.
+    ///
+    /// Use [`provision_phone_number_with_country`](Self::provision_phone_number_with_country)
+    /// to request a Canadian number.
     ///
     /// # Arguments
     /// * `r#type` - Number type to provision. Only `"local"` is supported.
@@ -376,11 +379,36 @@ impl AgentIdentity {
         r#type: &str,
         state: Option<&str>,
     ) -> Result<IdentityPhoneNumber> {
+        self.provision_phone_number_with_country(r#type, state, None)
+    }
+
+    /// Provision a new phone number in a given country and link it to this
+    /// identity.
+    ///
+    /// # Arguments
+    /// * `r#type` - Number type to provision. Only `"local"` is supported.
+    /// * `state` - State or province code: a US state (e.g. `"NY"`) by
+    ///   default, or a Canadian province or territory (e.g. `"ON"`) when
+    ///   `country` is `"CA"`.
+    /// * `country` - `"US"` (the default when `None`) or `"CA"` for a Canadian
+    ///   local number.
+    ///
+    /// # Returns
+    /// The newly provisioned and linked phone number.
+    pub fn provision_phone_number_with_country(
+        &self,
+        r#type: &str,
+        state: Option<&str>,
+        country: Option<&str>,
+    ) -> Result<IdentityPhoneNumber> {
         // Provision at the org level scoped to this handle, then refetch to pick
         // up the freshly-linked channel (mirrors the Python two-step).
-        self.inkbox
-            .phone_numbers()
-            .provision(&self.agent_handle(), r#type, state)?;
+        self.inkbox.phone_numbers().provision_with_country(
+            &self.agent_handle(),
+            r#type,
+            state,
+            country,
+        )?;
         let data = self.inkbox.identities().get(&self.agent_handle())?;
         let phone = data.phone_number.clone();
         *self.phone_number.borrow_mut() = phone.clone();
