@@ -2,7 +2,7 @@
 set -euo pipefail
 
 # Phone workflow
-# Provisions a toll-free number, places a call, fetches the transcript, then releases the number.
+# Provisions a local number, places a call, fetches the transcript, then releases the number.
 #
 # NOTE: Phone features require an active plan with phone access.
 
@@ -32,10 +32,10 @@ echo "=> Creating identity: $HANDLE"
 inkbox identity create "$HANDLE"
 
 echo ""
-echo "=> Provisioning a toll-free number"
-NUMBER_JSON=$(inkbox --json number provision --handle "$HANDLE" --type toll_free)
+echo "=> Provisioning a local number"
+NUMBER_JSON=$(inkbox --json number provision --handle "$HANDLE" --type local)
 NUMBER_ID=$(echo "$NUMBER_JSON" | jq -r '.id')
-PHONE_NUMBER=$(echo "$NUMBER_JSON" | jq -r '.phone_number // .phoneNumber // "unknown"')
+PHONE_NUMBER=$(echo "$NUMBER_JSON" | jq -r '.number // "unknown"')
 echo "   Provisioned: $PHONE_NUMBER (id: $NUMBER_ID)"
 
 echo ""

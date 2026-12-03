@@ -106,13 +106,19 @@ class PhoneNumbersResource:
         agent_handle: str,
         type: str = "local",
         state: str | None = None,
+        country: str | None = None,
     ) -> PhoneNumber:
         """Provision a new phone number and link it to an agent identity.
 
         Args:
             agent_handle: Handle of the agent identity to assign this number to.
             type: Number type to provision. Only ``"local"`` is supported. Defaults to ``"local"``.
-            state: US state abbreviation (e.g. ``"NY"``) to request a number in that state.
+            state: State or province code to request a number in. A US state
+                (e.g. ``"NY"``) by default, or a Canadian province or territory
+                (e.g. ``"ON"``) when ``country`` is ``"CA"``.
+            country: ``"US"`` (the default when omitted) or ``"CA"`` for a
+                Canadian local number. Canadian numbers can send and receive
+                texts as soon as they are provisioned.
 
         Returns:
             The provisioned phone number.
@@ -120,6 +126,8 @@ class PhoneNumbersResource:
         body: dict[str, Any] = {"agent_handle": agent_handle, "type": type}
         if state is not None:
             body["state"] = state
+        if country is not None:
+            body["country"] = country
         data = self._http.post(_BASE, json=body)
         return PhoneNumber._from_dict(data)
 

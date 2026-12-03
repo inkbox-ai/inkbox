@@ -139,8 +139,11 @@ impl IdentityTunnelCreateOptions {
 /// # Fields
 /// * `r#type` (`String`) - Type of phone number to provision. Only `"local"`
 ///   is supported; defaults to `"local"`.
-/// * `state` (`Option<String>`) - Optional US state abbreviation filter for
-///   local numbers.
+/// * `state` (`Option<String>`) - Optional state or province code for local
+///   numbers: a US state by default, or a Canadian province or territory when
+///   `country` is `"CA"`.
+/// * `country` (`Option<String>`) - Optional country: `"US"` (the default when
+///   `None`) or `"CA"` for a Canadian local number. `None` omits the field.
 /// * `incoming_call_action` (`String`) - How to handle inbound calls. Defaults
 ///   to `"auto_reject"`.
 /// * `client_websocket_url` (`Option<String>`) - WebSocket URL for
@@ -157,6 +160,7 @@ pub struct IdentityPhoneNumberCreateOptions {
     pub forwarding_target_type: Option<crate::phone::ForwardingTargetType>,
     pub forwarding_phone_number: Option<String>,
     pub forwarding_sip_uri: Option<String>,
+    pub country: Option<String>,
 }
 
 impl Default for IdentityPhoneNumberCreateOptions {
@@ -170,6 +174,7 @@ impl Default for IdentityPhoneNumberCreateOptions {
             forwarding_target_type: None,
             forwarding_phone_number: None,
             forwarding_sip_uri: None,
+            country: None,
         }
     }
 }
@@ -234,6 +239,9 @@ impl IdentityPhoneNumberCreateOptions {
         );
         if let Some(state) = &self.state {
             body.insert("state".into(), Value::String(state.clone()));
+        }
+        if let Some(country) = &self.country {
+            body.insert("country".into(), Value::String(country.clone()));
         }
         if let Some(url) = &self.client_websocket_url {
             body.insert("client_websocket_url".into(), Value::String(url.clone()));
@@ -604,5 +612,28 @@ mod tests {
         for options in cases {
             assert!(options.to_wire().is_err());
         }
+    }
+
+    #[test]
+    fn identity_phone_create_sends_country_only_when_set() {
+        let default_wire = IdentityPhoneNumberCreateOptions::default()
+            .to_wire()
+            .unwrap();
+        assert!(default_wire.get("country").is_none());
+
+        let canada = IdentityPhoneNumberCreateOptions {
+            state: Some("ON".into()),
+            country: Some("CA".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            canada.to_wire().unwrap(),
+            json!({
+                "type": "local",
+                "incoming_call_action": "auto_reject",
+                "state": "ON",
+                "country": "CA",
+            })
+        );
     }
 }

@@ -532,6 +532,38 @@ class TestAgentIdentityIncomingCallAction:
         )
 
 
+class TestAgentIdentityProvisionPhoneNumber:
+    def test_forwards_country_and_state(self):
+        identity, inkbox = _identity_without_phone()
+        inkbox._ids_resource.get.return_value = _AgentIdentityData._from_dict(
+            IDENTITY_DETAIL_DICT
+        )
+
+        identity.provision_phone_number(state="ON", country="CA")
+
+        inkbox._numbers.provision.assert_called_once_with(
+            agent_handle=identity.agent_handle,
+            type="local",
+            state="ON",
+            country="CA",
+        )
+
+    def test_country_defaults_to_none(self):
+        identity, inkbox = _identity_without_phone()
+        inkbox._ids_resource.get.return_value = _AgentIdentityData._from_dict(
+            IDENTITY_DETAIL_DICT
+        )
+
+        identity.provision_phone_number()
+
+        inkbox._numbers.provision.assert_called_once_with(
+            agent_handle=identity.agent_handle,
+            type="local",
+            state=None,
+            country=None,
+        )
+
+
 class TestAgentIdentityUpdate:
     @pytest.mark.parametrize("handle", ["new-handle", "sales-agent", None])
     def test_update_rejects_handle_before_http(self, handle):

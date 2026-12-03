@@ -33,7 +33,13 @@ export interface IdentityMailboxCreateOptions {
 
 export interface IdentityPhoneNumberCreateOptions {
   type?: string;
+  /**
+   * State or province code: a US state by default, or a Canadian province or
+   * territory when `country` is `"CA"`.
+   */
   state?: string;
+  /** `"US"` (the default when omitted) or `"CA"` for a Canadian local number. */
+  country?: string;
   incomingCallAction?: string;
   clientWebsocketUrl?: string;
   incomingCallWebhookUrl?: string;
@@ -477,6 +483,7 @@ export function identityPhoneNumberCreateOptionsToWire(
   const body: Record<string, unknown> = {};
   if (options.type !== undefined) body["type"] = options.type;
   if (options.state !== undefined) body["state"] = options.state;
+  if (options.country !== undefined) body["country"] = options.country;
   if (options.incomingCallAction !== undefined) body["incoming_call_action"] = options.incomingCallAction;
   if (options.clientWebsocketUrl !== undefined) body["client_websocket_url"] = options.clientWebsocketUrl;
   if (options.incomingCallWebhookUrl !== undefined) body["incoming_call_webhook_url"] = options.incomingCallWebhookUrl;
