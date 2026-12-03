@@ -647,12 +647,12 @@ Send and receive SMS/MMS through the identity's assigned phone number.
 
 **Outbound SMS rules (read before sending):**
 
-- Each sender phone number is rate-limited to **100 recipient sends per rolling 24-hour window**. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
+- **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
 - A new US local number takes **~10-15 minutes** for the 10DLC campaign to propagate at the carrier — `phoneNumber.smsStatus` reads `"pending"` until then, and sends will return `409 sender_sms_pending`. Canadian numbers are `"ready"` as soon as they are provisioned.
-- The recipient must have texted **`START`** to any number within your organization to opt in. Unknown recipients will fail with `403 recipient_not_opted_in`; recipients who later send `STOP` flip to `403 recipient_opted_out`. You can inspect consent state directly via `inkbox.smsOptIns` — see [SMS Opt-Ins](#sms-opt-ins).
+- A recipient with a US number must have texted **`START`** to any number within your organization to opt in; until then sends to them fail with `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. Any recipient who sends `STOP` flips to `403 recipient_opted_out`. You can inspect consent state directly via `inkbox.smsOptIns` — see [SMS Opt-Ins](#sms-opt-ins).
 - **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
-Customer-managed 10DLC brands and campaigns lift the default per-number cap to the carrier-assigned tier.
+Customer-managed 10DLC brands and campaigns lift the default cap to the carrier-assigned tier.
 
 **TypeScript users:** group rows can legitimately have no single remote party, so text/conversation/webhook `remotePhoneNumber` / `remote_phone_number` fields are typed as `string | null`. One-to-one traffic still populates the remote number.
 
@@ -1439,11 +1439,12 @@ const numbers = await inkbox.phoneNumbers.list();
 // Get a specific phone number by ID
 const number = await inkbox.phoneNumbers.get("phone-number-uuid");
 
-// Provision a new number
-const num   = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot" }); // local by default
-const inNy  = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot", state: "NY" });
+// Provision a new number. An identity holds one number, so use one of these calls.
+const num = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot" }); // local by default
+// In a US state:
+// const num = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot", state: "NY" });
 // Canadian local number: state takes a province or territory code
-const inOn  = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot", state: "ON", country: "CA" });
+// const num = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot", state: "ON", country: "CA" });
 
 // Update incoming call behaviour
 await inkbox.phoneNumbers.update(num.id, {

@@ -423,12 +423,12 @@ console.log((await identity.getIncomingCallAction()).incomingCallAction);
 **Outbound SMS limits and gates (current):**
 
 - Allowed only from **local** numbers, not toll-free.
-- **100 recipient sends per phone number per rolling 24h.** A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
+- **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
 - New US local numbers need **~10-15 min** for 10DLC carrier propagation. `identity.phoneNumber.smsStatus` is `SmsStatus.PENDING` until ready; sends in this window return `409 sender_sms_pending`. Canadian numbers are `SmsStatus.READY` as soon as they are provisioned.
-- Recipient must have texted **`START`** to any number in the org. Unknown → `403 recipient_not_opted_in`. `STOP` → `403 recipient_opted_out`. Inspect / override consent state via `inkbox.smsOptIns` (see below).
+- A recipient with a US number must have texted **`START`** to any number in the org; otherwise → `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. `STOP` from any recipient → `403 recipient_opted_out`. Inspect / override consent state via `inkbox.smsOptIns` (see below).
 - **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
-Customer-managed 10DLC brands/campaigns lift the default per-number cap to the carrier-assigned tier. Toll-free SMS sending is still coming soon.
+Customer-managed 10DLC brands/campaigns lift the default cap to the carrier-assigned tier. Toll-free SMS sending is still coming soon.
 
 ```typescript
 // Send SMS/MMS from this identity's phone number.
@@ -1010,7 +1010,8 @@ await inkbox.createIdentity("sales-bot-2", { sendingDomain: null });
 const numbers = await inkbox.phoneNumbers.list();
 const number  = await inkbox.phoneNumbers.get("phone-number-uuid");
 const num     = await inkbox.phoneNumbers.provision({ agentHandle: "my-agent", type: "local", state: "NY" });  // local only; toll_free is rejected (422)
-const numCa   = await inkbox.phoneNumbers.provision({ agentHandle: "my-agent", state: "ON", country: "CA" });  // Canadian local number; country defaults to "US"
+// Canadian local number instead (an identity holds one number); country defaults to "US":
+// const num  = await inkbox.phoneNumbers.provision({ agentHandle: "my-agent", state: "ON", country: "CA" });
 
 await inkbox.phoneNumbers.update(num.id, {
   incomingCallAction: "webhook",               // also auto_accept, auto_reject, hosted_agent, or forward

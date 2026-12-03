@@ -583,12 +583,12 @@ Send and receive SMS/MMS through the identity's assigned phone number.
 
 **Outbound SMS rules (read before sending):**
 
-- Each sender phone number is rate-limited to **100 recipient sends per rolling 24-hour window**. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
+- **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
 - A new US local number takes **~10-15 minutes** for the 10DLC campaign to propagate at the carrier — `phone_number.sms_status` reads `pending` until then, and sends will return `409 sender_sms_pending`. Canadian numbers are `ready` as soon as they are provisioned.
-- The recipient must have texted **`START`** to any number within your organization to opt in. Unknown recipients will fail with `403 recipient_not_opted_in`; recipients who later send `STOP` flip to `403 recipient_opted_out`. You can inspect consent state directly via `inkbox.sms_opt_ins` — see [SMS Opt-Ins](#sms-opt-ins).
+- A recipient with a US number must have texted **`START`** to any number within your organization to opt in; until then sends to them fail with `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. Any recipient who sends `STOP` flips to `403 recipient_opted_out`. You can inspect consent state directly via `inkbox.sms_opt_ins` — see [SMS Opt-Ins](#sms-opt-ins).
 - **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
-Customer-managed 10DLC brands and campaigns lift the default per-number cap to the carrier-assigned tier.
+Customer-managed 10DLC brands and campaigns lift the default cap to the carrier-assigned tier.
 
 ```python
 # Send SMS/MMS. Returns a queued TextMessage; final delivery state
@@ -1329,11 +1329,12 @@ numbers = inkbox.phone_numbers.list()
 # Get a specific phone number by ID
 number = inkbox.phone_numbers.get("phone-number-uuid")
 
-# Provision a new number
+# Provision a new number. An identity holds one number, so use one of these calls.
 number = inkbox.phone_numbers.provision(agent_handle="sales-bot")  # local by default
-in_ny  = inkbox.phone_numbers.provision(agent_handle="sales-bot", state="NY")
+# In a US state:
+# number = inkbox.phone_numbers.provision(agent_handle="sales-bot", state="NY")
 # Canadian local number: state takes a province or territory code
-in_on  = inkbox.phone_numbers.provision(agent_handle="sales-bot", state="ON", country="CA")
+# number = inkbox.phone_numbers.provision(agent_handle="sales-bot", state="ON", country="CA")
 
 # Update incoming call behaviour
 inkbox.phone_numbers.update(
