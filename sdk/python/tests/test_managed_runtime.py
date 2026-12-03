@@ -6,17 +6,22 @@ import sys
 import time
 from uuid import uuid4
 
+import sqlite3
+
 import pytest
 
 from inkbox.managed_chat import ChatRuntime, Journal
 from inkbox.managed_inbox import InboxError, ManagedInbox
 
 
-def event(activation, number=1):
+def event(activation, number=1, scope=None):
     identifier = "evt_" + f"{number:064x}"
-    return {"id": identifier, "event_type": "message.received", "data": {"body": "Example"},
-            "hosted_delivery": {"version": 1, "activation_id": activation,
-                                "event_id": identifier, "starts_agent": True}}
+    value = {"id": identifier, "event_type": "message.received", "data": {"body": "Example"},
+             "hosted_delivery": {"version": 1, "activation_id": activation,
+                                 "event_id": identifier, "starts_agent": True}}
+    if scope:
+        value["companion"] = {"scope_id": scope}
+    return value
 
 
 def spec(identifier="turn"):
@@ -91,6 +96,185 @@ def test_inbox_uncertain_execution_requires_owner_replacement_before_quarantine(
             inbox.quarantine(event(activation)["id"])
         monkeypatch.setenv("INKBOX_MANAGED_OWNER_ID", "owner-two")
         assert inbox.quarantine(event(activation)["id"])["quarantined"]
+    finally:
+        inbox.close()
+
+
+def test_inbox_failed_outcome_settles_and_reports_latest_failure(tmp_path):
+    activation = str(uuid4())
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        assert inbox.latest_failure() is None
+        inbox.accept(event(activation))
+        identifier, _ = inbox.claim()
+        assert inbox.finish(identifier, completed=False, failure="model_quota_exceeded")
+        summary = inbox.summary()
+        assert summary["unknown"] == summary["unsettled"] == summary["in_flight"] == 0
+        assert summary["review_required"] == 0
+        failure = inbox.latest_failure()
+        assert failure["event_id"] == identifier and failure["code"] == "model_quota_exceeded"
+        assert failure["finished_unix_ms"] == inbox.last_completed_unix_ms() > 0
+        assert inbox.db.execute("SELECT payload,bytes,settled_at IS NOT NULL FROM deliveries").fetchone() == (None, 0, 1)
+        assert not inbox.finish(identifier, completed=False, failure="model_quota_exceeded")
+    finally:
+        inbox.close()
+
+
+def test_inbox_latest_failure_clears_only_after_a_later_agent_turn_completes(tmp_path):
+    activation = str(uuid4())
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        def run(number, *, starts_agent=True, scope=None, **outcome):
+            envelope = event(activation, number, scope)
+            envelope["hosted_delivery"]["starts_agent"] = starts_agent
+            inbox.accept(envelope)
+            identifier, _ = inbox.claim(protocol_only=not starts_agent)
+            assert identifier == envelope["id"]
+            assert inbox.finish(identifier, **outcome)
+            time.sleep(0.01)
+            return identifier
+
+        run(1, completed=True)
+        failed = run(2, completed=False, failure="model_unavailable")
+        assert inbox.latest_failure()["event_id"] == failed
+        run(3, starts_agent=False, completed=True)
+        run(4, scope="conversation", completed=True)
+        run(5, completed=False)
+        assert inbox.latest_failure()["event_id"] == failed
+        run(6, completed=True)
+        assert inbox.latest_failure() is None
+        failed = run(7, completed=False, failure="model_quota_exceeded")
+        assert inbox.latest_failure()["event_id"] == failed
+        # A companion delivery that is itself the agent turn says so explicitly.
+        run(8, scope="conversation", completed=True, agent_turn=True)
+        assert inbox.latest_failure() is None
+        failed = run(9, completed=False, failure="model_auth_failed")
+        run(10, completed=True, agent_turn=False)
+        assert inbox.latest_failure()["event_id"] == failed
+    finally:
+        inbox.close()
+
+
+def test_inbox_sender_rejection_is_not_cleared_by_later_turns(tmp_path):
+    activation = str(uuid4())
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        def run(number, **outcome):
+            inbox.accept(event(activation, number))
+            identifier, _ = inbox.claim()
+            assert inbox.finish(identifier, **outcome)
+            time.sleep(0.01)
+            return identifier
+
+        rejected = run(1, completed=False, failure="native_sender_not_authorized")
+        run(2, completed=True)
+        assert inbox.latest_failure()["event_id"] == rejected
+        failed = run(3, completed=False, failure="model_unavailable")
+        assert inbox.latest_failure()["event_id"] == failed
+        run(4, completed=True)
+        assert inbox.latest_failure()["event_id"] == rejected
+        with pytest.raises(InboxError):
+            inbox.finish(rejected, completed=True, agent_turn="yes")
+    finally:
+        inbox.close()
+
+
+def test_inbox_failed_outcome_does_not_hold_its_conversation(tmp_path):
+    activation = str(uuid4())
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        for number in (1, 2, 3):
+            inbox.accept(event(activation, number, scope="conversation"))
+        assert inbox.claim()[0] == event(activation, 1)["id"]
+        assert inbox.finish(event(activation, 1)["id"], completed=False, failure="model_auth_failed")
+        assert inbox.claim()[0] == event(activation, 2)["id"]
+        assert inbox.finish(event(activation, 2)["id"], completed=False)
+        assert inbox.claim() is None
+        assert inbox.summary()["pending"] == 0
+    finally:
+        inbox.close()
+
+
+@pytest.mark.parametrize("outcome", [
+    {"completed": False, "failure": "unlisted_code"},
+    {"completed": True, "failure": "model_unavailable"},
+    {"completed": False, "failure": ["model_unavailable"]},
+])
+def test_inbox_rejects_invalid_failure_outcomes(tmp_path, outcome):
+    activation = str(uuid4())
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        inbox.accept(event(activation))
+        identifier, _ = inbox.claim()
+        with pytest.raises(InboxError):
+            inbox.finish(identifier, **outcome)
+        assert inbox.summary()["in_flight"] == 1
+        assert inbox.latest_failure() is None
+    finally:
+        inbox.close()
+
+
+def test_inbox_vanished_dispatch_stays_unknown_and_unsettled(tmp_path, monkeypatch):
+    activation, path = str(uuid4()), tmp_path / "inbox.sqlite"
+    monkeypatch.setenv("INKBOX_MANAGED_OWNER_ID", "owner-one")
+    inbox = ManagedInbox(path, activation)
+    inbox.accept(event(activation))
+    inbox.claim()
+    assert inbox.summary()["in_flight"] == 1
+    inbox.close()
+    inbox = ManagedInbox(path, activation)
+    try:
+        summary = inbox.summary()
+        assert (summary["in_flight"], summary["unsettled"], summary["unknown"]) == (0, 1, 1)
+        assert inbox.latest_failure() is None
+    finally:
+        inbox.close()
+
+
+def test_inbox_summary_separates_in_flight_unsettled_and_review_required(tmp_path, monkeypatch):
+    activation = str(uuid4())
+    monkeypatch.setenv("INKBOX_MANAGED_OWNER_ID", "owner-one")
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        for number in (1, 2, 3, 4):
+            inbox.accept(event(activation, number))
+        inbox.finish(inbox.claim()[0], completed=False)
+        inbox.finish(inbox.claim()[0], completed=False, failure="model_unavailable")
+        inbox.claim()
+        assert inbox.summary() == {"pending": 1, "active": 1, "in_flight": 1, "unsettled": 1,
+                                   "unknown": 1, "review_required": 0}
+        monkeypatch.setenv("INKBOX_MANAGED_OWNER_ID", "owner-two")
+        assert inbox.summary() == {"pending": 1, "active": 1, "in_flight": 1, "unsettled": 0,
+                                   "unknown": 0, "review_required": 1}
+    finally:
+        inbox.close()
+
+
+def test_inbox_adds_failure_column_to_existing_file_in_place(tmp_path):
+    activation, path = str(uuid4()), tmp_path / "inbox.sqlite"
+    previous = sqlite3.connect(path)
+    previous.executescript("""
+        CREATE TABLE deliveries (
+            activation TEXT NOT NULL, event_id TEXT NOT NULL, receipt TEXT NOT NULL UNIQUE,
+            digest TEXT NOT NULL, payload TEXT, bytes INTEGER NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('pending','dispatching','completed','unknown')),
+            received REAL NOT NULL, finished REAL, owner_id TEXT, boot_id TEXT, settled_at REAL,
+            PRIMARY KEY(activation,event_id)
+        );
+        CREATE INDEX deliveries_pending ON deliveries(activation,state,received);
+    """)
+    envelope = event(activation)
+    previous.execute("INSERT INTO deliveries(activation,event_id,receipt,digest,payload,bytes,state,received) VALUES(?,?,?,?,?,?,'pending',?)",
+                     (activation, envelope["id"], "receipt", "digest", json.dumps(envelope), 1, time.time()))
+    previous.commit()
+    previous.close()
+    os.chmod(path, 0o600)
+    inbox = ManagedInbox(path, activation)
+    try:
+        assert "failure_code" in {row[1] for row in inbox.db.execute("PRAGMA table_info(deliveries)")}
+        assert inbox.claim() == (envelope["id"], envelope)
+        assert inbox.finish(envelope["id"], completed=False, failure="native_sender_not_authorized")
+        assert inbox.latest_failure()["code"] == "native_sender_not_authorized"
     finally:
         inbox.close()
 
