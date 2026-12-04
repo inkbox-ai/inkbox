@@ -93,10 +93,10 @@ export class PhoneNumbersResource {
   }
 
   /**
-   * Check whether local numbers are available in a specific 3-digit area code.
+   * Check whether numbers are available in a specific 3-digit area code or mobile prefix.
    *
-   * @param options.areaCode - 3-digit North American area code (e.g. `"415"` or `"416"`).
-   * @param options.country - `"US"` (default) or `"CA"`.
+   * @param options.areaCode - 3-digit area code (`US`/`CA`) or 3-digit mobile prefix (`7xx` for `GB`, `4xx` for `AU`).
+   * @param options.country - `"US"` (default), `"CA"`, `"GB"`, or `"AU"`.
    */
   async checkAvailability(options: {
     areaCode: string;
@@ -116,15 +116,13 @@ export class PhoneNumbersResource {
    * Provision a new phone number and link it to an agent identity.
    *
    * @param options.agentHandle - Handle of the agent identity to assign this number to.
-   * @param options.type - Number type to provision. Only `"local"` is supported. Defaults to `"local"`.
-   * @param options.state - State or province code to request a number in: a US state
-   *   (e.g. `"NY"`) by default, or a Canadian province or territory (e.g. `"ON"`)
-   *   when `country` is `"CA"`. Cannot be combined with `areaCode`.
-   * @param options.country - `"US"` (the default when omitted) or `"CA"` for a
-   *   Canadian local number. Canadian numbers can send and receive texts as soon
-   *   as they are provisioned.
-   * @param options.areaCode - Optional 3-digit area code (e.g. `"415"` or `"416"`).
-   *   Cannot be combined with `state`.
+   * @param options.type - Number type: `"local"` (US/CA default) or `"mobile"` (GB/AU default).
+   * @param options.state - State or province code to request a number in (US/CA only). Cannot be combined with `areaCode`.
+   * @param options.country - `"US"` (default), `"CA"`, `"GB"`, or `"AU"`.
+   *   UK and Australia numbers require submitted country compliance verification
+   *   and may return `status: "pending"` with `activation` details while activating.
+   * @param options.areaCode - Optional 3-digit area code (US/CA) or 3-digit mobile
+   *   prefix (`7xx` for GB, `4xx` for AU). Cannot be combined with `state`.
    */
   async provision(options: {
     agentHandle: string;
@@ -133,9 +131,15 @@ export class PhoneNumbersResource {
     country?: string;
     areaCode?: string;
   }): Promise<PhoneNumber> {
+    const normalizedCountry = options.country?.toUpperCase();
+    const resolvedType =
+      options.type ??
+      (normalizedCountry === "GB" || normalizedCountry === "AU"
+        ? "mobile"
+        : "local");
     const body: Record<string, unknown> = {
       agent_handle: options.agentHandle,
-      type: options.type ?? "local",
+      type: resolvedType,
     };
     if (options.state !== undefined) {
       body["state"] = options.state;

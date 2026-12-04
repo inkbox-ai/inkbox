@@ -167,11 +167,12 @@ impl PhoneNumbersResource {
         self.provision_with_country(agent_handle, type_, state, None)
     }
 
-    /// Check whether local numbers are available in a specific 3-digit area code.
+    /// Check whether numbers are available in a specific 3-digit area code or mobile prefix.
     ///
     /// # Arguments
-    /// * `area_code` - 3-digit North American area code (e.g. `"415"` or `"416"`).
-    /// * `country` - `"US"` (default when `None`) or `"CA"`.
+    /// * `area_code` - 3-digit area code for `"US"`/`"CA"` (e.g. `"415"`, `"416"`)
+    ///   or 3-digit mobile prefix for `"GB"` (`7xx`) / `"AU"` (`4xx`).
+    /// * `country` - `"US"` (default when `None`), `"CA"`, `"GB"`, or `"AU"`.
     pub fn check_availability(
         &self,
         area_code: &str,
@@ -190,13 +191,15 @@ impl PhoneNumbersResource {
     ///
     /// # Arguments
     /// * `agent_handle` - Handle of the agent identity to assign this number to.
-    /// * `type_` - Number type to provision. Only `"local"` is supported.
+    /// * `type_` - Number type to provision: `"local"` (`"US"`/`"CA"`) or
+    ///   `"mobile"` (`"GB"`/`"AU"`).
     /// * `state` - State or province code to request a number in: a US state
     ///   (e.g. `"NY"`) by default, or a Canadian province or territory
-    ///   (e.g. `"ON"`) when `country` is `"CA"`.
-    /// * `country` - `"US"` (the default when `None`) or `"CA"` for a Canadian
-    ///   local number. Canadian numbers can send and receive texts as soon as
-    ///   they are provisioned. `None` omits the field from the request.
+    ///   (e.g. `"ON"`) when `country` is `"CA"`. Pass `None` for `"GB"`/`"AU"`.
+    /// * `country` - `"US"` (default when `None`), `"CA"`, `"GB"`, or `"AU"`.
+    ///   UK and Australian mobile numbers require completed country verification
+    ///   in the console and may return `status = "pending"` with `activation`
+    ///   details until carrier review completes. `None` omits the field.
     ///
     /// # Returns
     /// The provisioned phone number.
@@ -211,7 +214,7 @@ impl PhoneNumbersResource {
     }
 
     /// Provision a new phone number with optional country, state/province, or
-    /// 3-digit area code filter.
+    /// 3-digit area code / mobile prefix filter.
     ///
     /// Cannot be combined with `state`.
     pub fn provision_with_options(

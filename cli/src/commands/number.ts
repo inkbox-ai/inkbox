@@ -10,6 +10,21 @@ import { createClient, getGlobalOpts } from "../client.js";
 import { output, printStatus } from "../output.js";
 import { withErrorHandler } from "../errors.js";
 
+function printActivationGuidance(
+  activation: { state: string; actionUrl?: string | null; reviewComment?: string | null } | null | undefined,
+  asJson: boolean,
+): void {
+  if (asJson || !activation) return;
+  if (activation.state === "action_required") {
+    const comment = activation.reviewComment ? ` (${activation.reviewComment})` : "";
+    printStatus(
+      `Action required: update your country verification documents in the Inkbox console${comment}.`,
+    );
+  } else if (activation.actionUrl) {
+    printStatus(`Action required: complete carrier ID verification at ${activation.actionUrl}`);
+  }
+}
+
 function renderFilterModeChangeNotice(
   pn: { filterModeChangeNotice?: unknown },
 ): void {
@@ -190,22 +205,53 @@ export function registerNumberCommands(program: Command): void {
     .command("list")
     .description("List all phone numbers")
     .action(
-      withErrorHandler(async function (this: Command) {
+      withErrorHandler(async function (this: Command): Promise<void> {
         const opts = getGlobalOpts(this);
         const inkbox = createClient(opts);
         const numbers = await inkbox.phoneNumbers.list();
-        output(numbers, {
-          json: !!opts.json,
-          columns: ["number", "id", "type", "country", "state", "status", "filterMode", "inboundFilterMode", "outboundFilterMode", "agentIdentityId", "createdAt"],
+        if (opts.json) {
+          output(numbers, { json: true });
+          return;
+        }
+        const rows = numbers.map((n): Record<string, unknown> => ({
+          number: n.number,
+          id: n.id,
+          type: n.type,
+          country: n.country,
+          state: n.state,
+          status: n.status,
+          activationState: n.activation?.state ?? "",
+          filterMode: n.filterMode,
+          inboundFilterMode: n.inboundFilterMode ?? n.filterMode,
+          outboundFilterMode: n.outboundFilterMode ?? n.filterMode,
+          agentIdentityId: n.agentIdentityId,
+          createdAt: n.createdAt,
+        }));
+        output(rows, {
+          json: false,
+          columns: [
+            "number",
+            "id",
+            "type",
+            "country",
+            "state",
+            "status",
+            "activationState",
+            "filterMode",
+            "inboundFilterMode",
+            "outboundFilterMode",
+            "agentIdentityId",
+            "createdAt",
+          ],
         });
       }),
     );
 
   number
     .command("availability")
-    .description("Check availability for a specific 3-digit area code")
-    .requiredOption("--area-code <code>", "3-digit North American area code (e.g. 415 or 416)")
-    .option("--country <country>", "Country: US (default) or CA", "US")
+    .description("Check availability for a 3-digit area code or mobile prefix")
+    .requiredOption("--area-code <code>", "3-digit area code (US/CA) or 3-digit mobile prefix (7xx for GB, 4xx for AU)")
+    .option("--country <country>", "Country: US (default), CA, GB, or AU", "US")
     .action(
       withErrorHandler(async function (
         this: Command,
@@ -232,14 +278,14 @@ export function registerNumberCommands(program: Command): void {
     .command("provision")
     .description("Provision a new phone number")
     .requiredOption("--handle <handle>", "Agent handle to provision for")
-    .option("--type <type>", "Number type (only local is supported)", "local")
-    .option("--state <state>", "State or province code (e.g. NY, or ON with --country CA)")
-    .option("--country <country>", "Country: US (default) or CA")
-    .option("--area-code <code>", "Specific 3-digit area code (e.g. 415 or 416; mutually exclusive with --state)")
+    .option("--type <type>", "Number type: local (US/CA default) or mobile (GB/AU default)")
+    .option("--state <state>", "State or province code (US/CA only, e.g. NY or ON with --country CA)")
+    .option("--country <country>", "Country: US (default), CA, GB, or AU")
+    .option("--area-code <code>", "Specific 3-digit area code (US/CA) or mobile prefix (GB 7xx / AU 4xx; mutually exclusive with --state)")
     .action(
       withErrorHandler(async function (
         this: Command,
-        cmdOpts: { handle: string; type: string; state?: string; country?: string; areaCode?: string },
+        cmdOpts: { handle: string; type?: string; state?: string; country?: string; areaCode?: string },
       ): Promise<void> {
         if (cmdOpts.state && cmdOpts.areaCode) {
           throw new Error("--state and --area-code are mutually exclusive");
@@ -261,6 +307,7 @@ export function registerNumberCommands(program: Command): void {
             country: num.country,
             state: num.state,
             status: num.status,
+            ...(num.activation ? { activation: num.activation } : {}),
             filterMode: num.filterMode,
             inboundFilterMode: num.inboundFilterMode ?? num.filterMode,
             outboundFilterMode: num.outboundFilterMode ?? num.filterMode,
@@ -268,6 +315,7 @@ export function registerNumberCommands(program: Command): void {
           },
           { json: !!opts.json },
         );
+        printActivationGuidance(num.activation, !!opts.json);
       }),
     );
 
@@ -275,7 +323,7 @@ export function registerNumberCommands(program: Command): void {
     .command("get <id>")
     .description("Get phone number details")
     .action(
-      withErrorHandler(async function (this: Command, id: string) {
+      withErrorHandler(async function (this: Command, id: string): Promise<void> {
         const opts = getGlobalOpts(this);
         const inkbox = createClient(opts);
         const num = await inkbox.phoneNumbers.get(id);
@@ -300,11 +348,13 @@ export function registerNumberCommands(program: Command): void {
             outboundFilterMode: num.outboundFilterMode ?? num.filterMode,
             country: num.country,
             state: num.state,
+            ...(num.activation ? { activation: num.activation } : {}),
             agentIdentityId: num.agentIdentityId,
             createdAt: num.createdAt,
           },
           { json: !!opts.json },
         );
+        printActivationGuidance(num.activation, !!opts.json);
       }),
     );
 

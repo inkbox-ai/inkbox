@@ -548,7 +548,7 @@ class AgentIdentity:
     def provision_phone_number(
         self,
         *,
-        type: str = "local",
+        type: str | None = None,
         state: str | None = None,
         country: str | None = None,
         area_code: str | None = None,
@@ -556,15 +556,19 @@ class AgentIdentity:
         """Provision a new phone number and link it to this identity.
 
         Args:
-            type: Number type to provision. Only ``"local"`` is supported. Defaults to ``"local"``.
-            state: State or province code to request a number in. A US state
-                (e.g. ``"NY"``) by default, or a Canadian province or territory
-                (e.g. ``"ON"``) when ``country`` is ``"CA"``. Cannot be combined
-                with ``area_code``.
-            country: ``"US"`` (the default when omitted) or ``"CA"`` for a
-                Canadian local number.
-            area_code: Optional 3-digit area code (e.g. ``"415"`` or ``"416"``).
-                Cannot be combined with ``state``.
+            type: Number type to provision: ``"local"`` (default for ``US``/``CA``)
+                or ``"mobile"`` (default for ``GB``/``AU``). Omit to use the
+                country default.
+            state: State or province code to request a number in (``US``/``CA``
+                only). A US state (e.g. ``"NY"``) by default, or a Canadian
+                province or territory (e.g. ``"ON"``) when ``country`` is
+                ``"CA"``. Cannot be combined with ``area_code`` or used with
+                ``GB``/``AU``.
+            country: ``"US"`` (the default when omitted), ``"CA"``, ``"GB"``,
+                or ``"AU"``.
+            area_code: Optional 3-digit area code (``US``/``CA``) or 3-digit
+                mobile prefix (``7xx`` for ``GB``, ``4xx`` for ``AU``). Cannot
+                be combined with ``state``.
 
         Returns:
             The newly provisioned and linked phone number.
