@@ -209,6 +209,33 @@ class AreaCodeAvailability:
 
 
 @dataclass
+class PhoneNumberActivation:
+    """Async carrier activation status for international (UK/AU) mobile numbers."""
+
+    state: str
+    requirements_status: str | None = None
+    action_url: str | None = None
+    deadline_at: datetime | None = None
+    review_comment: str | None = None
+    review_updated_at: datetime | None = None
+    activated_at: datetime | None = None
+    can_cancel: bool = False
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> PhoneNumberActivation:
+        return cls(
+            state=str(d["state"]),
+            requirements_status=d.get("requirements_status"),
+            action_url=d.get("action_url"),
+            deadline_at=_dt(d.get("deadline_at")),
+            review_comment=d.get("review_comment"),
+            review_updated_at=_dt(d.get("review_updated_at")),
+            activated_at=_dt(d.get("activated_at")),
+            can_cancel=bool(d.get("can_cancel", False)),
+        )
+
+
+@dataclass
 class PhoneNumber:
     """A phone number owned by your organisation.
 
@@ -271,10 +298,13 @@ class PhoneNumber:
             self.filter_mode = self.inbound_filter_mode
     # ISO 3166-1 alpha-2 country code; older responses default to US.
     country: str = "US"
+    # Present when a number requires async carrier activation (UK/AU).
+    activation: PhoneNumberActivation | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> PhoneNumber:
         notice = d.get("filter_mode_change_notice")
+        activation = d.get("activation")
         agent_identity_id = d.get("agent_identity_id")
         # Default to READY for backwards compatibility with older server
         # responses that predate the sms_status field.
@@ -305,6 +335,11 @@ class PhoneNumber:
             sms_ready_at=_dt(d.get("sms_ready_at")),
             state=d.get("state"),
             country=d.get("country", "US"),
+            activation=(
+                PhoneNumberActivation._from_dict(activation)
+                if isinstance(activation, dict)
+                else None
+            ),
             agent_identity_id=UUID(agent_identity_id) if agent_identity_id else None,
             filter_mode_change_notice=(
                 FilterModeChangeNotice._from_dict(notice) if notice else None

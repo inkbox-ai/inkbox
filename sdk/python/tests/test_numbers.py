@@ -5,6 +5,7 @@ Tests for PhoneNumbersResource.
 """
 
 from datetime import UTC, datetime
+from unittest.mock import MagicMock
 from uuid import UUID
 
 from conftest import FakeHttpTransport
@@ -12,6 +13,7 @@ from sample_data import PHONE_NUMBER_DICT, PHONE_TRANSCRIPT_DICT
 
 from inkbox import Inkbox
 from inkbox.mail.types import FilterMode
+from inkbox.phone.resources.numbers import PhoneNumbersResource
 from inkbox.phone.types import PhoneNumber, SmsStatus
 
 
@@ -269,6 +271,48 @@ class TestNumbersProvision:
         assert result.available is True
         assert result.area_code == "416"
         assert result.country == "CA"
+
+    def test_provision_uk_mobile_defaults_type_and_parses_activation(
+        self, client: PhoneNumbersResource, transport: MagicMock
+    ) -> None:
+        transport.post.return_value = {
+            **PHONE_NUMBER_DICT,
+            "number": "+447412345678",
+            "type": "mobile",
+            "country": "GB",
+            "state": None,
+            "status": "pending",
+            "activation": {
+                "state": "under_review",
+                "requirements_status": "pending",
+                "action_url": None,
+                "deadline_at": "2026-12-10T00:00:00Z",
+                "review_comment": None,
+                "review_updated_at": None,
+                "activated_at": None,
+                "can_cancel": True,
+            },
+        }
+
+        number = client._numbers.provision(
+            agent_handle="uk-agent", country="GB", area_code="741"
+        )
+
+        transport.post.assert_called_once_with(
+            "/numbers",
+            json={
+                "agent_handle": "uk-agent",
+                "type": "mobile",
+                "country": "GB",
+                "area_code": "741",
+            },
+        )
+        assert number.type == "mobile"
+        assert number.country == "GB"
+        assert number.status == "pending"
+        assert number.activation is not None
+        assert number.activation.state == "under_review"
+        assert number.activation.can_cancel is True
 
 
 class TestNumbersRelease:

@@ -118,6 +118,7 @@ fn response_literals_include_current_required_fields() {
         sms_ready_at: None,
         state: None,
         country: "US".into(),
+        activation: None,
         agent_identity_id: None,
         filter_mode_change_notice: None,
     };

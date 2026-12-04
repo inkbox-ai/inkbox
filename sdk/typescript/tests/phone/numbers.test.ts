@@ -225,6 +225,49 @@ describe("PhoneNumbersResource.release", () => {
   });
 });
 
+describe("PhoneNumbersResource international mobile (GB/AU)", (): void => {
+  it("defaults type to mobile for AU and parses activation details", async (): Promise<void> => {
+    const http = mockHttp();
+    vi.mocked(http.post).mockResolvedValue({
+      ...RAW_PHONE_NUMBER,
+      number: "+61412345678",
+      type: "mobile",
+      country: "AU",
+      state: null,
+      status: "pending",
+      activation: {
+        state: "id_verification_required",
+        requirements_status: "pending",
+        action_url: "https://idv.example/session/123",
+        deadline_at: "2026-12-10T00:00:00Z",
+        review_comment: null,
+        review_updated_at: null,
+        activated_at: null,
+        can_cancel: true,
+      },
+    });
+    const res = new PhoneNumbersResource(http);
+
+    const num = await res.provision({
+      agentHandle: "au-agent",
+      country: "AU",
+      areaCode: "412",
+    });
+
+    expect(http.post).toHaveBeenCalledWith("/numbers", {
+      agent_handle: "au-agent",
+      type: "mobile",
+      country: "AU",
+      area_code: "412",
+    });
+    expect(num.type).toBe("mobile");
+    expect(num.status).toBe("pending");
+    expect(num.activation?.state).toBe("id_verification_required");
+    expect(num.activation?.actionUrl).toBe("https://idv.example/session/123");
+    expect(num.activation?.canCancel).toBe(true);
+  });
+});
+
 describe("PhoneNumbersResource.searchTranscripts", () => {
   it("passes query and defaults", async () => {
     const http = mockHttp();

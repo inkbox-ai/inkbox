@@ -489,6 +489,26 @@ pub struct AreaCodeAvailability {
     pub available: bool,
 }
 
+/// Async carrier activation details for international (UK/AU) mobile numbers.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PhoneNumberActivation {
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requirements_status: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_comment: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_updated_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activated_at: Option<String>,
+    #[serde(default)]
+    pub can_cancel: bool,
+}
+
 /// A phone number owned by your organisation.
 ///
 /// `agent_identity_id` is the UUID of the owning agent identity, or `None` only
@@ -533,6 +553,8 @@ pub struct PhoneNumber {
     /// ISO 3166-1 alpha-2 code; defaults to US for older responses.
     #[serde(default = "default_phone_country")]
     pub country: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activation: Option<PhoneNumberActivation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_identity_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

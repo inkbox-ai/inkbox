@@ -386,12 +386,11 @@ impl AgentIdentity {
     /// identity.
     ///
     /// # Arguments
-    /// * `r#type` - Number type to provision. Only `"local"` is supported.
-    /// * `state` - State or province code: a US state (e.g. `"NY"`) by
+    /// * `r#type` - Number type to provision: `"local"` (`US`/`CA`) or `"mobile"` (`GB`/`AU`).
+    /// * `state` - State or province code (`US`/`CA` only): a US state (e.g. `"NY"`) by
     ///   default, or a Canadian province or territory (e.g. `"ON"`) when
-    ///   `country` is `"CA"`.
-    /// * `country` - `"US"` (the default when `None`) or `"CA"` for a Canadian
-    ///   local number.
+    ///   `country` is `"CA"`. Cannot be used with `GB`/`AU`.
+    /// * `country` - `"US"` (the default when `None`), `"CA"`, `"GB"`, or `"AU"`.
     ///
     /// # Returns
     /// The newly provisioned and linked phone number.
@@ -405,7 +404,7 @@ impl AgentIdentity {
     }
 
     /// Provision a new phone number with optional country, state/province, or
-    /// 3-digit area code filter and link it to this identity.
+    /// 3-digit area code / mobile prefix filter and link it to this identity.
     ///
     /// Cannot be combined with `state`.
     pub fn provision_phone_number_with_options(
