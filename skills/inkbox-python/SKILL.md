@@ -98,6 +98,9 @@ print(identity.tunnel.public_host)       # e.g. "sales-agent.inkboxwire.com"
 phone = identity.provision_phone_number(type="local", state="NY")  # local only; toll_free is rejected (422)
 # Canadian local number: country="CA" and a province or territory code
 # phone = identity.provision_phone_number(state="ON", country="CA")
+# Specific 3-digit area code (mutually exclusive with state):
+# avail = inkbox.phone_numbers.check_availability(area_code="415", country="US")
+# phone = identity.provision_phone_number(area_code="415", country="US")
 print(phone.number)                      # e.g. "+12125551234"
 
 # Release the phone number (vendor + local)

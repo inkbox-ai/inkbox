@@ -5,6 +5,7 @@ inkbox.phone — phone types and exceptions.
 from inkbox.phone.exceptions import InkboxAPIError, InkboxError
 from inkbox.contact_rules import ContactRuleDirection
 from inkbox.phone.types import (
+    AreaCodeAvailability,
     CallMode,
     CallOrigin,
     CallConnectionKind,
@@ -53,6 +54,7 @@ __all__ = [
     "ContactRuleDirection",
     "InkboxError",
     "InkboxAPIError",
+    "AreaCodeAvailability",
     "CallMode",
     "CallOrigin",
     "CallConnectionKind",

@@ -551,6 +551,7 @@ class AgentIdentity:
         type: str = "local",
         state: str | None = None,
         country: str | None = None,
+        area_code: str | None = None,
     ) -> IdentityPhoneNumber:
         """Provision a new phone number and link it to this identity.
 
@@ -558,15 +559,22 @@ class AgentIdentity:
             type: Number type to provision. Only ``"local"`` is supported. Defaults to ``"local"``.
             state: State or province code to request a number in. A US state
                 (e.g. ``"NY"``) by default, or a Canadian province or territory
-                (e.g. ``"ON"``) when ``country`` is ``"CA"``.
+                (e.g. ``"ON"``) when ``country`` is ``"CA"``. Cannot be combined
+                with ``area_code``.
             country: ``"US"`` (the default when omitted) or ``"CA"`` for a
                 Canadian local number.
+            area_code: Optional 3-digit area code (e.g. ``"415"`` or ``"416"``).
+                Cannot be combined with ``state``.
 
         Returns:
             The newly provisioned and linked phone number.
         """
         self._inkbox._numbers.provision(
-            agent_handle=self.agent_handle, type=type, state=state, country=country
+            agent_handle=self.agent_handle,
+            type=type,
+            state=state,
+            country=country,
+            area_code=area_code,
         )
         data = self._inkbox._ids_resource.get(self.agent_handle)
         self._phone_number = data.phone_number

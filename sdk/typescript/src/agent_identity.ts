@@ -398,10 +398,12 @@ export class AgentIdentity {
    *   when `country` is `"CA"`.
    * @param options.country - `"US"` (the default when omitted) or `"CA"` for a
    *   Canadian local number.
+   * @param options.areaCode - Optional 3-digit area code (e.g. `"415"` or `"416"`).
+   *   Cannot be combined with `state`.
    * @returns The newly provisioned and linked {@link IdentityPhoneNumber}.
    */
   async provisionPhoneNumber(
-    options: { type?: string; state?: string; country?: string } = {},
+    options: { type?: string; state?: string; country?: string; areaCode?: string } = {},
   ): Promise<IdentityPhoneNumber> {
     await this._inkbox._numbers.provision({ agentHandle: this.agentHandle, ...options });
     const data = await this._inkbox._idsResource.get(this.agentHandle);

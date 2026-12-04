@@ -401,13 +401,28 @@ impl AgentIdentity {
         state: Option<&str>,
         country: Option<&str>,
     ) -> Result<IdentityPhoneNumber> {
+        self.provision_phone_number_with_options(r#type, state, country, None)
+    }
+
+    /// Provision a new phone number with optional country, state/province, or
+    /// 3-digit area code filter and link it to this identity.
+    ///
+    /// Cannot be combined with `state`.
+    pub fn provision_phone_number_with_options(
+        &self,
+        r#type: &str,
+        state: Option<&str>,
+        country: Option<&str>,
+        area_code: Option<&str>,
+    ) -> Result<IdentityPhoneNumber> {
         // Provision at the org level scoped to this handle, then refetch to pick
         // up the freshly-linked channel (mirrors the Python two-step).
-        self.inkbox.phone_numbers().provision_with_country(
+        self.inkbox.phone_numbers().provision_with_options(
             &self.agent_handle(),
             r#type,
             state,
             country,
+            area_code,
         )?;
         let data = self.inkbox.identities().get(&self.agent_handle())?;
         let phone = data.phone_number.clone();

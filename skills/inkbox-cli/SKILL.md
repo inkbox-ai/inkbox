@@ -745,6 +745,8 @@ inkbox number list
 inkbox number get <id>
 inkbox number provision --handle <handle> [--type local] [--state NY]   # local only; toll_free is rejected (422)
 inkbox number provision --handle <handle> --country CA --state ON       # Canadian local number
+inkbox number availability --area-code 415 [--country US]               # check area-code availability
+inkbox number provision --handle <handle> --area-code 415 [--country US] # specific 3-digit area code (mutually exclusive with --state)
 inkbox number update <id> [--incoming-call-action auto_accept|auto_reject|webhook|hosted_agent|forward] [--forward-to-phone <number> | --forward-to-sip <uri>] [--filter-mode whitelist|blacklist] ...
 inkbox number release <number-id>
 ```

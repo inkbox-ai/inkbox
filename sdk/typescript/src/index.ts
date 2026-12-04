@@ -279,6 +279,7 @@ export {
   TextMessageOrigin,
 } from "./phone/types.js";
 export type {
+  AreaCodeAvailability,
   PhoneNumber,
   PhoneCall,
   PhoneCallConnection,

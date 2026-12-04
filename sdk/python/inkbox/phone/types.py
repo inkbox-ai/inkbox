@@ -192,6 +192,23 @@ def _dt(value: str | None) -> datetime | None:
 
 
 @dataclass
+class AreaCodeAvailability:
+    """Availability status for a specific 3-digit area code."""
+
+    country: str
+    area_code: str
+    available: bool
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> AreaCodeAvailability:
+        return cls(
+            country=str(d["country"]),
+            area_code=str(d["area_code"]),
+            available=bool(d["available"]),
+        )
+
+
+@dataclass
 class PhoneNumber:
     """A phone number owned by your organisation.
 

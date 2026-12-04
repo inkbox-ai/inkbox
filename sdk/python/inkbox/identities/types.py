@@ -104,6 +104,7 @@ class IdentityPhoneNumberCreateOptions:
     forwarding_phone_number: str | None = None
     forwarding_sip_uri: str | None = None
     country: str | None = None
+    area_code: str | None = None
 
     def to_wire(self) -> dict[str, Any]:
         """Return a JSON-serializable dict matching the API schema."""
@@ -147,6 +148,8 @@ class IdentityPhoneNumberCreateOptions:
             body["state"] = self.state
         if self.country is not None:
             body["country"] = self.country
+        if self.area_code is not None:
+            body["area_code"] = self.area_code
         if self.client_websocket_url is not None:
             body["client_websocket_url"] = self.client_websocket_url
         if self.incoming_call_webhook_url is not None:

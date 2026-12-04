@@ -481,6 +481,14 @@ where
 // Phone structs.
 // ---------------------------------------------------------------------------
 
+/// Availability status for a specific 3-digit area code.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AreaCodeAvailability {
+    pub country: String,
+    pub area_code: String,
+    pub available: bool,
+}
+
 /// A phone number owned by your organisation.
 ///
 /// `agent_identity_id` is the UUID of the owning agent identity, or `None` only

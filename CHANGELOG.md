@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.47
+
+### Added
+
+- Provision local phone numbers by specific 3-digit area code (US and Canada) and check live area-code availability before provisioning.
+- Python: `phone_numbers.check_availability(area_code=..., country=...)`, `phone_numbers.provision(..., area_code=...)`, `identity.provision_phone_number(..., area_code=...)`, `IdentityPhoneNumberCreateOptions(area_code=...)`, and `AreaCodeAvailability`.
+- TypeScript: `phoneNumbers.checkAvailability({ areaCode, country })`, `phoneNumbers.provision({ areaCode })`, `identity.provisionPhoneNumber({ areaCode })`, `IdentityPhoneNumberCreateOptions.areaCode`, and `AreaCodeAvailability`.
+- Rust: `phone_numbers().check_availability(area_code, country)`, `phone_numbers().provision_with_options(agent_handle, type_, state, country, area_code)`, `AgentIdentity::provision_phone_number_with_options(type, state, country, area_code)`, `IdentityPhoneNumberCreateOptions::area_code`, and `AreaCodeAvailability`.
+- CLI: `inkbox number availability --area-code <code> [--country US|CA]` and `inkbox number provision --area-code <code>` (mutually exclusive with `--state`).
+
+### Compatibility
+
+- Rust `provision`, `provision_with_country`, `provision_phone_number`, and `provision_phone_number_with_country` keep their signatures. `IdentityPhoneNumberCreateOptions` adds a public `area_code: Option<String>` field, so struct literals that list every field must add `area_code: None`; literals using `..Default::default()` are unchanged.
+
 ## 0.7.46
 
 ### Added

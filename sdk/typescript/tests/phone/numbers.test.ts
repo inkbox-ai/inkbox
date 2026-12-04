@@ -161,6 +161,56 @@ describe("PhoneNumbersResource.provision", () => {
     expect(number.state).toBe("ON");
   });
 
+  it("sends area_code when areaCode is set", async () => {
+    const http = mockHttp();
+    vi.mocked(http.post).mockResolvedValue({
+      ...RAW_PHONE_NUMBER,
+      number: "+14155550123",
+      country: "US",
+      state: "CA",
+    });
+    const res = new PhoneNumbersResource(http);
+
+    const number = await res.provision({
+      agentHandle: "sales-agent",
+      country: "US",
+      areaCode: "415",
+    });
+
+    expect(http.post).toHaveBeenCalledWith("/numbers", {
+      agent_handle: "sales-agent",
+      type: "local",
+      country: "US",
+      area_code: "415",
+    });
+    expect(number.number).toBe("+14155550123");
+  });
+
+  it("checks area code availability", async () => {
+    const http = mockHttp();
+    vi.mocked(http.get).mockResolvedValue({
+      country: "CA",
+      area_code: "416",
+      available: true,
+    });
+    const res = new PhoneNumbersResource(http);
+
+    const availability = await res.checkAvailability({
+      areaCode: "416",
+      country: "CA",
+    });
+
+    expect(http.get).toHaveBeenCalledWith("/numbers/availability", {
+      area_code: "416",
+      country: "CA",
+    });
+    expect(availability).toEqual({
+      country: "CA",
+      areaCode: "416",
+      available: true,
+    });
+  });
+
 });
 
 describe("PhoneNumbersResource.release", () => {

@@ -97,6 +97,9 @@ console.log(identity.tunnel?.publicHost);      // e.g. "sales-agent.inkboxwire.c
 const phone = await identity.provisionPhoneNumber({ type: "local", state: "NY" });  // local only; toll_free is rejected (422)
 // Canadian local number: country "CA" and a province or territory code
 // const phone = await identity.provisionPhoneNumber({ state: "ON", country: "CA" });
+// Specific 3-digit area code (mutually exclusive with state):
+// const avail = await inkbox.phoneNumbers.checkAvailability({ areaCode: "415", country: "US" });
+// const phone = await identity.provisionPhoneNumber({ areaCode: "415", country: "US" });
 console.log(phone.number);                     // e.g. "+12125551234"
 
 // Release the phone number (vendor + local)

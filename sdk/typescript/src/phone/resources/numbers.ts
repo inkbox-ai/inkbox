@@ -7,11 +7,14 @@
 import { HttpTransport } from "../../_http.js";
 import { FilterMode } from "../../mail/types.js";
 import {
+  AreaCodeAvailability,
   PhoneNumber,
   ForwardingTargetType,
   PhoneTranscript,
+  RawAreaCodeAvailability,
   RawPhoneNumber,
   RawPhoneTranscript,
+  parseAreaCodeAvailability,
   parsePhoneNumber,
   parsePhoneTranscript,
 } from "../types.js";
@@ -90,22 +93,45 @@ export class PhoneNumbersResource {
   }
 
   /**
+   * Check whether local numbers are available in a specific 3-digit area code.
+   *
+   * @param options.areaCode - 3-digit North American area code (e.g. `"415"` or `"416"`).
+   * @param options.country - `"US"` (default) or `"CA"`.
+   */
+  async checkAvailability(options: {
+    areaCode: string;
+    country?: string;
+  }): Promise<AreaCodeAvailability> {
+    const data = await this.http.get<RawAreaCodeAvailability>(
+      `${BASE}/availability`,
+      {
+        area_code: options.areaCode,
+        country: options.country ?? "US",
+      },
+    );
+    return parseAreaCodeAvailability(data);
+  }
+
+  /**
    * Provision a new phone number and link it to an agent identity.
    *
    * @param options.agentHandle - Handle of the agent identity to assign this number to.
    * @param options.type - Number type to provision. Only `"local"` is supported. Defaults to `"local"`.
    * @param options.state - State or province code to request a number in: a US state
    *   (e.g. `"NY"`) by default, or a Canadian province or territory (e.g. `"ON"`)
-   *   when `country` is `"CA"`.
+   *   when `country` is `"CA"`. Cannot be combined with `areaCode`.
    * @param options.country - `"US"` (the default when omitted) or `"CA"` for a
    *   Canadian local number. Canadian numbers can send and receive texts as soon
    *   as they are provisioned.
+   * @param options.areaCode - Optional 3-digit area code (e.g. `"415"` or `"416"`).
+   *   Cannot be combined with `state`.
    */
   async provision(options: {
     agentHandle: string;
     type?: string;
     state?: string;
     country?: string;
+    areaCode?: string;
   }): Promise<PhoneNumber> {
     const body: Record<string, unknown> = {
       agent_handle: options.agentHandle,
@@ -116,6 +142,9 @@ export class PhoneNumbersResource {
     }
     if (options.country !== undefined) {
       body["country"] = options.country;
+    }
+    if (options.areaCode !== undefined) {
+      body["area_code"] = options.areaCode;
     }
     const data = await this.http.post<RawPhoneNumber>(BASE, body);
     return parsePhoneNumber(data);
