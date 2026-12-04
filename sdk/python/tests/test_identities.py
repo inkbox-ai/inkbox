@@ -137,8 +137,22 @@ class TestIdentitiesCreate:
             "country": "CA",
         }
 
-    def test_phone_number_options_omit_country_when_unset(self):
-        assert "country" not in IdentityPhoneNumberCreateOptions().to_wire()
+    def test_phone_number_options_omit_country_when_unset(self) -> None:
+        wire = IdentityPhoneNumberCreateOptions().to_wire()
+        assert "country" not in wire
+        assert "area_code" not in wire
+
+    def test_phone_number_options_serialize_area_code(self) -> None:
+        wire = IdentityPhoneNumberCreateOptions(
+            country="US",
+            area_code="415",
+        ).to_wire()
+        assert wire == {
+            "type": "local",
+            "incoming_call_action": "auto_reject",
+            "country": "US",
+            "area_code": "415",
+        }
 
     @pytest.mark.parametrize(
         "options",

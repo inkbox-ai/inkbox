@@ -64,5 +64,37 @@ test("number provision sends --country only when given and prints country and st
     assert.ifError(unitedStates.error);
     assert.deepEqual(requests.at(-1).body, { agent_handle: "sales-agent", type: "local", state: "NY" });
     assert.equal(JSON.parse(unitedStates.stdout).country, "US");
+
+    const byAreaCode = await run(url, ["--json", "number", "provision", "--handle", "sales-agent", "--area-code", "415"]);
+    assert.ifError(byAreaCode.error);
+    assert.deepEqual(requests.at(-1).body, {
+      agent_handle: "sales-agent", type: "local", area_code: "415",
+    });
+
+    const conflict = await run(url, ["--json", "number", "provision", "--handle", "sales-agent", "--state", "CA", "--area-code", "415"]);
+    assert.ok(conflict.error);
+  });
+});
+
+test("number availability checks area code availability", async () => {
+  const requests = [];
+  await serve(async (req, res) => {
+    requests.push({ method: req.method, url: req.url });
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({
+      country: "CA",
+      area_code: "416",
+      available: true,
+    }));
+  }, async (url) => {
+    const res = await run(url, ["--json", "number", "availability", "--area-code", "416", "--country", "CA"]);
+    assert.ifError(res.error);
+    assert.equal(requests.at(-1).method, "GET");
+    assert.equal(requests.at(-1).url, "/api/v1/phone/numbers/availability?area_code=416&country=CA");
+    assert.deepEqual(JSON.parse(res.stdout), {
+      country: "CA",
+      areaCode: "416",
+      available: true,
+    });
   });
 });

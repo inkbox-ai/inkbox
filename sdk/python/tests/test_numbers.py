@@ -7,8 +7,10 @@ Tests for PhoneNumbersResource.
 from datetime import UTC, datetime
 from uuid import UUID
 
+from conftest import FakeHttpTransport
 from sample_data import PHONE_NUMBER_DICT, PHONE_TRANSCRIPT_DICT
 
+from inkbox import Inkbox
 from inkbox.mail.types import FilterMode
 from inkbox.phone.types import PhoneNumber, SmsStatus
 
@@ -223,6 +225,50 @@ class TestNumbersProvision:
         )
         assert number.country == "CA"
         assert number.state == "ON"
+
+    def test_provision_with_area_code(
+        self, client: Inkbox, transport: FakeHttpTransport
+    ) -> None:
+        transport.post.return_value = {
+            **PHONE_NUMBER_DICT,
+            "number": "+14155550123",
+            "country": "US",
+            "state": "CA",
+        }
+
+        number = client._numbers.provision(
+            agent_handle="sales-bot", country="US", area_code="415"
+        )
+
+        transport.post.assert_called_once_with(
+            "/numbers",
+            json={
+                "agent_handle": "sales-bot",
+                "type": "local",
+                "country": "US",
+                "area_code": "415",
+            },
+        )
+        assert number.number == "+14155550123"
+
+    def test_check_availability(
+        self, client: Inkbox, transport: FakeHttpTransport
+    ) -> None:
+        transport.get.return_value = {
+            "country": "CA",
+            "area_code": "416",
+            "available": True,
+        }
+
+        result = client._numbers.check_availability(area_code="416", country="CA")
+
+        transport.get.assert_called_once_with(
+            "/numbers/availability",
+            params={"area_code": "416", "country": "CA"},
+        )
+        assert result.available is True
+        assert result.area_code == "416"
+        assert result.country == "CA"
 
 
 class TestNumbersRelease:

@@ -202,17 +202,48 @@ export function registerNumberCommands(program: Command): void {
     );
 
   number
+    .command("availability")
+    .description("Check availability for a specific 3-digit area code")
+    .requiredOption("--area-code <code>", "3-digit North American area code (e.g. 415 or 416)")
+    .option("--country <country>", "Country: US (default) or CA", "US")
+    .action(
+      withErrorHandler(async function (
+        this: Command,
+        cmdOpts: { areaCode: string; country: string },
+      ): Promise<void> {
+        const opts = getGlobalOpts(this);
+        const inkbox = createClient(opts);
+        const res = await inkbox.phoneNumbers.checkAvailability({
+          areaCode: cmdOpts.areaCode,
+          country: cmdOpts.country,
+        });
+        output(
+          {
+            country: res.country,
+            areaCode: res.areaCode,
+            available: res.available,
+          },
+          { json: !!opts.json },
+        );
+      }),
+    );
+
+  number
     .command("provision")
     .description("Provision a new phone number")
     .requiredOption("--handle <handle>", "Agent handle to provision for")
     .option("--type <type>", "Number type (only local is supported)", "local")
     .option("--state <state>", "State or province code (e.g. NY, or ON with --country CA)")
     .option("--country <country>", "Country: US (default) or CA")
+    .option("--area-code <code>", "Specific 3-digit area code (e.g. 415 or 416; mutually exclusive with --state)")
     .action(
       withErrorHandler(async function (
         this: Command,
-        cmdOpts: { handle: string; type: string; state?: string; country?: string },
-      ) {
+        cmdOpts: { handle: string; type: string; state?: string; country?: string; areaCode?: string },
+      ): Promise<void> {
+        if (cmdOpts.state && cmdOpts.areaCode) {
+          throw new Error("--state and --area-code are mutually exclusive");
+        }
         const opts = getGlobalOpts(this);
         const inkbox = createClient(opts);
         const num = await inkbox.phoneNumbers.provision({
@@ -220,6 +251,7 @@ export function registerNumberCommands(program: Command): void {
           type: cmdOpts.type,
           state: cmdOpts.state,
           country: cmdOpts.country,
+          areaCode: cmdOpts.areaCode,
         });
         output(
           {

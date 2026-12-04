@@ -161,6 +161,7 @@ pub struct IdentityPhoneNumberCreateOptions {
     pub forwarding_phone_number: Option<String>,
     pub forwarding_sip_uri: Option<String>,
     pub country: Option<String>,
+    pub area_code: Option<String>,
 }
 
 impl Default for IdentityPhoneNumberCreateOptions {
@@ -175,6 +176,7 @@ impl Default for IdentityPhoneNumberCreateOptions {
             forwarding_phone_number: None,
             forwarding_sip_uri: None,
             country: None,
+            area_code: None,
         }
     }
 }
@@ -242,6 +244,9 @@ impl IdentityPhoneNumberCreateOptions {
         }
         if let Some(country) = &self.country {
             body.insert("country".into(), Value::String(country.clone()));
+        }
+        if let Some(area_code) = &self.area_code {
+            body.insert("area_code".into(), Value::String(area_code.clone()));
         }
         if let Some(url) = &self.client_websocket_url {
             body.insert("client_websocket_url".into(), Value::String(url.clone()));
@@ -615,11 +620,12 @@ mod tests {
     }
 
     #[test]
-    fn identity_phone_create_sends_country_only_when_set() {
+    fn identity_phone_create_sends_country_and_area_code_only_when_set() {
         let default_wire = IdentityPhoneNumberCreateOptions::default()
             .to_wire()
             .unwrap();
         assert!(default_wire.get("country").is_none());
+        assert!(default_wire.get("area_code").is_none());
 
         let canada = IdentityPhoneNumberCreateOptions {
             state: Some("ON".into()),
@@ -633,6 +639,21 @@ mod tests {
                 "incoming_call_action": "auto_reject",
                 "state": "ON",
                 "country": "CA",
+            })
+        );
+
+        let area_code = IdentityPhoneNumberCreateOptions {
+            country: Some("US".into()),
+            area_code: Some("415".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            area_code.to_wire().unwrap(),
+            json!({
+                "type": "local",
+                "incoming_call_action": "auto_reject",
+                "country": "US",
+                "area_code": "415",
             })
         );
     }

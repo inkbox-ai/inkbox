@@ -206,6 +206,21 @@ describe("AgentIdentity channel management", () => {
     });
   });
 
+  it("provisionPhoneNumber forwards areaCode", async () => {
+    const ink = mockInkbox();
+    vi.mocked(ink._numbers.provision).mockResolvedValue(undefined as never);
+    vi.mocked(ink._idsResource.get).mockResolvedValue(makeData());
+    const identity = new AgentIdentity(makeData({ phoneNumber: null }), ink);
+
+    await identity.provisionPhoneNumber({ country: "US", areaCode: "415" });
+
+    expect(ink._numbers.provision).toHaveBeenCalledWith({
+      agentHandle: "sales-agent",
+      country: "US",
+      areaCode: "415",
+    });
+  });
+
   it("releasePhoneNumber releases the linked number", async () => {
     const ink = mockInkbox();
     vi.mocked(ink._idsResource.releasePhoneNumber).mockResolvedValue(undefined);

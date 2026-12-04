@@ -179,6 +179,29 @@ export enum CallConnectionStatus {
   FAILED = "failed",
 }
 
+/** Availability status for a specific 3-digit area code. */
+export interface AreaCodeAvailability {
+  country: string;
+  areaCode: string;
+  available: boolean;
+}
+
+export interface RawAreaCodeAvailability {
+  country: string;
+  area_code: string;
+  available: boolean;
+}
+
+export function parseAreaCodeAvailability(
+  r: RawAreaCodeAvailability,
+): AreaCodeAvailability {
+  return {
+    country: r.country,
+    areaCode: r.area_code,
+    available: r.available,
+  };
+}
+
 /**
  * A phone number owned by your organization.
  *

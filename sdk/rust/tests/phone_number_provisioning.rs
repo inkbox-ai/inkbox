@@ -90,3 +90,98 @@ fn provision_with_country_sends_country_and_province() {
     assert_eq!(number.country, "CA");
     assert_eq!(number.state.as_deref(), Some("ON"));
 }
+
+#[test]
+fn provision_with_options_sends_area_code() {
+    let server = MockServer::start();
+    let provision = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/phone/numbers")
+            .json_body(json!({
+                "agent_handle": "sales-agent",
+                "type": "local",
+                "country": "US",
+                "area_code": "415"
+            }));
+        then.status(201)
+            .json_body(phone_number("+14155550123", "CA", "US"));
+    });
+
+    let number = client(&server)
+        .phone_numbers()
+        .provision_with_options("sales-agent", "local", None, Some("US"), Some("415"))
+        .unwrap();
+
+    provision.assert();
+    assert_eq!(number.number, "+14155550123");
+}
+
+#[test]
+fn check_availability_queries_endpoint() {
+    let server = MockServer::start();
+    let availability = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/phone/numbers/availability")
+            .query_param("area_code", "416")
+            .query_param("country", "CA");
+        then.status(200).json_body(json!({
+            "country": "CA",
+            "area_code": "416",
+            "available": true
+        }));
+    });
+
+    let res = client(&server)
+        .phone_numbers()
+        .check_availability("416", Some("CA"))
+        .unwrap();
+
+    availability.assert();
+    assert!(res.available);
+    assert_eq!(res.area_code, "416");
+    assert_eq!(res.country, "CA");
+}
+
+#[test]
+fn agent_identity_provision_phone_number_with_options_forwards_area_code() {
+    let server = MockServer::start();
+    let initial_identity = server.mock(|when, then| {
+        when.method(GET).path("/api/v1/identities/sales-agent");
+        then.status(200).json_body(json!({
+            "id": "eeee5555-0000-0000-0000-000000000001",
+            "organization_id": "org_test",
+            "agent_handle": "sales-agent",
+            "display_name": null,
+            "description": null,
+            "email_address": null,
+            "created_at": "2026-03-09T00:00:00Z",
+            "updated_at": "2026-03-09T00:00:00Z",
+            "mailbox": null,
+            "phone_number": phone_number("+14155550123", "CA", "US"),
+            "imessage_number": null,
+            "tunnel": null
+        }));
+    });
+    let provision = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/phone/numbers")
+            .json_body(json!({
+                "agent_handle": "sales-agent",
+                "type": "local",
+                "country": "US",
+                "area_code": "415"
+            }));
+        then.status(201)
+            .json_body(phone_number("+14155550123", "CA", "US"));
+    });
+
+    let ink = client(&server);
+    let identity = ink.get_identity("sales-agent").unwrap();
+    let phone = identity
+        .provision_phone_number_with_options("local", None, Some("US"), Some("415"))
+        .unwrap();
+
+    provision.assert();
+    assert!(initial_identity.hits() >= 2);
+    assert_eq!(phone.number, "+14155550123");
+}

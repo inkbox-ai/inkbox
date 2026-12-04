@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Any
 from uuid import UUID
 
 from inkbox.mail.types import FilterMode
-from inkbox.phone.types import ForwardingTargetType, PhoneNumber, PhoneTranscript
+from inkbox.phone.types import AreaCodeAvailability, ForwardingTargetType, PhoneNumber, PhoneTranscript
 
 if TYPE_CHECKING:
     from inkbox._http import HttpTransport
@@ -100,6 +100,27 @@ class PhoneNumbersResource:
         data = self._http.patch(f"{_BASE}/{phone_number_id}", json=body)
         return PhoneNumber._from_dict(data)
 
+    def check_availability(
+        self,
+        *,
+        area_code: str,
+        country: str = "US",
+    ) -> AreaCodeAvailability:
+        """Check whether local numbers are available in a specific 3-digit area code.
+
+        Args:
+            area_code: 3-digit North American area code (e.g. ``"415"`` or ``"416"``).
+            country: ``"US"`` (default) or ``"CA"``.
+
+        Returns:
+            Availability status for the requested area code.
+        """
+        data = self._http.get(
+            f"{_BASE}/availability",
+            params={"area_code": area_code, "country": country},
+        )
+        return AreaCodeAvailability._from_dict(data)
+
     def provision(
         self,
         *,
@@ -107,6 +128,7 @@ class PhoneNumbersResource:
         type: str = "local",
         state: str | None = None,
         country: str | None = None,
+        area_code: str | None = None,
     ) -> PhoneNumber:
         """Provision a new phone number and link it to an agent identity.
 
@@ -115,10 +137,13 @@ class PhoneNumbersResource:
             type: Number type to provision. Only ``"local"`` is supported. Defaults to ``"local"``.
             state: State or province code to request a number in. A US state
                 (e.g. ``"NY"``) by default, or a Canadian province or territory
-                (e.g. ``"ON"``) when ``country`` is ``"CA"``.
+                (e.g. ``"ON"``) when ``country`` is ``"CA"``. Cannot be combined
+                with ``area_code``.
             country: ``"US"`` (the default when omitted) or ``"CA"`` for a
                 Canadian local number. Canadian numbers can send and receive
                 texts as soon as they are provisioned.
+            area_code: Optional 3-digit area code (e.g. ``"415"`` or ``"416"``).
+                Cannot be combined with ``state``.
 
         Returns:
             The provisioned phone number.
@@ -128,6 +153,8 @@ class PhoneNumbersResource:
             body["state"] = state
         if country is not None:
             body["country"] = country
+        if area_code is not None:
+            body["area_code"] = area_code
         data = self._http.post(_BASE, json=body)
         return PhoneNumber._from_dict(data)
 

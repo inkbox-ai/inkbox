@@ -2,6 +2,7 @@
 import { describe, it, expect } from "vitest";
 import {
   identityMailboxCreateOptionsToWire,
+  identityPhoneNumberCreateOptionsToWire,
   parseAgentIdentitySummary,
   parseAgentIdentityData,
   parseIdentityMailbox,
@@ -177,5 +178,22 @@ describe("parseIdentityPhoneNumber", () => {
       state: "NY",
     });
     expect(p.state).toBe("NY");
+  });
+});
+
+describe("identityPhoneNumberCreateOptionsToWire", () => {
+  it("serializes areaCode as area_code and omits it when unset", () => {
+    expect(identityPhoneNumberCreateOptionsToWire({})).toEqual({});
+    expect(
+      identityPhoneNumberCreateOptionsToWire({
+        type: "local",
+        country: "US",
+        areaCode: "415",
+      }),
+    ).toEqual({
+      type: "local",
+      country: "US",
+      area_code: "415",
+    });
   });
 });

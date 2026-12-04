@@ -40,6 +40,10 @@ export interface IdentityPhoneNumberCreateOptions {
   state?: string;
   /** `"US"` (the default when omitted) or `"CA"` for a Canadian local number. */
   country?: string;
+  /**
+   * Optional 3-digit area code (e.g. `"415"` or `"416"`). Cannot be combined with `state`.
+   */
+  areaCode?: string;
   incomingCallAction?: string;
   clientWebsocketUrl?: string;
   incomingCallWebhookUrl?: string;
@@ -484,6 +488,7 @@ export function identityPhoneNumberCreateOptionsToWire(
   if (options.type !== undefined) body["type"] = options.type;
   if (options.state !== undefined) body["state"] = options.state;
   if (options.country !== undefined) body["country"] = options.country;
+  if (options.areaCode !== undefined) body["area_code"] = options.areaCode;
   if (options.incomingCallAction !== undefined) body["incoming_call_action"] = options.incomingCallAction;
   if (options.clientWebsocketUrl !== undefined) body["client_websocket_url"] = options.clientWebsocketUrl;
   if (options.incomingCallWebhookUrl !== undefined) body["incoming_call_webhook_url"] = options.incomingCallWebhookUrl;

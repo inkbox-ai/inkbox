@@ -6,7 +6,9 @@ use serde_json::{Map, Value};
 
 use crate::error::Result;
 use crate::http::HttpTransport;
-use crate::phone::types::{FilterMode, ForwardingTargetType, PhoneNumber, PhoneTranscript};
+use crate::phone::types::{
+    AreaCodeAvailability, FilterMode, ForwardingTargetType, PhoneNumber, PhoneTranscript,
+};
 
 const BASE: &str = "/numbers";
 
@@ -165,6 +167,24 @@ impl PhoneNumbersResource {
         self.provision_with_country(agent_handle, type_, state, None)
     }
 
+    /// Check whether local numbers are available in a specific 3-digit area code.
+    ///
+    /// # Arguments
+    /// * `area_code` - 3-digit North American area code (e.g. `"415"` or `"416"`).
+    /// * `country` - `"US"` (default when `None`) or `"CA"`.
+    pub fn check_availability(
+        &self,
+        area_code: &str,
+        country: Option<&str>,
+    ) -> Result<AreaCodeAvailability> {
+        let params: Vec<(&str, String)> = vec![
+            ("area_code", area_code.to_string()),
+            ("country", country.unwrap_or("US").to_string()),
+        ];
+        let data = self.http.get(&format!("{BASE}/availability"), &params)?;
+        Ok(serde_json::from_value(data)?)
+    }
+
     /// Provision a new phone number in a given country and link it to an
     /// agent identity.
     ///
@@ -187,6 +207,21 @@ impl PhoneNumbersResource {
         state: Option<&str>,
         country: Option<&str>,
     ) -> Result<PhoneNumber> {
+        self.provision_with_options(agent_handle, type_, state, country, None)
+    }
+
+    /// Provision a new phone number with optional country, state/province, or
+    /// 3-digit area code filter.
+    ///
+    /// Cannot be combined with `state`.
+    pub fn provision_with_options(
+        &self,
+        agent_handle: &str,
+        type_: &str,
+        state: Option<&str>,
+        country: Option<&str>,
+        area_code: Option<&str>,
+    ) -> Result<PhoneNumber> {
         let mut body = Map::new();
         body.insert("agent_handle".into(), agent_handle.into());
         body.insert("type".into(), type_.into());
@@ -195,6 +230,9 @@ impl PhoneNumbersResource {
         }
         if let Some(c) = country {
             body.insert("country".into(), c.into());
+        }
+        if let Some(ac) = area_code {
+            body.insert("area_code".into(), ac.into());
         }
         let data = self.http.post(BASE, Some(&body), crate::http::NO_QUERY)?;
         Ok(serde_json::from_value(data)?)

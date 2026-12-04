@@ -533,7 +533,7 @@ class TestAgentIdentityIncomingCallAction:
 
 
 class TestAgentIdentityProvisionPhoneNumber:
-    def test_forwards_country_and_state(self):
+    def test_forwards_country_and_state(self) -> None:
         identity, inkbox = _identity_without_phone()
         inkbox._ids_resource.get.return_value = _AgentIdentityData._from_dict(
             IDENTITY_DETAIL_DICT
@@ -546,9 +546,10 @@ class TestAgentIdentityProvisionPhoneNumber:
             type="local",
             state="ON",
             country="CA",
+            area_code=None,
         )
 
-    def test_country_defaults_to_none(self):
+    def test_country_defaults_to_none(self) -> None:
         identity, inkbox = _identity_without_phone()
         inkbox._ids_resource.get.return_value = _AgentIdentityData._from_dict(
             IDENTITY_DETAIL_DICT
@@ -561,6 +562,23 @@ class TestAgentIdentityProvisionPhoneNumber:
             type="local",
             state=None,
             country=None,
+            area_code=None,
+        )
+
+    def test_forwards_area_code(self) -> None:
+        identity, inkbox = _identity_without_phone()
+        inkbox._ids_resource.get.return_value = _AgentIdentityData._from_dict(
+            IDENTITY_DETAIL_DICT
+        )
+
+        identity.provision_phone_number(country="US", area_code="415")
+
+        inkbox._numbers.provision.assert_called_once_with(
+            agent_handle=identity.agent_handle,
+            type="local",
+            state=None,
+            country="US",
+            area_code="415",
         )
 
 
