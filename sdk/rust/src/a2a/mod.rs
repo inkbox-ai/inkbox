@@ -16,4 +16,5 @@ pub use types::{
     A2ADirectoryListOptions, A2ADirectoryPage, A2ADirectoryVisibility, A2AHistoryDirection,
     A2AHistoryMessage, A2AHistoryMessagePage, A2AMessage, A2AMessageListOptions, A2AMessageRole,
     A2ASentTaskListOptions, A2ATarget, A2ATask, A2ATaskListOptions, A2ATaskPage,
+    A2A_TRUST_TIER_INKBOX_VERIFIED, A2A_TRUST_TIER_UNCLAIMED,
 };

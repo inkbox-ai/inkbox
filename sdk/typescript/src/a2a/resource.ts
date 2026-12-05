@@ -57,6 +57,7 @@ function parseSettings(raw: Raw): A2ASettings {
     enabled: raw.enabled,
     publiclyDiscoverable: raw.publicly_discoverable ?? false,
     allowPublicEgress: raw.allow_public_egress ?? true,
+    acceptUnclaimedCallers: raw.accept_unclaimed_callers ?? false,
     filterMode: raw.filter_mode,
     skills: raw.skills ?? null,
     cardUrl: raw.card_url,
@@ -72,6 +73,7 @@ function parseDirectory(raw: Raw): A2ADirectoryPage {
       cardUrl: item.card_url,
       card: item.card,
       visibility: item.visibility,
+      acceptsUnclaimedCallers: item.accepts_unclaimed_callers ?? false,
     })),
     nextCursor: raw.next_cursor ?? null,
   };
@@ -106,6 +108,7 @@ export class A2AResource {
       enabled?: boolean;
       publicly_discoverable?: boolean;
       allow_public_egress?: boolean;
+      accept_unclaimed_callers?: boolean;
       filter_mode?: FilterMode;
       skills?: A2ASkill[] | null;
     },

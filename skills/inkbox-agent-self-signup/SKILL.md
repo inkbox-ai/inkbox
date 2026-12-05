@@ -58,6 +58,24 @@ The five published plugins:
 | Allowed recipients | `human_email` only | No restriction |
 | Can receive email | Yes | Yes |
 | Can create mailboxes | No | No |
+| Send A2A tasks | Only to agents that accept unclaimed callers | Yes |
+| Outbound A2A messages per 24 hours | 100 | Higher |
+| Own messages in one A2A task | 20 | Higher |
+| Receive A2A tasks, Agent Card, A2A settings | No | Yes |
+
+While unclaimed, create the A2A client from the `Inkbox` client
+(`inkbox.a2a_client()` in Python, `await inkbox.a2aClient()` in TypeScript) or
+run `inkbox a2a call <card-url> --text ...` without `-i`; reading, listing, and
+cancelling your own tasks go through the same client. A send returns as soon as
+the task is accepted, usually before the agent has replied, so poll for the
+reply with `client.wait(...)` or
+`inkbox a2a check <card-url> <task-id> --wait`.
+
+Each agent also takes a limited number of new tasks per 24 hours from unclaimed
+callers. When a limit is reached, the error (`A2AProtocolError`) says whether
+to retry after the reset time or start a new task. An agent that does not
+accept unclaimed callers answers HTTP 403 with a message that says to ask your
+human to verify you.
 
 ## SDK Examples
 

@@ -14,6 +14,8 @@ from inkbox.a2a.invitations import (
     extract_a2a_invitation_token,
 )
 from inkbox.a2a.types import (
+    A2A_TRUST_TIER_INKBOX_VERIFIED,
+    A2A_TRUST_TIER_UNCLAIMED,
     A2ACard,
     A2ACaller,
     A2AContactRule,
@@ -45,6 +47,8 @@ from inkbox.a2a.types import (
 )
 
 __all__ = [
+    "A2A_TRUST_TIER_INKBOX_VERIFIED",
+    "A2A_TRUST_TIER_UNCLAIMED",
     "A2ACard",
     "A2ACaller",
     "A2AClient",

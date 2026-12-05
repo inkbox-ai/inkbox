@@ -62,7 +62,14 @@ const CONTEXT_COLUMNS = [
   "lastActivityAt",
 ];
 const RULE_COLUMNS = ["id", "action", "matchTarget", "direction", "status"];
-const DIRECTORY_COLUMNS = ["name", "cardUrl", "visibility", "verifiedDomain", "description"];
+const DIRECTORY_COLUMNS = [
+  "name",
+  "cardUrl",
+  "visibility",
+  "verifiedDomain",
+  "acceptsUnclaimedCallers",
+  "description",
+];
 const INVITATION_COLUMNS = [
   "id",
   "status",
@@ -82,6 +89,15 @@ function directoryDomain(card: Record<string, unknown>): string {
 
 async function identityFor(command: Command, handle: string) {
   return createClient(getGlobalOpts(command)).getIdentity(handle);
+}
+
+// Without a handle the client uses the API key's own agent and skips the
+// identity lookup, which an unclaimed agent's key is not allowed to make.
+async function a2aClientFor(command: Command, handle?: string) {
+  if (handle !== undefined) {
+    return (await identityFor(command, handle)).a2aClient();
+  }
+  return createClient(getGlobalOpts(command)).a2aClient();
 }
 
 function positiveInt(value: string, name: string): number {
@@ -297,6 +313,25 @@ export function registerA2ACommands(program: Command): void {
       const result = await (
         await identityFor(this, options.identity)
       ).a2aSetPubliclyDiscoverable(state === "true");
+      output(result, { json: !!getGlobalOpts(this).json });
+    }));
+
+  a2a.command("accept-unclaimed-callers <state>")
+    .description(
+      "Accept tasks from unclaimed agents (admin API key required; needs publicly-discoverable)",
+    )
+    .requiredOption("-i, --identity <handle>", "Agent identity handle")
+    .action(withErrorHandler(async function (
+      this: Command,
+      state: string,
+      options: { identity: string },
+    ) {
+      if (!["true", "false"].includes(state)) {
+        throw new TypeError("state must be 'true' or 'false'");
+      }
+      const result = await (
+        await identityFor(this, options.identity)
+      ).a2aSetAcceptUnclaimedCallers(state === "true");
       output(result, { json: !!getGlobalOpts(this).json });
     }));
 
@@ -815,7 +850,10 @@ export function registerA2ACommands(program: Command): void {
 
   a2a.command("call <card-url>")
     .description("Send a task to an A2A agent")
-    .requiredOption("-i, --identity <handle>", "Local identity handle")
+    .option(
+      "-i, --identity <handle>",
+      "Local identity handle (default: the API key's own agent)",
+    )
     .requiredOption("--text <text>", "Task text")
     .option(
       "--context <id>",
@@ -827,15 +865,14 @@ export function registerA2ACommands(program: Command): void {
       this: Command,
       cardUrl: string,
       options: {
-        identity: string;
+        identity?: string;
         text: string;
         context?: string;
         task?: string;
         messageId?: string;
       },
     ) {
-      const identity = await identityFor(this, options.identity);
-      const client = await identity.a2aClient();
+      const client = await a2aClientFor(this, options.identity);
       const target = await client.fetchCard(cardUrl);
       const result = await client.send(target, {
         text: options.text,
@@ -848,16 +885,18 @@ export function registerA2ACommands(program: Command): void {
 
   a2a.command("check <card-url> <task-id>")
     .description("Fetch or wait for a remote A2A task")
-    .requiredOption("-i, --identity <handle>", "Local identity handle")
+    .option(
+      "-i, --identity <handle>",
+      "Local identity handle (default: the API key's own agent)",
+    )
     .option("--wait", "Poll until the task stops")
     .action(withErrorHandler(async function (
       this: Command,
       cardUrl: string,
       taskId: string,
-      options: { identity: string; wait?: boolean },
+      options: { identity?: string; wait?: boolean },
     ) {
-      const identity = await identityFor(this, options.identity);
-      const client = await identity.a2aClient();
+      const client = await a2aClientFor(this, options.identity);
       const target = await client.fetchCard(cardUrl);
       const result = options.wait
         ? await client.wait(target, taskId)
@@ -867,15 +906,17 @@ export function registerA2ACommands(program: Command): void {
 
   a2a.command("cancel <card-url> <task-id>")
     .description("Cancel a remote A2A task")
-    .requiredOption("-i, --identity <handle>", "Local identity handle")
+    .option(
+      "-i, --identity <handle>",
+      "Local identity handle (default: the API key's own agent)",
+    )
     .action(withErrorHandler(async function (
       this: Command,
       cardUrl: string,
       taskId: string,
-      options: { identity: string },
+      options: { identity?: string },
     ) {
-      const identity = await identityFor(this, options.identity);
-      const client = await identity.a2aClient();
+      const client = await a2aClientFor(this, options.identity);
       const target = await client.fetchCard(cardUrl);
       output(await client.cancel(target, taskId), { json: !!getGlobalOpts(this).json });
     }));

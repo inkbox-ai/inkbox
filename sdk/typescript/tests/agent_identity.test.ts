@@ -1,6 +1,7 @@
 // sdk/typescript/tests/agent_identity.test.ts
 import { describe, it, expect, vi } from "vitest";
 import { AgentIdentity } from "../src/agent_identity.js";
+import { A2AClient } from "../src/a2a/client.js";
 import {
   CallMode,
   CallOrigin,
@@ -94,7 +95,7 @@ function mockInkbox() {
       setAuthorityMode: vi.fn(),
     },
     _texts: { send: vi.fn(), update: vi.fn(), updateConversation: vi.fn() },
-    _a2a: { updateContext: vi.fn() },
+    _a2a: { updateContext: vi.fn(), updateSettings: vi.fn() },
     _idsResource: {
       get: vi.fn(),
       create: vi.fn(),
@@ -154,6 +155,55 @@ describe("AgentIdentity A2A client", () => {
     expect(
       (client as unknown as { requestTimeoutMs: number }).requestTimeoutMs,
     ).toBe(7_250);
+  });
+
+  function inkboxAs(authSubtype: string, scope: string): Inkbox {
+    return {
+      ...mockInkbox(),
+      _apiKey: "ApiKey_secret",
+      _baseUrl: "https://inkbox.ai",
+      _timeoutMs: 30_000,
+      _rootApiHttp: { responseObserver: undefined },
+      whoami: vi.fn().mockResolvedValue({ authType: "api_key", authSubtype, scope }),
+    } as unknown as Inkbox;
+  }
+
+  it("accepts an unclaimed agent key", async () => {
+    const identity = new AgentIdentity(
+      makeData(),
+      inkboxAs(
+        "api_key.agent_scoped.unclaimed",
+        `agent_identity:${RAW_IDENTITY_DETAIL.id}`,
+      ),
+    );
+
+    await expect(identity.a2aClient()).resolves.toBeInstanceOf(A2AClient);
+  });
+
+  it.each([
+    ["api_key.admin_scoped", "organization:org-1"],
+    ["api_key.agent_scoped.claimed", "agent_identity:another-identity"],
+  ])("rejects a %s key scoped to %s", async (authSubtype, scope) => {
+    const identity = new AgentIdentity(makeData(), inkboxAs(authSubtype, scope));
+
+    await expect(identity.a2aClient()).rejects.toThrow(
+      "this identity's agent-scoped API key",
+    );
+  });
+});
+
+describe("AgentIdentity A2A settings", () => {
+  it("sends accept_unclaimed_callers with the exact wire name", async () => {
+    const ink = mockInkbox();
+    vi.mocked(ink._a2a.updateSettings).mockResolvedValue(undefined as never);
+    const identity = new AgentIdentity(makeData(), ink);
+
+    await identity.a2aSetAcceptUnclaimedCallers(true);
+
+    expect(ink._a2a.updateSettings).toHaveBeenCalledWith(
+      "sales-agent",
+      { accept_unclaimed_callers: true },
+    );
   });
 });
 

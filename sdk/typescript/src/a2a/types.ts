@@ -33,6 +33,12 @@ export type A2AHistoryDirection = "inbound" | "outbound" | "both" | (string & {}
 export type A2AMessageRole = "caller" | "agent" | (string & {});
 export type A2AReplyIntent = "progress" | "ask_caller" | "complete" | "fail";
 
+// Named constants for the caller `trustTier` values. The field itself is a
+// free-form string because the server may add more tiers over time.
+export const A2A_TRUST_TIER_INKBOX_VERIFIED = "inkbox_verified";
+/** The caller signed itself up and its human has not verified it yet. */
+export const A2A_TRUST_TIER_UNCLAIMED = "unclaimed";
+
 export interface A2ASkill {
   id: string;
   name: string;
@@ -47,6 +53,8 @@ export interface A2ASettings {
   enabled: boolean;
   publiclyDiscoverable: boolean;
   allowPublicEgress: boolean;
+  /** Only takes effect while `publiclyDiscoverable` is on. */
+  acceptUnclaimedCallers: boolean;
   filterMode: string;
   skills: A2ASkill[] | null;
   cardUrl: string;
@@ -72,6 +80,7 @@ export interface A2ADirectoryItem {
   cardUrl: string;
   card: A2ACard;
   visibility: A2ADirectoryVisibility;
+  acceptsUnclaimedCallers: boolean;
 }
 
 export interface A2ADirectoryPage {

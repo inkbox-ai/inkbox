@@ -594,6 +594,24 @@ def test_a2a_message_payload_includes_message_fields():
     assert payload["data"]["parts"] == [{"text": "Continue"}]
 
 
+def test_a2a_caller_trust_tier_is_optional():
+    from typing import NotRequired
+
+    from inkbox.webhooks import A2AWebhookCaller
+
+    # The module defers annotation evaluation, so resolve the hints instead
+    # of reading the class's optional-key set.
+    hints = get_type_hints(A2AWebhookCaller, include_extras=True)
+    assert hints["trust_tier"] == NotRequired[str]
+    caller: A2AWebhookCaller = {
+        "identity_id": "caller-id",
+        "organization_id": "org-caller",
+        "handle": "caller",
+        "trust_tier": "unclaimed",
+    }
+    assert caller["trust_tier"] == "unclaimed"
+
+
 @pytest.mark.parametrize("name", ["MailWebhookMessage", "TextWebhookMessage", "IMessageWebhookMessage"])
 def test_sender_access_is_optional_on_each_received_message(name):
     from inkbox import SenderAccess
