@@ -1,6 +1,7 @@
 // sdk/typescript/tests/inkbox.test.ts
 import { describe, it, expect, vi } from "vitest";
 import { Inkbox } from "../src/inkbox.js";
+import { A2AClient } from "../src/a2a/client.js";
 import { MailboxesResource } from "../src/mail/resources/mailboxes.js";
 import { MessagesResource } from "../src/mail/resources/messages.js";
 import { DraftsResource } from "../src/mail/resources/drafts.js";
@@ -289,6 +290,42 @@ describe("Inkbox.ready()", () => {
     const result = await ink.ready();
 
     expect(result).toBe(ink);
+  });
+});
+
+describe("Inkbox.a2aClient", () => {
+  it.each([
+    "api_key.agent_scoped.unclaimed",
+    "api_key.agent_scoped.claimed",
+  ])("builds a client for a %s key without an identity lookup", async (authSubtype) => {
+    const ink = new Inkbox({
+      apiKey: "ApiKey_agent",
+      baseUrl: "https://test.inkbox.ai",
+      timeoutMs: 7_250,
+    });
+    vi.spyOn(ink, "whoami").mockResolvedValue({
+      authType: "api_key",
+      authSubtype,
+    } as never);
+    const getIdentity = vi.spyOn(ink._idsResource, "get");
+
+    const client = await ink.a2aClient();
+
+    expect(client).toBeInstanceOf(A2AClient);
+    expect(
+      (client as unknown as { requestTimeoutMs: number }).requestTimeoutMs,
+    ).toBe(7_250);
+    expect(getIdentity).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { authType: "api_key", authSubtype: "api_key.admin_scoped" },
+    { authType: "jwt", authSubtype: null },
+  ])("refuses $authType credentials with subtype $authSubtype", async (principal) => {
+    const ink = makeInkbox();
+    vi.spyOn(ink, "whoami").mockResolvedValue(principal as never);
+
+    await expect(ink.a2aClient()).rejects.toThrow("agent-scoped API key");
   });
 });
 

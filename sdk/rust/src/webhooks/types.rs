@@ -1054,6 +1054,9 @@ pub struct A2AWebhookCaller {
     pub identity_id: String,
     pub organization_id: String,
     pub handle: Option<String>,
+    /// `"inkbox_verified"` or `"unclaimed"`; more values may be added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub trust_tier: Option<String>,
 }
 
 /// Task-ledger data carried by every A2A task event.
@@ -1106,6 +1109,31 @@ mod tests {
         assert_eq!(payload.event_type, A2AWebhookEventType::TaskCanceled);
         assert!(payload.data.message_id.is_none());
         assert!(payload.data.parts.is_none());
+        // Payloads without a caller tier still parse.
+        assert!(payload.data.caller.trust_tier.is_none());
+    }
+
+    #[test]
+    fn a2a_payload_carries_the_caller_trust_tier() {
+        let raw = r#"{
+            "id": "evt_a2a_created",
+            "event_type": "a2a.task.created",
+            "timestamp": "2026-07-25T00:00:00Z",
+            "data": {
+                "task_id": "task-id",
+                "context_id": "context-id",
+                "state": "submitted",
+                "caller": {
+                    "identity_id": "caller-id",
+                    "organization_id": "org-caller",
+                    "handle": "newcomer",
+                    "trust_tier": "unclaimed"
+                }
+            }
+        }"#;
+
+        let payload: A2AWebhookPayload = serde_json::from_str(raw).unwrap();
+        assert_eq!(payload.data.caller.trust_tier.as_deref(), Some("unclaimed"));
     }
 
     #[test]

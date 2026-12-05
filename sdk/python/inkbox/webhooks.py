@@ -849,6 +849,8 @@ class A2AWebhookCaller(TypedDict):
     identity_id: str
     organization_id: str
     handle: str | None
+    # "inkbox_verified" or "unclaimed"; more values may be added.
+    trust_tier: NotRequired[str]
 
 
 class A2AWebhookData(TypedDict):

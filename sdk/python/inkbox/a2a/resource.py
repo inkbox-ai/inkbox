@@ -68,6 +68,7 @@ class A2AResource:
             enabled=data["enabled"],
             publicly_discoverable=data.get("publicly_discoverable", False),
             allow_public_egress=data.get("allow_public_egress", True),
+            accept_unclaimed_callers=data.get("accept_unclaimed_callers", False),
             filter_mode=data["filter_mode"],
             skills=(
                 [parse_skill(item) for item in data["skills"]]
@@ -86,6 +87,7 @@ class A2AResource:
             enabled=data["enabled"],
             publicly_discoverable=data.get("publicly_discoverable", False),
             allow_public_egress=data.get("allow_public_egress", True),
+            accept_unclaimed_callers=data.get("accept_unclaimed_callers", False),
             filter_mode=data["filter_mode"],
             skills=(
                 [parse_skill(item) for item in data["skills"]]

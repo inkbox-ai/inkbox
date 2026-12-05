@@ -799,6 +799,8 @@ export interface A2AWebhookCaller {
   identity_id: string;
   organization_id: string;
   handle: string | null;
+  /** `"inkbox_verified"` or `"unclaimed"`; more values may be added. */
+  trust_tier?: string;
 }
 
 export interface A2AWebhookData {

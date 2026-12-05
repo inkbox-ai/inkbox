@@ -2,6 +2,10 @@
 
 import { InkboxError } from "../_http.js";
 import { observeResponse, type ResponseObserver } from "../response_metadata.js";
+import {
+  AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_CLAIMED,
+  AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_UNCLAIMED,
+} from "../whoami/types.js";
 import type {
   A2ACard,
   A2AResolvedTarget,
@@ -13,6 +17,12 @@ import type {
 
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const MAX_REQUEST_TIMEOUT_MS = 2_147_483_647;
+
+/** An agent key can call A2A agents before and after its human verifies it. */
+export function isA2ACallerAuthSubtype(authSubtype: string | null): boolean {
+  return authSubtype === AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_CLAIMED
+    || authSubtype === AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_UNCLAIMED;
+}
 
 export class A2AProtocolError extends InkboxError {
   constructor(

@@ -594,6 +594,19 @@ def test_a2a_message_payload_includes_message_fields():
     assert payload["data"]["parts"] == [{"text": "Continue"}]
 
 
+def test_a2a_caller_trust_tier_is_optional():
+    from inkbox.webhooks import A2AWebhookCaller
+
+    assert "trust_tier" in A2AWebhookCaller.__optional_keys__
+    caller: A2AWebhookCaller = {
+        "identity_id": "caller-id",
+        "organization_id": "org-caller",
+        "handle": "caller",
+        "trust_tier": "unclaimed",
+    }
+    assert caller["trust_tier"] == "unclaimed"
+
+
 @pytest.mark.parametrize("name", ["MailWebhookMessage", "TextWebhookMessage", "IMessageWebhookMessage"])
 def test_sender_access_is_optional_on_each_received_message(name):
     from inkbox import SenderAccess

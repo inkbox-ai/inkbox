@@ -18,6 +18,7 @@ from inkbox._http import CONNECT_RETRIES, HttpTransport, sdk_user_agent
 from inkbox._config import resolve_client_settings
 from inkbox._cookies import CookieJar
 from inkbox.response_metadata import APIResponse, ResponseMetadata, ResponseNotice, ResponseObserver, _observe_response
+from inkbox.a2a.client import _CALLER_AUTH_SUBTYPES, A2AClient
 from inkbox.a2a.resource import A2AResource
 from inkbox.organization_domains import OrganizationDomainsResource
 from inkbox.a2a.invitations import (
@@ -41,7 +42,7 @@ from inkbox.agent_signup.types import (
     AgentSignupResendResponse,
     AgentSignupStatusResponse,
 )
-from inkbox.exceptions import InkboxAPIError
+from inkbox.exceptions import InkboxAPIError, InkboxError
 from inkbox.identities.resources.identities import IdentitiesResource
 from inkbox.identities.types import (  # noqa: I001
     _UNSET,
@@ -667,6 +668,27 @@ class Inkbox:
         """Return the authenticated caller's identity and auth type."""
         data = self._root_api_http.get("/whoami")
         return _parse_whoami(data)
+
+    def a2a_client(self) -> A2AClient:
+        """Create an A2A client bound to this client's agent-scoped API key.
+
+        Works before and after the agent's human verifies it. An unclaimed
+        agent can call only agents that accept unclaimed callers.
+        """
+        principal = self.whoami()
+        if (
+            principal.auth_type != "api_key"
+            or principal.auth_subtype not in _CALLER_AUTH_SUBTYPES
+        ):
+            raise InkboxError("A2A calls require an agent-scoped API key")
+        client = A2AClient(
+            api_key=self._api_key,
+            platform_base_url=self._base_url,
+            timeout=self._timeout,
+        )
+        client._response_observer = self._api_http._response_observer
+        client._notice_collector = self._api_http._notice_collector
+        return client
 
     def create_signing_key(self) -> SigningKey:
         """
