@@ -204,6 +204,8 @@ export class IdentitiesResource {
    * @param options.phoneFilterMode - `"whitelist"` or `"blacklist"` for this
    *   identity's phone contact rules (admin-only). The server rejects this
    *   with 422 when the identity has no phone number.
+   * @param options.urlManagement - `"agent"` or `"owner_only"`; agent keys
+   *   cannot change it.
    */
   async update(
     agentHandle: string,
@@ -242,6 +244,12 @@ export class IdentitiesResource {
     if (options.imessageEnabled !== undefined) body["imessage_enabled"] = options.imessageEnabled;
     if (options.whatsappEnabled !== undefined) body["whatsapp_enabled"] = options.whatsappEnabled;
     if (options.contactSharingEnabled !== undefined) body["contact_sharing_enabled"] = options.contactSharingEnabled;
+    if (options.urlManagement !== undefined) {
+      if (options.urlManagement !== "agent" && options.urlManagement !== "owner_only") {
+        throw new Error("urlManagement must be 'agent' or 'owner_only'");
+      }
+      body["url_management"] = options.urlManagement;
+    }
     if ("imessageNumberId" in options) body["imessage_number_id"] = options.imessageNumberId;
     if (options.claimIMessageNumber === true) {
       body["claim_imessage_number"] = true;

@@ -172,7 +172,7 @@ def _assert_no_incoming_call(event_types: list[str]) -> None:
         )
 
 
-_EVENT_PREFIXES = ("message.", "text.", "imessage.", "whatsapp.", "call.", "a2a.", "slack.")
+_EVENT_PREFIXES = ("message.", "text.", "imessage.", "whatsapp.", "call.", "a2a.", "slack.", "computer.")
 
 
 def _assert_known_event_prefixes(event_types: list[str]) -> None:

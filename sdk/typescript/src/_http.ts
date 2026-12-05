@@ -250,6 +250,24 @@ export class WhatsAppAwaitingInboundError extends InkboxAPIError {
   }
 }
 
+/**
+ * Thrown on 403 when an agent key changes a public or inbound URL on an identity
+ * whose `urlManagement` is `"owner_only"`. Only an admin API key or a console
+ * user can make that change.
+ */
+export class UrlManagementOwnerOnlyError extends InkboxAPIError {
+  constructor(statusCode: number, detail: InkboxAPIErrorDetail, agentSupport: string | null = null) {
+    super(statusCode, detail, null, agentSupport);
+    this.name = "UrlManagementOwnerOnlyError";
+  }
+}
+
+function errorCode(detail: InkboxAPIErrorDetail): string | undefined {
+  if (typeof detail === "string") return detail;
+  const code = detail?.["error"] ?? detail?.["code"];
+  return typeof code === "string" ? code : undefined;
+}
+
 function raiseForErrorResponse(
   status: number,
   rawDetail: InkboxAPIErrorDetail,
@@ -273,6 +291,9 @@ function raiseForErrorResponse(
     if (rawDetail["error"] === "redundant_grant") {
       throw guided(new RedundantContactAccessGrantError(status, rawDetail));
     }
+  }
+  if (status === 403 && errorCode(rawDetail) === "url_management_owner_only") {
+    throw new UrlManagementOwnerOnlyError(status, rawDetail, agentSupport);
   }
   if (
     status === 403
@@ -375,8 +396,9 @@ async function readErrorEnvelope(resp: Response): Promise<{
   agentSupport: string | null;
 }> {
   try {
-    const parsed = (await resp.json()) as { detail?: unknown; agent_support?: unknown };
-    const d = parsed?.detail;
+    const parsed = (await resp.json()) as { detail?: unknown; error?: unknown; agent_support?: unknown };
+    // Computer endpoints wrap their error as {"error": {"code": ...}}.
+    const d = parsed?.detail ?? (typeof parsed?.error === "object" ? parsed.error : undefined);
     const agentSupport = parseAgentSupport(parsed?.agent_support);
     if (d === undefined || d === null) return { detail: resp.statusText, agentSupport };
     if (typeof d === "string") return { detail: d, agentSupport };
@@ -692,6 +714,21 @@ export class HttpTransport {
     return this.request<T>("POST", path, {
       rawBody: body,
       contentType,
+      headers: opts?.headers,
+    });
+  }
+
+  /** PUT a raw body with a caller-supplied Content-Type. JSON response. */
+  async putRaw<T>(
+    path: string,
+    body: string | Uint8Array,
+    contentType: string,
+    opts?: { params?: Params; headers?: Record<string, string> },
+  ): Promise<T> {
+    return this.request<T>("PUT", path, {
+      rawBody: body,
+      contentType,
+      params: opts?.params,
       headers: opts?.headers,
     });
   }

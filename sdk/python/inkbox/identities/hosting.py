@@ -3,7 +3,7 @@ from dataclasses import dataclass, field
 from typing import Any, Literal, TypedDict, NotRequired
 
 
-HostingHarness = Literal['codex', 'hermes', 'claude_code', 'opencode', 'deepseek', 'openclaw']
+HostingHarness = Literal['codex', 'hermes', 'claude_code', 'opencode', 'deepseek', 'openclaw', 'pi']
 HostingModel = Literal[
     'gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-astra',
     'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2',
@@ -59,8 +59,8 @@ class HostingUpdate(TypedDict):
     trigger_events: NotRequired[list[str]]
     follow_defaults: NotRequired[bool]
     credential_binding_id: NotRequired[str | None]
-    idle_timeout_seconds: NotRequired[Literal[60, 300]]
-    idle_stop_enabled: NotRequired[Literal[True]]
+    idle_timeout_seconds: NotRequired[Literal[60, 300, 900, 1800, 3600]]
+    idle_stop_enabled: NotRequired[bool]  # False keeps the agent always on
     reset_instructions: NotRequired[bool]
 
 

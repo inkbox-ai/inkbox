@@ -1,6 +1,6 @@
 import type { HttpTransport } from "./_http.js";
 import type { HostingHarness, HostingModel } from "./identities/hosting.js";
-import { validateIdempotencyKey } from "./_http.js";
+import { InkboxError, validateIdempotencyKey } from "./_http.js";
 
 export type ModelProvider = "openai" | "anthropic" | "deepseek";
 export interface HostingProviderCapability { id: ModelProvider; models: string[]; funding: ("organization_key" | "inkbox_credits")[] }
@@ -63,7 +63,107 @@ export interface ComputerConversationHistory {
 }
 export interface ComputerSessionRun {id: string; state: string; terminal: boolean; created_at: string}
 
-/** Observations, admission and model keys; these methods never start a computer. */
+export interface ComputerPortSetting { port: number; public: boolean }
+export interface ComputerPort extends ComputerPortSetting {
+  /** Returned once, when this update made the port private or issued its token. */
+  token?: string;
+}
+export interface Computer {
+  id: string;
+  organization_id: string;
+  /** The agent identity that owns the computer. */
+  identity_id: string | null;
+  template_id?: string | null;
+  name: string;
+  tier: string;
+  vcpus: number;
+  memory_mib: number;
+  disk_bytes: number;
+  desired: string;
+  observed: string;
+  version: number;
+  sleep_mode: string;
+  idle_timeout_seconds: number;
+  last_activity_at: string;
+  default_port?: number | null;
+  ports?: ComputerPortSetting[];
+  ports_version?: number;
+  software?: Record<string, unknown> | null;
+  /** Set on a quarantined fork once it is ready to activate. */
+  activation_generation?: string | null;
+}
+export interface ComputerCreated { machine: Computer; operation_id: string }
+export interface ComputerOperationStarted { operation_id: string }
+export interface ComputerOperation {
+  id: string; machine_id: string; kind: string;
+  state: "queued" | "dispatching" | "succeeded" | "failed" | "outcome_unknown";
+  error_code: string | null; created_at: string; updated_at: string;
+}
+export interface ComputerUpdated {
+  id: string; version: number; ports_version: number; default_port: number | null; ports: ComputerPort[];
+}
+export interface ComputerExecResult {
+  id: string;
+  state: "exited" | "cancelled" | "timed_out" | "failed" | "outcome_unknown";
+  exit_code: number | null;
+  signal: number | null;
+  stdout: string;
+  stderr: string;
+  stdout_truncated: boolean;
+  stderr_truncated: boolean;
+}
+export interface ComputerSnapshot { id: string; source_machine_id: string; consistency: string; state: string; created_at: string }
+export interface ComputerSnapshotStarted { operation_id: string; version: number; snapshot_id: string }
+export interface ComputerActivationStarted { operation_id: string; version: number }
+export interface ComputerFork { workflow_id: string; machine_id: string; operation_id: string }
+
+export interface ComputerCreateOptions {
+  name: string;
+  templateId: string;
+  shapeId: string;
+  /** Owning agent; required with an organization key, optional with an agent key. */
+  identityId?: string;
+  idempotencyKey?: string;
+}
+/** A name change needs `expectedVersion`; a port change needs `expectedPortsVersion`. `defaultPort: null` clears it. */
+export interface ComputerUpdateOptions {
+  expectedVersion?: number;
+  name?: string;
+  expectedPortsVersion?: number;
+  ports?: ComputerPortSetting[];
+  defaultPort?: number | null;
+}
+export interface ComputerExecOptions {
+  cwd?: string;
+  env?: Record<string, string>;
+  timeoutSeconds?: number;
+  outputLimitBytes?: number;
+  idempotencyKey?: string;
+}
+
+interface ExecEvent {
+  receipt?: {state?: ComputerExecResult["state"]; exit_code?: number | null; signal?: number | null; stdout_truncated?: boolean; stderr_truncated?: boolean};
+  stdout?: {data_base64?: string};
+  stderr?: {data_base64?: string};
+}
+
+const POLL_MS = 1000;
+const SETTLED = new Set(["succeeded", "failed", "outcome_unknown"]);
+
+function keyHeader(idempotencyKey?: string): {headers: Record<string, string>} {
+  const key = idempotencyKey ?? crypto.randomUUID();
+  validateIdempotencyKey(key);
+  return {headers: {"Idempotency-Key": key}};
+}
+const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+function concat(chunks: Uint8Array[]): Uint8Array {
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0));
+  let offset = 0;
+  for (const chunk of chunks) { out.set(chunk, offset); offset += chunk.length; }
+  return out;
+}
+
+/** Computers, observations, admission and model keys. Reads never start a computer. */
 export class ComputersResource {
   constructor(private readonly http: HttpTransport) {}
   /** Current hosted defaults, without reserving capacity. */
@@ -112,5 +212,145 @@ export class ComputersResource {
   async sessionRuns(sessionId: string): Promise<ComputerSessionRun[]> {
     const data = await this.http.get<{items: ComputerSessionRun[]}>(`/computers/sessions/${encodeURIComponent(sessionId)}/runs`);
     return data.items;
+  }
+
+  private machine(id: string): string {
+    return `/computers/machines/${encodeURIComponent(id)}`;
+  }
+
+  /**
+   * Create a computer owned by an agent; it counts against the organization's computer limit.
+   * An agent API key creates for itself; an organization key must pass `identityId`. The
+   * computer is created stopped: once `observed` is `stopped`, call `start` before `exec` or file calls.
+   */
+  create(options: ComputerCreateOptions): Promise<ComputerCreated> {
+    const body: Record<string, unknown> = {name: options.name, template_id: options.templateId, shape_id: options.shapeId};
+    if (options.identityId !== undefined) body.identity_id = options.identityId;
+    return this.http.post("/computers/machines", body, keyHeader(options.idempotencyKey));
+  }
+  /** Computers visible to the caller, ordered by ID; pass the last ID as `after`. */
+  async list(options: {after?: string; limit?: number} = {}): Promise<Computer[]> {
+    return (await this.http.get<{items: Computer[]}>("/computers/machines", {after: options.after, limit: options.limit ?? 50})).items;
+  }
+  get(id: string): Promise<Computer> {
+    return this.http.get(this.machine(id));
+  }
+  /** Rename a computer or set its ports. Private ports return their new token once. */
+  update(id: string, options: ComputerUpdateOptions): Promise<ComputerUpdated> {
+    const body: Record<string, unknown> = {};
+    if (options.expectedVersion !== undefined) body.expected_version = options.expectedVersion;
+    if (options.name !== undefined) body.name = options.name;
+    if (options.expectedPortsVersion !== undefined) body.expected_ports_version = options.expectedPortsVersion;
+    if (options.ports !== undefined) body.ports = options.ports.map((p) => ({port: p.port, public: p.public}));
+    if (options.defaultPort !== undefined) body.default_port = options.defaultPort;
+    return this.http.patch(this.machine(id), body);
+  }
+  start(id: string, idempotencyKey?: string): Promise<ComputerOperationStarted> {
+    return this.http.post(`${this.machine(id)}/actions/start`, {}, keyHeader(idempotencyKey));
+  }
+  stop(id: string, idempotencyKey?: string): Promise<ComputerOperationStarted> {
+    return this.http.post(`${this.machine(id)}/actions/stop`, {}, keyHeader(idempotencyKey));
+  }
+  /** Delete a computer and its disk. A hosted agent's computer returns 409 `hosted_computer`; remove hosting instead. */
+  delete(id: string, idempotencyKey?: string): Promise<ComputerOperationStarted> {
+    return this.http.deleteWithResponse(this.machine(id), keyHeader(idempotencyKey));
+  }
+  operation(id: string): Promise<ComputerOperation> {
+    return this.http.get(`/computers/operations/${encodeURIComponent(id)}`);
+  }
+  private async settle(operationId: string, deadline: number): Promise<ComputerOperation> {
+    for (;;) {
+      const operation = await this.operation(operationId);
+      if (SETTLED.has(operation.state)) return operation;
+      if (Date.now() > deadline) throw new InkboxError(`Operation ${operationId} did not finish`);
+      await sleep(POLL_MS);
+    }
+  }
+  /**
+   * Run a command on a running computer and wait for it to finish. A string runs
+   * through `/bin/sh -c`; an array is an argv whose first item is an absolute path.
+   * Output beyond `outputLimitBytes` per stream is truncated.
+   */
+  async exec(id: string, command: string | string[], options: ComputerExecOptions = {}): Promise<ComputerExecResult> {
+    const timeoutSeconds = options.timeoutSeconds ?? 300;
+    const spec = {
+      argv: typeof command === "string" ? ["/bin/sh", "-c", command] : [...command],
+      env: options.env ?? {}, cwd: options.cwd ?? "/", timeout_ms: timeoutSeconds * 1000,
+      output_limit_bytes: options.outputLimitBytes ?? 1048576,
+    };
+    const started = await this.http.post<{id: string; operation_id: string}>(
+      `${this.machine(id)}/execs`, spec, keyHeader(options.idempotencyKey));
+    const execPath = `/computers/execs/${encodeURIComponent(started.id)}`;
+    const deadline = Date.now() + (timeoutSeconds + 60) * 1000;
+    if ((await this.settle(started.operation_id, deadline)).state !== "succeeded") {
+      return {id: started.id, state: "failed", exit_code: null, signal: null, stdout: "", stderr: "",
+        stdout_truncated: false, stderr_truncated: false};
+    }
+    while (!(await this.http.get<{terminal: boolean}>(execPath)).terminal) {
+      if (Date.now() > deadline) throw new InkboxError(`Exec ${started.id} did not finish`);
+      await sleep(POLL_MS);
+    }
+    const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
+    let receipt: NonNullable<ExecEvent["receipt"]> = {};
+    for await (const event of this.http.streamEvents<ExecEvent>(`${execPath}/events`)) {
+      stdout.push(Buffer.from(event.stdout?.data_base64 ?? "", "base64"));
+      stderr.push(Buffer.from(event.stderr?.data_base64 ?? "", "base64"));
+      receipt = event.receipt ?? receipt;
+    }
+    const text = new TextDecoder();
+    return {
+      id: started.id, state: receipt.state ?? "outcome_unknown", exit_code: receipt.exit_code ?? null,
+      signal: receipt.signal ?? null, stdout: text.decode(concat(stdout)), stderr: text.decode(concat(stderr)),
+      stdout_truncated: receipt.stdout_truncated ?? false, stderr_truncated: receipt.stderr_truncated ?? false,
+    };
+  }
+  /** Read a whole file from a running computer. */
+  async readFile(id: string, path: string): Promise<Uint8Array> {
+    const chunks: Uint8Array[] = [];
+    let offset = 0;
+    for (;;) {
+      const {data, headers} = await this.http.getBytes(`${this.machine(id)}/files`, {path, offset, max_bytes: 5000000});
+      chunks.push(data);
+      if (headers.get("x-eof") === "true" || data.length === 0) return concat(chunks);
+      const next = headers.get("x-next-offset");
+      offset = next ? Number(next) : NaN;
+      if (!Number.isFinite(offset)) throw new Error("missing x-next-offset");
+    }
+  }
+  /** Write up to 5 MB to an absolute path on a running computer and wait for the write to settle. */
+  async writeFile(id: string, path: string, content: Uint8Array | string,
+    options: {mode?: number; idempotencyKey?: string} = {}): Promise<ComputerOperation> {
+    const data = typeof content === "string" ? new TextEncoder().encode(content) : content;
+    const started = await this.http.putRaw<ComputerOperationStarted>(`${this.machine(id)}/files`, data,
+      "application/octet-stream", {params: {path, mode: options.mode ?? 0o600}, ...keyHeader(options.idempotencyKey)});
+    return this.settle(started.operation_id, Date.now() + 120_000);
+  }
+  async snapshots(id: string): Promise<ComputerSnapshot[]> {
+    return (await this.http.get<{items: ComputerSnapshot[]}>(`${this.machine(id)}/snapshots`)).items;
+  }
+  /** Snapshot a stopped or sleeping computer's disk; it is usable once its state is `ready`. */
+  createSnapshot(id: string, options: {expectedVersion: number; idempotencyKey?: string}): Promise<ComputerSnapshotStarted> {
+    return this.http.post(`${this.machine(id)}/snapshots`, {expected_version: options.expectedVersion},
+      keyHeader(options.idempotencyKey));
+  }
+  /**
+   * Create a new computer from a ready snapshot, owned by the same agent. The fork counts
+   * against the organization's computer limit and starts quarantined: poll `get` until
+   * `activation_generation` is set, then `activate` it. Hosted agents' computers cannot be
+   * forked (409 `hosted_computer`).
+   */
+  fork(id: string, options: {snapshotId: string; name: string; expectedVersion: number; idempotencyKey?: string}): Promise<ComputerFork> {
+    return this.http.post(`${this.machine(id)}/forks`,
+      {snapshot_id: options.snapshotId, destination_name: options.name, expected_version: options.expectedVersion},
+      keyHeader(options.idempotencyKey));
+  }
+  /**
+   * Activate a quarantined fork; it stays stopped until started. Pass its `activation_generation`
+   * and `version`. Files the source held, including any secrets, are copied as they were.
+   */
+  activate(id: string, options: {generation: string; expectedVersion: number; idempotencyKey?: string}): Promise<ComputerActivationStarted> {
+    return this.http.post(`${this.machine(id)}/actions/activate`,
+      {expected_version: options.expectedVersion, generation: options.generation, acknowledge_copied_secrets: true},
+      keyHeader(options.idempotencyKey));
   }
 }

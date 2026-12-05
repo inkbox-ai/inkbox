@@ -83,6 +83,7 @@ import type {
   IdentityMailbox,
   IdentityPhoneNumber,
   UpdateIdentityOptions,
+  UrlManagement,
 } from "./identities/types.js";
 import type { TunnelSummary } from "./tunnels/types.js";
 import type { Inkbox } from "./inkbox.js";
@@ -215,6 +216,8 @@ export class AgentIdentity {
 
   /** Whether an attached dedicated iMessage line automatically shares this profile. */
   get contactSharingEnabled(): boolean { return this._data.contactSharingEnabled; }
+  /** Who may change this agent's public and inbound URLs. */
+  get urlManagement(): UrlManagement { return this._data.urlManagement; }
 
   /** Whitelist/blacklist mode for this identity's iMessage contact rules. */
   get imessageFilterMode(): FilterMode { return this._data.imessageFilterMode; }

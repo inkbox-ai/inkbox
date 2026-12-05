@@ -818,6 +818,37 @@ export interface A2AWebhookPayload {
   data: A2AWebhookData;
 }
 
+// ---- Computer lifecycle ------------------------------------------------
+
+export type ComputerWebhookEventType =
+  | "computer.created"
+  | "computer.started"
+  | "computer.stopped"
+  | "computer.paused"
+  | "computer.resumed"
+  | "computer.failed"
+  | "computer.deleted";
+
+export interface ComputerWebhookData {
+  computer_id: string;
+  /** The agent identity that owns the computer. */
+  identity_id: string;
+  agent_handle: string;
+  /** The computer's state after the event. */
+  state: string;
+  /** Set only on `computer.failed`. */
+  failure_category?: string | null;
+}
+
+/** A computer lifecycle event, delivered to the owning agent's subscriptions. */
+export interface ComputerWebhookPayload {
+  id: string;
+  event_type: ComputerWebhookEventType;
+  /** ISO 8601 datetime of the event. */
+  timestamp: string;
+  data: ComputerWebhookData;
+}
+
 export type SlackWebhookEventType =
   | "slack.dm_received"
   | "slack.group_dm_received"

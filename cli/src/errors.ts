@@ -27,7 +27,10 @@ function renderDetail(detail: string | Record<string, unknown>): string {
   if (typeof code === "string" && code) {
     return typeof message === "string" && message ? `${code}: ${message}` : code;
   }
-  return typeof message === "string" && message ? message : JSON.stringify(detail);
+  const named = detail?.code;
+  // A message that only restates the code reads better as the code itself.
+  if (typeof message === "string" && message && !(typeof named === "string" && message === named.replaceAll("_", " "))) return message;
+  return typeof named === "string" ? named : JSON.stringify(detail);
 }
 
 function renderAgentSupport(err: InkboxAPIError): void {

@@ -319,6 +319,33 @@ impl InkboxError {
     }
 }
 
+impl InkboxError {
+    /// True iff an agent key tried to change a public or inbound URL on an
+    /// identity whose `url_management` is `owner_only` (`403
+    /// url_management_owner_only`). Only an admin API key or a console user
+    /// can make that change.
+    pub fn is_url_management_owner_only(&self) -> bool {
+        const CODE: &str = "url_management_owner_only";
+        match self.original_error() {
+            InkboxError::Api {
+                status_code: 403,
+                detail,
+                ..
+            } => match detail {
+                ApiErrorDetail::Message(message) => message == CODE,
+                ApiErrorDetail::Structured(value) => {
+                    value
+                        .get("error")
+                        .or_else(|| value.get("code"))
+                        .and_then(Value::as_str)
+                        == Some(CODE)
+                }
+            },
+            _ => false,
+        }
+    }
+}
+
 /// The `detail` payload on an [`InkboxError::Api`]: either a human-readable
 /// string or a structured object, matching the Python `str | dict` union.
 #[derive(Debug, Clone)]
