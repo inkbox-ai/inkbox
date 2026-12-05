@@ -49,6 +49,7 @@ from inkbox.identities.types import (
     IdentityIMessageNumber,
     IdentityMailbox,
     IdentityPhoneNumber,
+    UrlManagement,
 )
 from inkbox.tunnels.types import TunnelSummary
 from inkbox.exceptions import InkboxError
@@ -318,6 +319,11 @@ class AgentIdentity:
     def contact_sharing_enabled(self) -> bool:
         """Whether an attached dedicated iMessage line shares this profile."""
         return self._data.contact_sharing_enabled
+
+    @property
+    def url_management(self) -> UrlManagement:
+        """Who may change this agent's public and inbound URLs."""
+        return self._data.url_management
 
     @property
     def imessage_filter_mode(self) -> FilterMode:
@@ -2310,6 +2316,7 @@ class AgentIdentity:
         slack_outbound_filter_mode: FilterMode | str = _UNSET,  # type: ignore[assignment]
         phone_inbound_filter_mode: FilterMode | str = _UNSET,  # type: ignore[assignment]
         phone_outbound_filter_mode: FilterMode | str = _UNSET,  # type: ignore[assignment]
+        url_management: UrlManagement | None = None,
     ) -> None:
         """Update this identity's display name, description,
         iMessage reachability, and contact-rule filter modes.
@@ -2348,6 +2355,8 @@ class AgentIdentity:
             slack_outbound_filter_mode: Effective send mode for Slack.
             phone_inbound_filter_mode: Effective receive mode for phone/iMessage.
             phone_outbound_filter_mode: Effective send mode for phone/iMessage.
+            url_management: ``"agent"`` or ``"owner_only"`` (admin API key
+                or console user only).
         """
         update_kwargs: dict[str, Any] = {}
         if display_name is not _UNSET:
@@ -2396,6 +2405,8 @@ class AgentIdentity:
         ):
             if value is not _UNSET:
                 update_kwargs[name] = value
+        if url_management is not None:
+            update_kwargs["url_management"] = url_management
         result = self._inkbox._ids_resource.update(
             self.agent_handle,
             **update_kwargs,

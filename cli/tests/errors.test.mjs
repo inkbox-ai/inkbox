@@ -110,6 +110,15 @@ for (const code of [
   });
 }
 
+test("withErrorHandler shows the code when the message only restates it", async () => {
+  const { lines, exitCode } = await runAndCapture(
+    new InkboxAPIError(409, { code: "hosted_computer", message: "hosted computer", retryable: false }),
+  );
+
+  assert.equal(exitCode, 1);
+  assert.equal(lines[0], "Error: HTTP 409: hosted_computer");
+});
+
 test("withErrorHandler explains how to release an in-flight mailbox import", async () => {
   const { lines, exitCode } = await runAndCapture(
     new InkboxAPIError(409, {

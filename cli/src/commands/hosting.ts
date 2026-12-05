@@ -31,24 +31,25 @@ export function registerHostingCommands(identity: Command): void {
   hosting.command("configure <handle>")
     .description("Enable or update hosting using the generation returned by get")
     .requiredOption("--expected-generation <number>", "Current generation; 0 for initial setup")
-    .addOption(new Option("--harness <name>", "Agent harness").choices(["codex", "hermes", "claude_code", "opencode", "deepseek", "openclaw"]))
+    .addOption(new Option("--harness <name>", "Agent harness").choices(["codex", "hermes", "claude_code", "opencode", "deepseek", "openclaw", "pi"]))
     .addOption(new Option("--default-model <model>", "Default model for turns and scheduled work").choices(["gpt-6-luna", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2", "deepseek-flash", "deepseek-v4-pro"]))
     .addOption(new Option("--size <size>", "Legacy size: 1 vCPU and 4 GiB RAM").choices(["medium"]))
     .option("--shape <id>", "Initial CPU/RAM allocation from computers shapes")
     .option("--reset-instructions", "Restore default hosted-agent instructions")
     .option("--idle-stop", "Enable idle shutdown")
+    .option("--always-on", "Keep the agent running instead of stopping when idle")
     .option("--instructions-file <path>", "Read hosted-agent instructions from a UTF-8 file")
     .option("--events <events>", "Comma-separated trigger events; an empty string disables event triggers")
     .option("--default-events", "Restore default trigger events")
     .option("--model-key <id>", "Use a saved organization model-key ID")
     .option("--credits", "Bill model usage to Inkbox (requires a payment method)")
-    .option("--idle-seconds <seconds>", "Stop after 60 or 300 idle seconds")
+    .option("--idle-seconds <seconds>", "Stop after 60, 300, 900, 1800 or 3600 idle seconds")
     .action(withErrorHandler(async function (this: Command, handle: string, opts: {
       expectedGeneration: string; harness?: HostingHarness; size?: "medium";
       shape?: string;
       defaultModel?: HostingModel;
       instructionsFile?: string; events?: string; defaultEvents?: boolean; modelKey?: string;
-      credits?: boolean; idleSeconds?: string; resetInstructions?: boolean; idleStop?: boolean;
+      credits?: boolean; idleSeconds?: string; resetInstructions?: boolean; idleStop?: boolean; alwaysOn?: boolean;
     }) {
       const expectedGeneration = generation(opts.expectedGeneration);
       if (opts.events !== undefined && opts.defaultEvents) throw new Error("Choose events or default events, not both");
@@ -56,7 +57,9 @@ export function registerHostingCommands(identity: Command): void {
       if (opts.shape && opts.size) throw new Error("Choose a shape or legacy size, not both");
       const update: HostingUpdate = { expectedGeneration, harness: opts.harness, tier: opts.size, shapeId: opts.shape, defaultModel: opts.defaultModel };
       if (opts.resetInstructions && opts.instructionsFile) throw new Error("Choose reset or custom instructions");
+      if (opts.alwaysOn && (opts.idleStop || opts.idleSeconds !== undefined)) throw new Error("Choose always on or an idle timeout, not both");
       if (opts.idleStop) update.idleStopEnabled = true;
+      if (opts.alwaysOn) update.idleStopEnabled = false;
       if (opts.resetInstructions) update.resetInstructions = true;
       if (opts.instructionsFile) {
         update.instructions = await readFile(opts.instructionsFile, "utf8");
@@ -68,8 +71,8 @@ export function registerHostingCommands(identity: Command): void {
       if (opts.credits) update.credentialBindingId = null;
       if (opts.idleSeconds !== undefined) {
         const seconds = Number(opts.idleSeconds);
-        if (seconds !== 60 && seconds !== 300) throw new Error("Idle seconds must be 60 or 300");
-        update.idleTimeoutSeconds = seconds;
+        if (![60, 300, 900, 1800, 3600].includes(seconds)) throw new Error("Idle seconds must be 60, 300, 900, 1800 or 3600");
+        update.idleTimeoutSeconds = seconds as NonNullable<HostingUpdate["idleTimeoutSeconds"]>;
       }
       const global = getGlobalOpts(this);
       output(await createClient(global).identities.updateHosting(handle, update), { json: !!global.json });

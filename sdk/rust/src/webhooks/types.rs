@@ -1080,9 +1080,80 @@ pub struct A2AWebhookPayload {
     pub data: A2AWebhookData,
 }
 
+// ---- Computer lifecycle --------------------------------------------------
+
+/// Computer lifecycle webhook event-type discriminator.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ComputerWebhookEventType {
+    #[serde(rename = "computer.created")]
+    Created,
+    #[serde(rename = "computer.started")]
+    Started,
+    #[serde(rename = "computer.stopped")]
+    Stopped,
+    #[serde(rename = "computer.paused")]
+    Paused,
+    #[serde(rename = "computer.resumed")]
+    Resumed,
+    #[serde(rename = "computer.failed")]
+    Failed,
+    #[serde(rename = "computer.deleted")]
+    Deleted,
+}
+
+/// The computer and its owning agent at the time of the event.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ComputerWebhookData {
+    pub computer_id: String,
+    pub identity_id: String,
+    pub agent_handle: String,
+    /// The computer's state after the event.
+    pub state: String,
+    /// Set only on `computer.failed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub failure_category: Option<String>,
+}
+
+/// A computer lifecycle event, delivered to the owning agent's subscriptions.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ComputerWebhookPayload {
+    pub id: String,
+    pub event_type: ComputerWebhookEventType,
+    pub timestamp: String,
+    pub data: ComputerWebhookData,
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn computer_failed_payload_carries_failure_category() {
+        let raw = r#"{
+            "id": "evt_computer",
+            "event_type": "computer.failed",
+            "timestamp": "2026-12-01T00:00:00Z",
+            "data": {
+                "computer_id": "c1",
+                "identity_id": "i1",
+                "agent_handle": "agent",
+                "state": "failed",
+                "failure_category": "boot"
+            }
+        }"#;
+        let payload: ComputerWebhookPayload = serde_json::from_str(raw).unwrap();
+        assert_eq!(payload.event_type, ComputerWebhookEventType::Failed);
+        assert_eq!(payload.data.failure_category.as_deref(), Some("boot"));
+        let started: ComputerWebhookPayload = serde_json::from_value(serde_json::json!({
+            "id": "evt_started", "event_type": "computer.started",
+            "timestamp": "2026-12-01T00:00:00Z",
+            "data": {"computer_id": "c1", "identity_id": "i1", "agent_handle": "agent", "state": "running"}
+        }))
+        .unwrap();
+        assert_eq!(started.event_type, ComputerWebhookEventType::Started);
+        assert!(started.data.failure_category.is_none());
+        assert_eq!(started.timestamp, "2026-12-01T00:00:00Z");
+    }
 
     #[test]
     fn a2a_canceled_payload_omits_message_fields() {

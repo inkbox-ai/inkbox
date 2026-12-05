@@ -24,6 +24,7 @@ from inkbox.identities.types import (
     IdentityMailboxCreateOptions,
     IdentityPhoneNumberCreateOptions,
     IdentityTunnelCreateOptions,
+    UrlManagement,
     _AgentIdentityData,
     vault_secret_ids_to_wire,
 )
@@ -213,6 +214,7 @@ class IdentitiesResource:
         slack_outbound_filter_mode: FilterMode | str = _UNSET,  # type: ignore[assignment]
         phone_inbound_filter_mode: FilterMode | str = _UNSET,  # type: ignore[assignment]
         phone_outbound_filter_mode: FilterMode | str = _UNSET,  # type: ignore[assignment]
+        url_management: UrlManagement | None = None,
     ) -> _AgentIdentityData:
         """Update an identity's display name, description,
         iMessage reachability, and contact-rule filter modes.
@@ -250,6 +252,10 @@ class IdentitiesResource:
             mail_outbound_filter_mode: Effective send mode for email.
             phone_inbound_filter_mode: Effective receive mode for phone/iMessage.
             phone_outbound_filter_mode: Effective send mode for phone/iMessage.
+            url_management: ``"owner_only"`` lets only an admin API key or a
+                console user change the agent's public and inbound URLs;
+                ``"agent"`` lets the agent change them too. Agent keys cannot
+                change this setting.
         """
         if claim_imessage_number is not None and claim_imessage_number is not True:
             raise ValueError("claim_imessage_number must be True when supplied")
@@ -297,6 +303,10 @@ class IdentitiesResource:
             body["phone_filter_mode"] = phone_filter_mode
         if slack_filter_mode is not None:
             body["slack_filter_mode"] = FilterMode(slack_filter_mode).value
+        if url_management is not None:
+            if url_management not in ("agent", "owner_only"):
+                raise ValueError("url_management must be 'agent' or 'owner_only'")
+            body["url_management"] = url_management
         for channel, inbound, outbound, shared in (
             ("slack", slack_inbound_filter_mode, slack_outbound_filter_mode, slack_filter_mode),
             ("mail", mail_inbound_filter_mode, mail_outbound_filter_mode, mail_filter_mode),

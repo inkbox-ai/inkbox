@@ -1,11 +1,18 @@
-//! Computer observations, admission and model keys. Requests never start a computer.
+//! Computers, hosted-computer observations, admission and model keys.
 use crate::{
-    error::Result,
+    error::{InkboxError, Result},
     http::{validate_idempotency_key, HttpTransport, NO_QUERY},
+    identities::Unset,
     organization_domains::path_segment,
 };
+use base64::Engine;
 use serde::{Deserialize, Serialize};
-use std::{collections::BTreeMap, sync::Arc};
+use serde_json::{json, Value};
+use std::{
+    collections::BTreeMap,
+    sync::Arc,
+    time::{Duration, Instant},
+};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -17,6 +24,7 @@ pub enum ComputerHarness {
     Opencode,
     Deepseek,
     Openclaw,
+    Pi,
 }
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(rename_all = "lowercase")]
@@ -103,6 +111,7 @@ pub struct HostedTemplateDefaults {
     pub opencode: Option<ComputerTemplate>,
     pub deepseek: Option<ComputerTemplate>,
     pub openclaw: Option<ComputerTemplate>,
+    pub pi: Option<ComputerTemplate>,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct ComputerTemplates {
@@ -184,6 +193,218 @@ pub struct SessionRun {
     pub created_at: String,
 }
 
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
+pub struct ComputerPortSetting {
+    pub port: u16,
+    pub public: bool,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerPort {
+    pub port: u16,
+    pub public: bool,
+    /// Returned once, when this update made the port private or issued its token.
+    #[serde(default)]
+    pub token: Option<String>,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct Computer {
+    pub id: String,
+    pub organization_id: String,
+    /// The agent identity that owns the computer.
+    #[serde(default)]
+    pub identity_id: Option<String>,
+    #[serde(default)]
+    pub template_id: Option<String>,
+    pub name: String,
+    pub tier: String,
+    pub vcpus: u32,
+    pub memory_mib: u64,
+    pub disk_bytes: u64,
+    pub desired: String,
+    pub observed: String,
+    pub version: i64,
+    pub sleep_mode: String,
+    pub idle_timeout_seconds: u32,
+    pub last_activity_at: String,
+    #[serde(default)]
+    pub default_port: Option<u16>,
+    #[serde(default)]
+    pub ports: Vec<ComputerPortSetting>,
+    #[serde(default)]
+    pub ports_version: i64,
+    #[serde(default)]
+    pub software: Option<Value>,
+    /// Set on a quarantined fork once it is ready to activate.
+    #[serde(default)]
+    pub activation_generation: Option<String>,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerCreated {
+    pub machine: Computer,
+    pub operation_id: String,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerOperationStarted {
+    pub operation_id: String,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerOperation {
+    pub id: String,
+    pub machine_id: String,
+    pub kind: String,
+    /// `queued`, `dispatching`, `succeeded`, `failed` or `outcome_unknown`.
+    pub state: String,
+    pub error_code: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerUpdated {
+    pub id: String,
+    pub version: i64,
+    pub ports_version: i64,
+    pub default_port: Option<u16>,
+    pub ports: Vec<ComputerPort>,
+}
+#[derive(Clone, Debug)]
+pub struct ComputerExecResult {
+    pub id: String,
+    /// `exited`, `cancelled`, `timed_out`, `failed` or `outcome_unknown`.
+    pub state: String,
+    pub exit_code: Option<i32>,
+    pub signal: Option<i32>,
+    pub stdout: String,
+    pub stderr: String,
+    pub stdout_truncated: bool,
+    pub stderr_truncated: bool,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerSnapshot {
+    pub id: String,
+    pub source_machine_id: String,
+    pub consistency: String,
+    pub state: String,
+    pub created_at: String,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerSnapshotStarted {
+    pub operation_id: String,
+    pub version: i64,
+    pub snapshot_id: String,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerActivationStarted {
+    pub operation_id: String,
+    pub version: i64,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerFork {
+    pub workflow_id: String,
+    pub machine_id: String,
+    pub operation_id: String,
+}
+
+/// A new computer. An agent key creates for itself and may omit
+/// `identity_id`; an organization key must name the owning agent.
+#[derive(Clone, Debug, Serialize)]
+pub struct ComputerCreate {
+    pub name: String,
+    pub template_id: String,
+    pub shape_id: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub identity_id: Option<String>,
+}
+
+/// A name change needs `expected_version`; a port change needs
+/// `expected_ports_version`. `default_port: Unset::Value(None)` clears it.
+#[derive(Clone, Debug, Default, Serialize)]
+pub struct ComputerUpdate {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_version: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub expected_ports_version: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ports: Option<Vec<ComputerPortSetting>>,
+    #[serde(
+        skip_serializing_if = "Unset::is_omit",
+        serialize_with = "serialize_port"
+    )]
+    pub default_port: Unset<u16>,
+}
+fn serialize_port<S: serde::Serializer>(
+    value: &Unset<u16>,
+    serializer: S,
+) -> std::result::Result<S::Ok, S::Error> {
+    match value {
+        Unset::Omit | Unset::Value(None) => serializer.serialize_none(),
+        Unset::Value(Some(port)) => serializer.serialize_u16(*port),
+    }
+}
+
+/// A command for [`ComputersResource::exec`]. Output beyond
+/// `output_limit_bytes` per stream is truncated.
+#[derive(Clone, Debug)]
+pub struct ComputerExec {
+    /// The first item is an absolute path.
+    pub argv: Vec<String>,
+    pub cwd: String,
+    pub env: BTreeMap<String, String>,
+    pub timeout_seconds: u64,
+    pub output_limit_bytes: u32,
+}
+impl ComputerExec {
+    /// Run `command` through `/bin/sh -c`.
+    pub fn shell(command: impl Into<String>) -> Self {
+        Self::argv(vec!["/bin/sh".into(), "-c".into(), command.into()])
+    }
+    pub fn argv(argv: Vec<String>) -> Self {
+        Self {
+            argv,
+            cwd: "/".into(),
+            env: BTreeMap::new(),
+            timeout_seconds: 300,
+            output_limit_bytes: 1_048_576,
+        }
+    }
+}
+
+const POLL: Duration = Duration::from_secs(1);
+const SETTLED: [&str; 3] = ["succeeded", "failed", "outcome_unknown"];
+
+fn key_header(key: Option<&str>) -> Result<String> {
+    let key = key.map_or_else(|| uuid::Uuid::new_v4().to_string(), str::to_owned);
+    validate_idempotency_key(&key)?;
+    Ok(key)
+}
+
+fn machine_path(id: &str) -> String {
+    format!("/computers/machines/{}", path_segment(id))
+}
+
+fn decode(chunk: &Value) -> Vec<u8> {
+    chunk["data_base64"]
+        .as_str()
+        .and_then(|data| base64::engine::general_purpose::STANDARD.decode(data).ok())
+        .unwrap_or_default()
+}
+
+fn sse_events(body: &str) -> Result<Vec<Value>> {
+    let mut events = Vec::new();
+    for frame in body.replace("\r\n", "\n").split("\n\n") {
+        let data: Vec<&str> = frame
+            .lines()
+            .filter_map(|line| line.strip_prefix("data:"))
+            .map(|part| part.strip_prefix(' ').unwrap_or(part))
+            .collect();
+        if !data.is_empty() {
+            events.push(serde_json::from_str(&data.join("\n"))?);
+        }
+    }
+    Ok(events)
+}
+
 pub struct ComputersResource {
     http: Arc<HttpTransport>,
 }
@@ -195,7 +416,10 @@ impl ComputersResource {
     pub fn templates(&self) -> Result<ComputerTemplates> {
         Ok(serde_json::from_value(self.http.get(
             "/computers/templates",
-            &[("include_all_harnesses", "true".into())],
+            &[
+                ("include_all_harnesses", "true".into()),
+                ("include_pi", "true".into()),
+            ],
         )?)?)
     }
     /// Read supported allocations without reserving capacity.
@@ -205,9 +429,10 @@ impl ComputersResource {
         )?)
     }
     pub fn hosting_capabilities(&self) -> Result<HostingCapabilities> {
-        Ok(serde_json::from_value(
-            self.http.get("/computers/hosting/capabilities", NO_QUERY)?,
-        )?)
+        Ok(serde_json::from_value(self.http.get(
+            "/computers/hosting/capabilities",
+            &[("include_pi", "true".into())],
+        )?)?)
     }
     /// Check the selected configuration without reserving capacity.
     pub fn hosting_admission(&self, input: &HostingAdmission) -> Result<bool> {
@@ -308,5 +533,331 @@ impl ComputersResource {
             NO_QUERY,
         )?)?;
         Ok(page.items)
+    }
+    /// Create a computer owned by an agent. It counts against the
+    /// organization's computer limit. The computer is created stopped: once
+    /// `observed` is `stopped`, call `start` before `exec` or file calls.
+    pub fn create(
+        &self,
+        input: &ComputerCreate,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerCreated> {
+        let key = key_header(idempotency_key)?;
+        Ok(serde_json::from_value(self.http.post_with_headers(
+            "/computers/machines",
+            Some(input),
+            NO_QUERY,
+            &[("Idempotency-Key", &key)],
+        )?)?)
+    }
+    /// List computers visible to the caller, ordered by ID; pass the last ID as `after`.
+    pub fn list(&self, after: Option<&str>, limit: Option<u32>) -> Result<Vec<Computer>> {
+        #[derive(Deserialize)]
+        struct Page {
+            items: Vec<Computer>,
+        }
+        let mut query = Vec::new();
+        if let Some(after) = after {
+            query.push(("after", after.to_owned()));
+        }
+        query.push(("limit", limit.unwrap_or(50).to_string()));
+        let page: Page = serde_json::from_value(self.http.get("/computers/machines", &query)?)?;
+        Ok(page.items)
+    }
+    pub fn get(&self, id: &str) -> Result<Computer> {
+        Ok(serde_json::from_value(
+            self.http.get(&machine_path(id), NO_QUERY)?,
+        )?)
+    }
+    /// Rename a computer or set its ports. Private ports return their new token once.
+    pub fn update(&self, id: &str, input: &ComputerUpdate) -> Result<ComputerUpdated> {
+        Ok(serde_json::from_value(
+            self.http.patch(&machine_path(id), input)?,
+        )?)
+    }
+    pub fn start(
+        &self,
+        id: &str,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerOperationStarted> {
+        self.action(id, "start", idempotency_key)
+    }
+    pub fn stop(
+        &self,
+        id: &str,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerOperationStarted> {
+        self.action(id, "stop", idempotency_key)
+    }
+    fn action(
+        &self,
+        id: &str,
+        action: &str,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerOperationStarted> {
+        let key = key_header(idempotency_key)?;
+        Ok(serde_json::from_value(self.http.post_with_headers(
+            &format!("{}/actions/{action}", machine_path(id)),
+            Some(&json!({})),
+            NO_QUERY,
+            &[("Idempotency-Key", &key)],
+        )?)?)
+    }
+    /// Delete a computer and its disk. A hosted agent's computer returns 409
+    /// `hosted_computer`; remove hosting instead.
+    pub fn delete(
+        &self,
+        id: &str,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerOperationStarted> {
+        let key = key_header(idempotency_key)?;
+        Ok(serde_json::from_value(
+            self.http.delete_with_response_and_headers(
+                &machine_path(id),
+                &[("Idempotency-Key", &key)],
+            )?,
+        )?)
+    }
+    pub fn operation(&self, id: &str) -> Result<ComputerOperation> {
+        Ok(serde_json::from_value(self.http.get(
+            &format!("/computers/operations/{}", path_segment(id)),
+            NO_QUERY,
+        )?)?)
+    }
+    fn settle(&self, id: &str, deadline: Instant) -> Result<ComputerOperation> {
+        loop {
+            let operation = self.operation(id)?;
+            if SETTLED.contains(&operation.state.as_str()) {
+                return Ok(operation);
+            }
+            if Instant::now() > deadline {
+                return Err(InkboxError::Timeout(format!(
+                    "operation {id} did not finish"
+                )));
+            }
+            std::thread::sleep(POLL);
+        }
+    }
+    /// Run a command on a running computer and wait for it to finish. Output beyond the
+    /// limit, or output that could not be read in full, is marked truncated.
+    /// `outcome_unknown` means the command may have run.
+    pub fn exec(
+        &self,
+        id: &str,
+        input: &ComputerExec,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerExecResult> {
+        #[derive(Deserialize)]
+        struct Started {
+            id: String,
+            operation_id: String,
+        }
+        let key = key_header(idempotency_key)?;
+        let spec = json!({
+            "argv": input.argv,
+            "env": input.env,
+            "cwd": input.cwd,
+            "timeout_ms": input.timeout_seconds * 1000,
+            "output_limit_bytes": input.output_limit_bytes,
+        });
+        let started: Started = serde_json::from_value(self.http.post_with_headers(
+            &format!("{}/execs", machine_path(id)),
+            Some(&spec),
+            NO_QUERY,
+            &[("Idempotency-Key", &key)],
+        )?)?;
+        let mut result = ComputerExecResult {
+            id: started.id.clone(),
+            state: "outcome_unknown".into(),
+            exit_code: None,
+            signal: None,
+            stdout: String::new(),
+            stderr: String::new(),
+            stdout_truncated: false,
+            stderr_truncated: false,
+        };
+        let deadline = Instant::now() + Duration::from_secs(input.timeout_seconds + 60);
+        let operation = self.settle(&started.operation_id, deadline)?;
+        if operation.state != "succeeded" {
+            // An uncertain dispatch may still have run the command.
+            if operation.state == "failed"
+                && operation.error_code.as_deref() != Some("outcome_unknown")
+            {
+                result.state = "failed".into();
+            }
+            return Ok(result);
+        }
+        let exec_path = format!("/computers/execs/{}", path_segment(&started.id));
+        let receipt = loop {
+            let current = self.http.get(&exec_path, NO_QUERY)?;
+            if current["terminal"] == Value::Bool(true) {
+                break current["receipt"].clone();
+            }
+            if Instant::now() > deadline {
+                return Err(InkboxError::Timeout(format!(
+                    "exec {} did not finish",
+                    started.id
+                )));
+            }
+            std::thread::sleep(POLL);
+        };
+        let want_out = receipt["stdout_bytes"].as_u64().unwrap_or(0) as usize;
+        let want_err = receipt["stderr_bytes"].as_u64().unwrap_or(0) as usize;
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        // The event stream can end early; reread it a bounded number of times.
+        for _ in 0..3 {
+            let body = self
+                .http
+                .event_stream(&format!("{exec_path}/events"), None)?
+                .text()?;
+            stdout.clear();
+            stderr.clear();
+            for event in sse_events(&body)? {
+                stdout.extend(decode(&event["stdout"]));
+                stderr.extend(decode(&event["stderr"]));
+            }
+            if stdout.len() >= want_out && stderr.len() >= want_err {
+                break;
+            }
+        }
+        if let Some(state) = receipt["state"].as_str() {
+            result.state = state.into();
+        }
+        result.exit_code = receipt["exit_code"].as_i64().map(|v| v as i32);
+        result.signal = receipt["signal"].as_i64().map(|v| v as i32);
+        result.stdout_truncated =
+            receipt["stdout_truncated"].as_bool().unwrap_or(false) || stdout.len() < want_out;
+        result.stderr_truncated =
+            receipt["stderr_truncated"].as_bool().unwrap_or(false) || stderr.len() < want_err;
+        result.stdout = String::from_utf8_lossy(&stdout).into_owned();
+        result.stderr = String::from_utf8_lossy(&stderr).into_owned();
+        Ok(result)
+    }
+    /// Read a whole file from a running computer.
+    pub fn read_file(&self, id: &str, path: &str) -> Result<Vec<u8>> {
+        let mut data = Vec::new();
+        let mut offset = 0u64;
+        loop {
+            let (chunk, headers) = self.http.get_raw(
+                &format!("{}/files", machine_path(id)),
+                "application/octet-stream",
+                &[
+                    ("path", path.to_owned()),
+                    ("offset", offset.to_string()),
+                    ("max_bytes", "5000000".into()),
+                ],
+            )?;
+            let header = |name: &str| {
+                headers
+                    .get(name)
+                    .and_then(|value| value.to_str().ok())
+                    .map(str::to_owned)
+            };
+            let empty = chunk.is_empty();
+            data.extend(chunk);
+            if empty || header("x-eof").as_deref() == Some("true") {
+                return Ok(data);
+            }
+            offset = header("x-next-offset")
+                .and_then(|value| value.parse().ok())
+                .ok_or_else(|| InkboxError::InvalidArgument("missing x-next-offset".into()))?;
+        }
+    }
+    /// Write up to 5 MB to an absolute path on a running computer and wait
+    /// for the write to settle. `mode` defaults to `0o600`.
+    pub fn write_file(
+        &self,
+        id: &str,
+        path: &str,
+        content: Vec<u8>,
+        mode: Option<u32>,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerOperation> {
+        let key = key_header(idempotency_key)?;
+        let started: ComputerOperationStarted = serde_json::from_value(self.http.put_bytes(
+            &format!("{}/files", machine_path(id)),
+            content,
+            &[
+                ("path", path.to_owned()),
+                ("mode", mode.unwrap_or(0o600).to_string()),
+            ],
+            &[("Idempotency-Key", &key)],
+        )?)?;
+        self.settle(
+            &started.operation_id,
+            Instant::now() + Duration::from_secs(120),
+        )
+    }
+    pub fn snapshots(&self, id: &str) -> Result<Vec<ComputerSnapshot>> {
+        #[derive(Deserialize)]
+        struct Page {
+            items: Vec<ComputerSnapshot>,
+        }
+        let page: Page = serde_json::from_value(
+            self.http
+                .get(&format!("{}/snapshots", machine_path(id)), NO_QUERY)?,
+        )?;
+        Ok(page.items)
+    }
+    /// Snapshot a stopped or sleeping computer's disk; it is usable once its state is `ready`.
+    pub fn create_snapshot(
+        &self,
+        id: &str,
+        expected_version: i64,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerSnapshotStarted> {
+        let key = key_header(idempotency_key)?;
+        Ok(serde_json::from_value(self.http.post_with_headers(
+            &format!("{}/snapshots", machine_path(id)),
+            Some(&json!({ "expected_version": expected_version })),
+            NO_QUERY,
+            &[("Idempotency-Key", &key)],
+        )?)?)
+    }
+    /// Create a new computer from a ready snapshot, owned by the same agent.
+    /// It counts against the organization's computer limit and starts
+    /// quarantined: poll `get` until `activation_generation` is set, then
+    /// `activate` it. Hosted agents' computers return 409 `hosted_computer`.
+    pub fn fork(
+        &self,
+        id: &str,
+        snapshot_id: &str,
+        name: &str,
+        expected_version: i64,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerFork> {
+        let key = key_header(idempotency_key)?;
+        Ok(serde_json::from_value(self.http.post_with_headers(
+            &format!("{}/forks", machine_path(id)),
+            Some(&json!({
+                "snapshot_id": snapshot_id,
+                "destination_name": name,
+                "expected_version": expected_version,
+            })),
+            NO_QUERY,
+            &[("Idempotency-Key", &key)],
+        )?)?)
+    }
+    /// Activate a quarantined fork; it stays stopped until started. Pass its
+    /// `activation_generation` and `version`. Files the source held, including
+    /// any secrets, are copied as they were.
+    pub fn activate(
+        &self,
+        id: &str,
+        generation: &str,
+        expected_version: i64,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerActivationStarted> {
+        let key = key_header(idempotency_key)?;
+        Ok(serde_json::from_value(self.http.post_with_headers(
+            &format!("{}/actions/activate", machine_path(id)),
+            Some(&json!({
+                "expected_version": expected_version,
+                "generation": generation,
+                "acknowledge_copied_secrets": true,
+            })),
+            NO_QUERY,
+            &[("Idempotency-Key", &key)],
+        )?)?)
     }
 }

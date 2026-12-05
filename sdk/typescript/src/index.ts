@@ -82,6 +82,7 @@ export {
   RecipientBlockedError,
   RedundantContactAccessGrantError,
   StorageLimitExceededError,
+  UrlManagementOwnerOnlyError,
 } from "./_http.js";
 export type { InkboxAPIErrorDetail } from "./_http.js";
 export type {
@@ -101,6 +102,9 @@ export type {
   A2AWebhookData,
   A2AWebhookEventType,
   A2AWebhookPayload,
+  ComputerWebhookData,
+  ComputerWebhookEventType,
+  ComputerWebhookPayload,
   WebhookContact,
   WebhookMailContact,
   WebhookAgentIdentity,
@@ -362,6 +366,7 @@ export type {
   IdentityPhoneNumber,
   IdentityTunnelCreateOptions,
   UpdateIdentityOptions,
+  UrlManagement,
 } from "./identities/types.js";
 export {
   HandleUnavailableError,
@@ -584,7 +589,7 @@ export type {WhatsAppWebhookEventType,WhatsAppWebhookReaction,WhatsAppWebhookMes
 export type { HostingConfiguration, HostingUpdate, HostingDelivery, HostingModel, HostingHarness, HostingPort, HostingPortSetting, HostingPorts, HostingPortsUpdate } from "./identities/hosting.js";
 
 export { ComputersResource } from "./computers.js";
-export type { ComputerShape, ComputerShapes } from "./computers.js";
+export type { ComputerShape, ComputerShapes, Computer, ComputerPortSetting, ComputerPort, ComputerCreated, ComputerOperationStarted, ComputerOperation, ComputerUpdated, ComputerExecResult, ComputerSnapshot, ComputerSnapshotStarted, ComputerActivationStarted, ComputerFork, ComputerCreateOptions, ComputerUpdateOptions, ComputerExecOptions } from "./computers.js";
 export type { HostingAdmission, HostingCapabilities, HostingCapability, HostingProviderCapability, ModelProvider, ModelKey, ModelKeyInput, ModelKeyChange } from "./computers.js";
 export type { ComputerSoftware, ComputerTemplate, ComputerTemplates, ComputerMetricSummary, ComputerUsageHistory, ComputerConversation, ComputerConversationList, ComputerConversationHistory, ComputerSessionRun } from "./computers.js";
 

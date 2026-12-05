@@ -93,6 +93,9 @@ export interface CreateIdentityOptions {
   vaultSecretIds?: string | string[] | "*" | "all";
 }
 
+/** `"owner_only"` lets only an admin API key or a console user change the agent's URLs. */
+export type UrlManagement = "agent" | "owner_only";
+
 /** Fields accepted by identity PATCH. Omitted fields remain unchanged. */
 export interface UpdateIdentityOptions {
   mailInboundFilterMode?: "whitelist" | "blacklist";
@@ -108,6 +111,8 @@ export interface UpdateIdentityOptions {
   whatsappEnabled?: boolean;
   /** Toggle automatic name and optional photo sharing for an attached dedicated iMessage line. */
   contactSharingEnabled?: boolean;
+  /** Who may change the agent's public and inbound URLs (admin API key or console user only). */
+  urlManagement?: UrlManagement;
   /**
    * Attach an already-owned dedicated line by id, atomically swap lines,
    * or pass `null` to return to the shared iMessage service.
@@ -214,6 +219,8 @@ export interface AgentIdentitySummary {
    */
   imessageEnabled: boolean;
   contactSharingEnabled: boolean;
+  /** Who may change the agent's public and inbound URLs. */
+  urlManagement: UrlManagement;
   /** Whitelist/blacklist mode for this identity's iMessage contact rules. */
   imessageFilterMode: FilterMode;
   /**
@@ -323,6 +330,7 @@ export interface RawAgentIdentitySummary {
   whatsapp_number?: string | null;
   imessage_enabled?: boolean;
   contact_sharing_enabled?: boolean;
+  url_management?: UrlManagement | null;
   imessage_filter_mode?: string | null;
   mail_filter_mode?: string | null;
   phone_filter_mode?: string | null;
@@ -415,6 +423,7 @@ export function parseAgentIdentitySummary(r: RawAgentIdentitySummary): AgentIden
     whatsappNumber: r.whatsapp_number ?? null,
     imessageEnabled: r.imessage_enabled ?? false,
     contactSharingEnabled: r.contact_sharing_enabled ?? true,
+    urlManagement: r.url_management ?? "agent",
     imessageFilterMode: (r.imessage_filter_mode as FilterMode) ?? FilterModeEnum.BLACKLIST,
     mailFilterMode: (r.mail_filter_mode as FilterMode) ?? FilterModeEnum.BLACKLIST,
     phoneFilterMode: (r.phone_filter_mode as FilterMode) ?? FilterModeEnum.BLACKLIST,

@@ -133,6 +133,7 @@ fn response_literals_include_current_required_fields() {
         imessage_enabled: false,
         whatsapp_configured: false,
         contact_sharing_enabled: true,
+        url_management: UrlManagement::Agent,
         imessage_filter_mode: FilterMode::Whitelist,
         mail_filter_mode: FilterMode::Whitelist,
         phone_filter_mode: FilterMode::Whitelist,

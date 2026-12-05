@@ -8,7 +8,8 @@ fn provider_capabilities_and_keys_preserve_provider_and_retry_identity() {
     let server = MockServer::start();
     let capability = server.mock(|when, then| {
         when.method(GET)
-            .path("/api/v1/computers/hosting/capabilities");
+            .path("/api/v1/computers/hosting/capabilities")
+            .query_param("include_pi", "true");
         then.status(200).json_body(
             serde_json::from_str::<serde_json::Value>(include_str!(
                 "../../../contracts/hosting-capabilities.json"
@@ -160,7 +161,8 @@ fn templates_preserve_selected_defaults_and_nullable_metadata() {
     let request = server.mock(|when, then| {
         when.method(GET)
             .path("/api/v1/computers/templates")
-            .query_param("include_all_harnesses", "true");
+            .query_param("include_all_harnesses", "true")
+            .query_param("include_pi", "true");
         then.status(200)
             .header("Content-Type", "application/json")
             .body(include_str!("../../../contracts/computer-templates.json"));

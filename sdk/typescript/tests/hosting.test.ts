@@ -9,7 +9,7 @@ it("retains qualified provider choices and the selected admission key", async ()
   const http = {get: vi.fn().mockResolvedValue(wire), post: vi.fn().mockResolvedValue({allowed: true})};
   const resource = new ComputersResource(http as unknown as HttpTransport);
   expect(await resource.hostingCapabilities()).toEqual(wire);
-  expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/hosting/capabilities");
+  expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/hosting/capabilities", {include_pi: "true"});
   expect(await resource.hostingAdmission({harness:"claude_code", shapeId:"v1-cpu2-ram8gb", credentialBindingId:"key", defaultModel:"claude-sonnet-5-5"})).toBe(true);
   expect(http.post).toHaveBeenCalledExactlyOnceWith("/computers/hosting/admission", {
     harness:"claude_code",tier:undefined,shape_id:"v1-cpu2-ram8gb",credential_binding_id:"key",default_model:"claude-sonnet-5-5",
@@ -100,7 +100,7 @@ it("preserves selected template defaults, legacy metadata, and unavailable harne
   const wire = JSON.parse(readFileSync(new URL("../../../contracts/computer-templates.json", import.meta.url), "utf8"));
   const http = {get: vi.fn().mockResolvedValue(wire)};
   const result = await new ComputersResource(http as unknown as HttpTransport).templates();
-  expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/templates", {include_all_harnesses: "true"});
+  expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/templates", {include_all_harnesses: "true", include_pi: "true"});
   expect(result.hosted_defaults.codex?.id).toBe("codex-current");
   expect(result.hosted_defaults.codex?.total_disk_bytes).toBe(12000000000);
   expect(result.hosted_defaults.hermes).toBeNull();

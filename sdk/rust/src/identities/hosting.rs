@@ -109,10 +109,10 @@ pub struct HostingUpdate {
     /// `Unset::Value(None)` selects model usage billed by Inkbox.
     pub credential_binding_id: Unset<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    /// Accepted values: 60 or 300 seconds. New agents default to 60.
+    /// Accepted values: 60, 300, 900, 1800 or 3600 seconds. New agents default to 60.
     pub idle_timeout_seconds: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    /// Automatic idle shutdown is required; the API accepts only `Some(true)` or omission.
+    /// `Some(false)` keeps the agent always on; `Some(true)` stops it when idle.
     pub idle_stop_enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reset_instructions: Option<bool>,

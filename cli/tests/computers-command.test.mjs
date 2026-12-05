@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import http from "node:http";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -23,12 +26,111 @@ for (const command of ["templates", "shapes", "capabilities"]) test(`computers $
       (error, stdout) => error ? reject(error) : resolve(stdout)));
     assert.deepEqual(JSON.parse(stdout), payload);
     const endpoint = {
-      templates: "templates?include_all_harnesses=true",
+      templates: "templates?include_all_harnesses=true&include_pi=true",
       shapes: "shapes",
-      capabilities: "hosting/capabilities",
+      capabilities: "hosting/capabilities?include_pi=true",
     }[command];
     assert.deepEqual(requests, [["GET", `/api/v1/computers/${endpoint}`]]);
   } finally {
     await new Promise(resolve => server.close(resolve));
+  }
+});
+
+const machine = {id: "computer", organization_id: "org", identity_id: "agent-id", template_id: "plain", name: "build", tier: "small",
+  vcpus: 1, memory_mib: 4096, disk_bytes: 12000000000, desired: "running", observed: "running", version: 1, sleep_mode: "always_on",
+  idle_timeout_seconds: 600, last_activity_at: "2026-12-01T00:00:00Z"};
+
+const exited = {state: "exited", exit_code: 3, signal: null, stdout_bytes: 4, stderr_bytes: 4};
+
+async function withComputers(action, receipt = exited) {
+  const requests = [];
+  const b64 = (text) => Buffer.from(text).toString("base64");
+  const server = http.createServer(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    const raw = Buffer.concat(chunks);
+    const path = req.url.replace("/api/v1/computers", "");
+    requests.push({method: req.method, path, key: req.headers["idempotency-key"],
+      body: req.headers["content-type"] === "application/json" && raw.length ? JSON.parse(raw) : raw.toString()});
+    const json = (body) => { res.writeHead(200, {"content-type": "application/json"}); res.end(JSON.stringify(body)); };
+    if (req.method === "POST" && path === "/machines") return json({machine, operation_id: "op"});
+    if (req.method === "GET" && path.startsWith("/machines?")) return json({items: [machine]});
+    if (path === "/machines/computer/execs") return json({id: "exec", operation_id: "op"});
+    if (path === "/operations/op") return json({id: "op", machine_id: "computer", kind: "exec", state: "succeeded", error_code: null});
+    if (path === "/execs/exec") return json({id: "exec", terminal: true, receipt});
+    if (path.startsWith("/execs/exec/events")) {
+      res.writeHead(200, {"content-type": "text/event-stream"});
+      res.end(`event: exec\ndata: ${JSON.stringify({receipt, stdout: {data_base64: b64("out\n")}, stderr: {data_base64: b64("err\n")}})}\n\n`);
+      return;
+    }
+    if (req.method === "PUT" && path.startsWith("/machines/computer/files")) return json({operation_id: "op"});
+    if (req.method === "GET" && path.startsWith("/machines/computer/files")) {
+      res.writeHead(200, {"content-type": "application/octet-stream", "x-eof": "true", "x-next-offset": "5"});
+      return res.end("hello");
+    }
+    res.writeHead(404, {"content-type": "application/json"});
+    res.end(JSON.stringify({error: {code: "not_found"}}));
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  const run = (args, global = []) => new Promise(resolve => execFile(process.execPath,
+    [cli, "--api-key", "synthetic-key", "--base-url", `http://127.0.0.1:${server.address().port}`, ...global, "computer", ...args],
+    {timeout: 15000, env: {...process.env, NODE_USE_ENV_PROXY: "0"}},
+    (error, stdout, stderr) => resolve({error, stdout, stderr})));
+  try { await action(run, requests); }
+  finally { await new Promise(resolve => server.close(resolve)); }
+}
+
+test("computer create and list send the owner and an idempotency key", async () => {
+  await withComputers(async (run, requests) => {
+    const created = await run(["create", "--name", "build", "--template", "plain", "--shape", "v1-cpu1-ram4gb", "--identity", "agent-id"]);
+    assert.ifError(created.error);
+    assert.deepEqual(requests[0].body, {name: "build", template_id: "plain", shape_id: "v1-cpu1-ram4gb", identity_id: "agent-id"});
+    assert.match(requests[0].key, /^[0-9a-f-]{36}$/);
+    const listed = await run(["list", "--limit", "5"]);
+    assert.ifError(listed.error);
+    assert.equal(requests[1].path, "/machines?limit=5");
+    assert.match(listed.stdout, /agent-id/);
+  });
+});
+
+test("computer exec prints output and exits with the command's code", async () => {
+  await withComputers(async (run, requests) => {
+    const result = await run(["exec", "computer", "--env", "A=b", "--", "ls", "-la"]);
+    assert.equal(result.error?.code, 3, result.stderr);
+    assert.equal(result.stdout, "out\n");
+    assert.equal(result.stderr, "err\n");
+    assert.deepEqual(requests[0].body, {argv: ["/bin/sh", "-c", "ls -la"], env: {A: "b"}, cwd: "/", timeout_ms: 300000, output_limit_bytes: 1048576});
+  });
+});
+
+test("computer exec fails when the command is signaled or times out", async () => {
+  await withComputers(async (run) => {
+    const text = await run(["exec", "computer", "--", "make"]);
+    assert.equal(text.error?.code, 137, text.stderr);
+    assert.match(text.stderr, /Command exited \(signal 9\)\./);
+    const json = await run(["exec", "computer", "--", "make"], ["--json"]);
+    assert.equal(json.error?.code, 137, json.stderr);
+    assert.equal(JSON.parse(json.stdout).signal, 9);
+  }, {...exited, exit_code: null, signal: 9});
+  await withComputers(async (run) => {
+    const result = await run(["exec", "computer", "--", "make"]);
+    assert.equal(result.error?.code, 1, result.stderr);
+    assert.match(result.stderr, /Command timed_out\./);
+  }, {...exited, state: "timed_out", exit_code: 0});
+});
+
+test("computer cp uploads and downloads files", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "inkbox-cp-"));
+  try {
+    await writeFile(join(dir, "up.txt"), "upload");
+    await withComputers(async (run, requests) => {
+      assert.ifError((await run(["cp", join(dir, "up.txt"), "computer:/tmp/up.txt"])).error);
+      assert.deepEqual(requests[0], {method: "PUT", path: "/machines/computer/files?path=%2Ftmp%2Fup.txt&mode=384", key: requests[0].key, body: "upload"});
+      assert.ifError((await run(["cp", "computer:/tmp/down.txt", join(dir, "down.txt")])).error);
+      assert.equal(await readFile(join(dir, "down.txt"), "utf8"), "hello");
+      assert.match((await run(["cp", "a", "b"])).stderr, /Exactly one/);
+    });
+  } finally {
+    await rm(dir, {recursive: true});
   }
 });

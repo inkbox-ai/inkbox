@@ -1,6 +1,6 @@
 ---
 name: inkbox-python
-description: Use when writing Python code that imports from `inkbox`, uses `pip install inkbox`, or when adding email, mailbox imports, phone, text/SMS, iMessage, A2A task/message history, contacts, notes, contact rules, vault, tunnels, mailbox storage, mail clients (IMAP/SMTP), or agent identity features using the Inkbox Python SDK.
+description: Use when writing Python code that imports from `inkbox`, uses `pip install inkbox`, or when adding email, mailbox imports, phone, text/SMS, iMessage, A2A task/message history, contacts, notes, contact rules, vault, tunnels, computers, mailbox storage, mail clients (IMAP/SMTP), or agent identity features using the Inkbox Python SDK.
 user-invocable: false
 ---
 
@@ -1472,6 +1472,65 @@ inkbox.inbound.replay_event("my-agent", src.id, event.id)
 
 Signature settings are one generic HMAC check: `header` (required), `secret_encoding` (`text`/`base64`; base64 ignores a leading `whsec_`), `format` (`whole`/`prefix`/`list`) with `format_value` (prefix such as `sha256=` or list key such as `v1`), `algorithm` (`sha256`/`sha1`/`sha512`), `encoding` (`hex`/`base64`), `signed_content` (must include `{body}`; may use `{timestamp}`, `{header:Name}` and fixed text), `timestamp_from` (`none`/`header`/`list`) with `timestamp_value`, and `max_age_seconds`. Secrets are never returned. Test settings without saving: `inkbox.inbound.check_signature("my-agent", signature={...}, headers={...}, body=raw)` or `source_id=src.id`; returns `verified` and `reason`.
 
+Hosted agents sleep after `idle_timeout_seconds` of inactivity (60, 300, 900, 1800 or 3600) or stay always on with `"idle_stop_enabled": False`. An always-on agent still stops when the organization's usage allowance or spending limit runs out.
+
+The identity's `url_management` decides who may change its public URLs (ports, their public flag, default port and tokens, on every computer it owns) and its inbound URLs: `"agent"` (default) or `"owner_only"`. Only an admin API key or a console user can set it (`ids.update("my-agent", url_management="owner_only")`). Agent-key URL changes on an `owner_only` identity raise `UrlManagementOwnerOnlyError` (403).
+
+## Computers
+
+Every computer belongs to one agent identity and counts against the organization's computer limit. An agent API key creates computers for itself; an organization key names the owner with `identity_id`. Plain computers run until stopped; they have no idle timer. Mutating calls take an optional `idempotency_key` (a new one is generated when omitted); reuse a key to retry the same request safely.
+
+```python
+computers = inkbox.computers
+template = next(t["id"] for t in computers.templates()["items"] if t["harness"] is None)
+shape = next(s["id"] for s in computers.shapes()["items"] if s["available"])
+created = computers.create(name="build-box", template_id=template, shape_id=shape)
+box = created["machine"]                            # id, identity_id, template_id, observed, version, ports...
+while computers.get(box["id"])["observed"] != "stopped":  # created stopped once allocated
+    time.sleep(2)
+computers.start(box["id"])
+while computers.get(box["id"])["observed"] != "running":
+    time.sleep(2)
+
+result = computers.exec(box["id"], "uname -a && ls /", timeout_seconds=60)  # waits for the command
+result["exit_code"], result["stdout"], result["stderr"]                     # also state, *_truncated
+computers.exec(box["id"], ["/usr/bin/env", "python3", "-V"], cwd="/tmp", env={"LANG": "C.UTF-8"})
+
+computers.write_file(box["id"], "/tmp/notes.txt", "hello\n")  # up to 5 MB; waits for the write
+data = computers.read_file(box["id"], "/tmp/notes.txt")       # bytes
+
+box = computers.get(box["id"])
+computers.update(box["id"], expected_version=box["version"], name="renamed")
+computers.update(box["id"], expected_ports_version=box["ports_version"],
+                 ports=[{"port": 8080, "public": False}], default_port=8080)  # private ports return a token once
+computers.stop(box["id"]); computers.start(box["id"])
+computers.list()                                    # an agent key sees only its own computers
+computers.delete(box["id"])
+```
+
+A string command runs through `/bin/sh -c`; a list is an argv whose first item is an absolute path. `exec`, `read_file` and `write_file` need a running computer (409 otherwise). A failed start returns `state == "failed"`; an uncertain dispatch returns `"outcome_unknown"`, since the command may have run. Hosted agents' computers cannot be forked or deleted here (409 `hosted_computer`); remove hosting to delete one.
+
+Fork a stopped computer (owner agent key or organization key). The fork has the same owner, counts against the limit, and starts quarantined until you activate it:
+
+```python
+src = computers.get(box["id"])                                     # must be stopped
+snap = computers.create_snapshot(src["id"], expected_version=src["version"])
+while computers.operation(snap["operation_id"])["state"] in ("queued", "dispatching"):
+    time.sleep(2)                                                  # then check snapshots(src["id"]) shows it "ready"
+fork = computers.fork(src["id"], snapshot_id=snap["snapshot_id"], name="build-box-copy",
+                      expected_version=computers.get(src["id"])["version"])
+child = computers.get(fork["machine_id"])
+while child["observed"] != "quarantined" or not child.get("activation_generation"):
+    time.sleep(2)
+    child = computers.get(fork["machine_id"])
+computers.activate(child["id"], generation=child["activation_generation"], expected_version=child["version"])
+computers.start(child["id"])                                       # activation leaves it stopped
+```
+
+Activation acknowledges that files from the source, including any secrets, were copied as they were.
+
+Lifecycle webhooks (`computer.created`, `started`, `stopped`, `paused`, `resumed`, `failed`, `deleted`) go to the owning agent's subscriptions as `ComputerWebhookPayload`: `{"id", "event_type", "timestamp", "data": {"computer_id", "identity_id", "agent_handle", "state"}}`. `data.failure_category` is present only on `computer.failed`. Hosted agents can use these as trigger events.
+
 ## Error Handling
 
 ```python
@@ -1494,6 +1553,7 @@ except InkboxAPIError as e:
 
 - `DuplicateContactRuleError` — 409 when creating a contact rule with an already-taken `(match_type, match_target)` on the same resource. Exposes `.existing_rule_id: UUID`.
 - `RedundantContactAccessGrantError` — 409 when an identity-viewer grant is redundant (e.g. a specific viewer on top of an active wildcard). Exposes `.error` and `.detail_message`.
+- `UrlManagementOwnerOnlyError`: 403 when an agent key changes a public or inbound URL on an identity whose `url_management` is `"owner_only"`.
 - `StorageLimitExceededError` — 402 when a send / reply-all / forward would push the mailbox past its plan storage cap. Exposes `.message`, `.upgrade_url`, and `.limit_bytes`. Delete messages or threads to free space (immediate), or upgrade. A `402` whose `detail` is a plain string stays a plain `InkboxAPIError`.
 
 ## Key Conventions
