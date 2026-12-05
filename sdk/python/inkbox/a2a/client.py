@@ -21,6 +21,16 @@ from inkbox.a2a.types import (
     A2AWireTaskState,
 )
 from inkbox.exceptions import InkboxError
+from inkbox.whoami.types import (
+    AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_CLAIMED,
+    AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_UNCLAIMED,
+)
+
+# An agent key can call A2A agents before and after its human verifies it.
+_CALLER_AUTH_SUBTYPES = frozenset({
+    AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_CLAIMED,
+    AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_UNCLAIMED,
+})
 
 
 class A2AProtocolError(InkboxError):

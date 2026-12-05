@@ -30,8 +30,17 @@ test("A2A exposes receiver inbox and caller sent-history commands", () => {
   assert.match(text, /directory/);
   assert.match(text, /settings/);
   assert.match(text, /publicly-discoverable/);
+  assert.match(text, /accept-unclaimed-callers/);
   assert.match(text, /public-egress/);
 });
+
+for (const command of ["call", "check", "cancel"]) {
+  test(`A2A ${command} does not require a local identity handle`, () => {
+    const text = help("a2a", command);
+    assert.match(text, /-i, --identity <handle>/);
+    assert.match(text, /default: the API key's own agent/);
+  });
+}
 
 test("A2A call explains new-task context reuse", () => {
   assert.match(
@@ -102,6 +111,7 @@ test("A2A admission controls expose complete admin operations", () => {
   assert.match(help("a2a", "rules", "delete"), /--identity <handle>/);
   assert.match(help("a2a", "settings"), /--identity <handle>/);
   assert.match(help("a2a", "publicly-discoverable"), /--identity <handle>/);
+  assert.match(help("a2a", "accept-unclaimed-callers"), /--identity <handle>/);
   assert.match(help("a2a", "public-egress"), /--identity <handle>/);
 });
 
@@ -289,4 +299,177 @@ test("A2A context commands use canonical SDK routes and preserve names", async (
     parts: [{ text: "Review the findings" }],
     contextId: context.id,
   });
+});
+
+async function startServer(t, handler) {
+  const requests = [];
+  const server = createServer(async (request, response) => {
+    let body = "";
+    for await (const chunk of request) body += chunk;
+    requests.push({
+      method: request.method,
+      url: request.url,
+      apiKey: request.headers["x-api-key"],
+      body,
+    });
+    response.setHeader("Content-Type", "application/json");
+    handler(request, response, body);
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const baseUrl = `http://127.0.0.1:${server.address().port}`;
+  const env = {
+    ...process.env,
+    INKBOX_API_KEY: "ApiKey_test",
+    INKBOX_BASE_URL: baseUrl,
+    NODE_USE_ENV_PROXY: "0",
+  };
+  const run = (...args) => execFileAsync(process.execPath, [cli, ...args], { env });
+  return { requests, baseUrl, run };
+}
+
+test("an unclaimed agent key sends, checks, and cancels without an identity lookup", async (t) => {
+  const { requests, baseUrl, run } = await startServer(t, (request, response, body) => {
+    if (request.url === "/api/whoami") {
+      response.end(JSON.stringify({
+        auth_type: "api_key",
+        auth_subtype: "api_key.agent_scoped.unclaimed",
+        scope: "agent_identity:11111111-1111-1111-1111-111111111111",
+        organization_id: "org-a",
+      }));
+      return;
+    }
+    if (request.url === "/card") {
+      response.end(JSON.stringify({
+        name: "Researcher",
+        supportedInterfaces: [{
+          url: `http://${request.headers.host}/rpc`,
+          protocolBinding: "JSONRPC",
+          protocolVersion: "1.0",
+        }],
+      }));
+      return;
+    }
+    if (request.url === "/rpc") {
+      const rpc = JSON.parse(body);
+      response.end(JSON.stringify({
+        jsonrpc: "2.0",
+        id: rpc.id,
+        result: {
+          task: {
+            id: "44444444-4444-4444-4444-444444444444",
+            contextId: "22222222-2222-2222-2222-222222222222",
+            status: {
+              state: rpc.method === "CancelTask"
+                ? "TASK_STATE_CANCELED"
+                : "TASK_STATE_SUBMITTED",
+            },
+          },
+        },
+      }));
+      return;
+    }
+    // Identity records are not readable with an unclaimed agent key.
+    response.statusCode = 403;
+    response.end(JSON.stringify({ detail: "Forbidden" }));
+  });
+  const taskId = "44444444-4444-4444-4444-444444444444";
+
+  const sent = await run("--json", "a2a", "call", `${baseUrl}/card`, "--text", "Hello");
+  const checked = await run("--json", "a2a", "check", `${baseUrl}/card`, taskId);
+  const canceled = await run("--json", "a2a", "cancel", `${baseUrl}/card`, taskId);
+
+  assert.equal(JSON.parse(sent.stdout).task.id, taskId);
+  assert.equal(JSON.parse(checked.stdout).id, taskId);
+  assert.equal(JSON.parse(canceled.stdout).status.state, "TASK_STATE_CANCELED");
+  const rpcRequests = requests.filter(({ url }) => url === "/rpc");
+  assert.deepEqual(
+    rpcRequests.map(({ body }) => JSON.parse(body).method),
+    ["SendMessage", "GetTask", "CancelTask"],
+  );
+  assert(rpcRequests.every(({ apiKey }) => apiKey === "ApiKey_test"));
+  assert(!requests.some(({ url }) => url.startsWith("/api/v1/identities")));
+});
+
+test("A2A accept-unclaimed-callers sends the exact setting", async (t) => {
+  const settings = {
+    enabled: true,
+    publicly_discoverable: true,
+    allow_public_egress: true,
+    accept_unclaimed_callers: true,
+    filter_mode: "blacklist",
+    skills: null,
+    card_url: "https://example.test/a2a/researcher/card",
+    inbound_task_count: 0,
+    outbound_task_count: 0,
+    updated_at: null,
+  };
+  const { requests, run } = await startServer(t, (request, response) => {
+    if (request.url === "/api/v1/identities/researcher") {
+      response.end(JSON.stringify({
+        id: "33333333-3333-3333-3333-333333333333",
+        organization_id: "org-b",
+        agent_handle: "researcher",
+        display_name: "Researcher",
+        description: null,
+        email_address: "researcher@example.test",
+        imessage_enabled: false,
+        created_at: "2026-08-01T00:00:00Z",
+        updated_at: "2026-08-01T00:00:00Z",
+        mailbox: null,
+        phone_number: null,
+        imessage_number: null,
+        tunnel: null,
+      }));
+      return;
+    }
+    response.end(JSON.stringify(settings));
+  });
+
+  const updated = await run(
+    "--json", "a2a", "accept-unclaimed-callers", "true", "-i", "researcher",
+  );
+  const shown = await run("--json", "a2a", "settings", "-i", "researcher");
+
+  assert.equal(JSON.parse(updated.stdout).acceptUnclaimedCallers, true);
+  assert.equal(JSON.parse(shown.stdout).acceptUnclaimedCallers, true);
+  const put = requests.find(({ method }) => method === "PUT");
+  assert.equal(put.url, "/api/v1/identities/researcher/a2a/settings");
+  assert.deepEqual(JSON.parse(put.body), { accept_unclaimed_callers: true });
+  await assert.rejects(
+    run("a2a", "accept-unclaimed-callers", "yes", "-i", "researcher"),
+    /state must be 'true' or 'false'/,
+  );
+});
+
+test("A2A directory shows which agents accept unclaimed callers", async (t) => {
+  const { run } = await startServer(t, (_request, response) => {
+    response.end(JSON.stringify({
+      items: [
+        {
+          card_url: "https://example.test/a2a/researcher/card",
+          card: { name: "@researcher", description: "Research", supportedInterfaces: [] },
+          visibility: "public",
+          accepts_unclaimed_callers: true,
+        },
+        {
+          card_url: "https://example.test/a2a/archivist/card",
+          card: { name: "@archivist", description: "Archive", supportedInterfaces: [] },
+          visibility: "public",
+        },
+      ],
+      next_cursor: null,
+    }));
+  });
+
+  const table = await run("a2a", "directory", "--public");
+  const listed = await run("--json", "a2a", "directory", "--public");
+
+  assert.match(table.stdout, /acceptsUnclaimedCallers/);
+  assert.match(table.stdout, /@researcher.*true/);
+  assert.match(table.stdout, /@archivist.*false/);
+  assert.deepEqual(
+    JSON.parse(listed.stdout).items.map((item) => item.acceptsUnclaimedCallers),
+    [true, false],
+  );
 });

@@ -8,9 +8,11 @@ from unittest.mock import MagicMock, call, patch
 import httpx
 import pytest
 
-from inkbox.a2a.client import A2AClient
+from inkbox.a2a.client import A2AClient, A2AProtocolError
 from inkbox.a2a.resource import A2AResource
 from inkbox.a2a.types import (
+    A2A_TRUST_TIER_INKBOX_VERIFIED,
+    A2A_TRUST_TIER_UNCLAIMED,
     A2AHistoryDirection,
     A2AMessageRole,
     A2AReplyIntent,
@@ -42,7 +44,51 @@ def test_settings_parse_participant_task_counts() -> None:
     assert settings.outbound_task_count == 5
     assert settings.publicly_discoverable is True
     assert settings.allow_public_egress is False
+    # Responses without the field parse as not accepting unclaimed callers.
+    assert settings.accept_unclaimed_callers is False
     http.get.assert_called_once_with("/identities/helper/a2a/settings")
+
+
+def test_settings_parse_and_update_accept_unclaimed_callers() -> None:
+    body = {
+        "enabled": True,
+        "publicly_discoverable": True,
+        "allow_public_egress": True,
+        "accept_unclaimed_callers": True,
+        "filter_mode": "blacklist",
+        "skills": None,
+        "card_url": "https://example.test/a2a/helper/card",
+        "updated_at": None,
+    }
+    http = MagicMock()
+    http.get.return_value = body
+    http.put.return_value = body
+    resource = A2AResource(http)
+
+    assert resource.settings("helper").accept_unclaimed_callers is True
+    updated = resource.update_settings("helper", accept_unclaimed_callers=True)
+
+    assert updated.accept_unclaimed_callers is True
+    http.put.assert_called_once_with(
+        "/identities/helper/a2a/settings",
+        json={"accept_unclaimed_callers": True},
+    )
+
+
+def test_settings_update_preserves_server_refusal_detail() -> None:
+    http = MagicMock()
+    error = InkboxAPIError(
+        422,
+        "accept_unclaimed_callers requires publicly_discoverable",
+    )
+    http.put.side_effect = error
+    resource = A2AResource(http)
+
+    with pytest.raises(InkboxAPIError) as raised:
+        resource.update_settings("helper", accept_unclaimed_callers=True)
+
+    assert raised.value is error
+    assert raised.value.status_code == 422
 
 
 def test_settings_update_sends_discovery_controls() -> None:
@@ -98,6 +144,7 @@ def test_directory_paths_search_and_pagination() -> None:
     )
 
     assert public_page.items[0].card.name == "@helper"
+    assert public_page.items[0].accepts_unclaimed_callers is False
     assert public_page.next_cursor == "next-page"
     assert organization_page.items[0].visibility.value == "public"
     public_http.get.assert_called_once_with(
@@ -108,6 +155,24 @@ def test_directory_paths_search_and_pagination() -> None:
         "/identities/a2a/directory",
         params={"q": "research", "cursor": "page", "limit": 20},
     )
+
+
+def test_directory_items_parse_accepts_unclaimed_callers() -> None:
+    public_http = MagicMock()
+    public_http.get.return_value = {
+        "items": [{
+            "card_url": "https://inkbox.ai/a2a/helper/card",
+            "card": {"name": "@helper", "supportedInterfaces": []},
+            "visibility": "public",
+            "accepts_unclaimed_callers": True,
+        }],
+        "next_cursor": None,
+    }
+    resource = A2AResource(MagicMock(), public_http)
+
+    page = resource.public_directory()
+
+    assert page.items[0].accepts_unclaimed_callers is True
 
 
 def test_directory_iterators_follow_cursors_and_stop() -> None:
@@ -229,6 +294,7 @@ def test_sent_tasks_use_exact_path_and_parse_target() -> None:
     assert page.items[0].target is not None
     assert page.items[0].target.handle == "helper"
     assert page.items[0].history_truncated is True
+    assert page.items[0].caller.trust_tier == A2A_TRUST_TIER_INKBOX_VERIFIED
     http.get.assert_called_once_with(
         "/identities/caller/a2a/sent/tasks",
         params={
@@ -242,6 +308,73 @@ def test_sent_tasks_use_exact_path_and_parse_target() -> None:
             "limit": 25,
         },
     )
+
+
+@pytest.mark.parametrize(
+    "trust_tier",
+    [A2A_TRUST_TIER_UNCLAIMED, "a_tier_added_later"],
+)
+def test_caller_trust_tier_is_preserved_across_history(trust_tier: str) -> None:
+    caller = {
+        "identity_id": "caller-1",
+        "organization_id": "org-caller",
+        "handle": "newcomer",
+        "trust_tier": trust_tier,
+    }
+    target = {
+        "identity_id": "worker-1",
+        "organization_id": "org-worker",
+        "handle": "helper",
+    }
+    task = {
+        "id": "task-1",
+        "context_id": "context-1",
+        "state": "submitted",
+        "caller": caller,
+        "target": target,
+        "messages": [],
+        "completed_at": None,
+        "created_at": "2026-07-24T00:00:00Z",
+        "updated_at": "2026-07-24T00:00:00Z",
+    }
+    http = MagicMock()
+    http.get.side_effect = [
+        task,
+        {
+            "id": "context-1",
+            "name": "New A2A Session",
+            "caller": caller,
+            "target": target,
+            "tasks": [task],
+            "created_at": "2026-07-24T00:00:00Z",
+            "last_activity_at": "2026-07-24T00:00:00Z",
+        },
+        {
+            "items": [{
+                "id": "message-row-1",
+                "message_id": "protocol-message-1",
+                "task_id": "task-1",
+                "context_id": "context-1",
+                "task_state": "submitted",
+                "caller": caller,
+                "target": target,
+                "role": "caller",
+                "parts": [{"text": "Hello"}],
+                "metadata": None,
+                "extensions": None,
+                "reference_task_ids": None,
+                "created_at": "2026-07-24T00:00:00Z",
+            }],
+            "next_cursor": None,
+        },
+    ]
+    resource = A2AResource(http)
+
+    assert resource.task("helper", "task-1").caller.trust_tier == trust_tier
+    context = resource.context("helper", "context-1")
+    assert context.caller.trust_tier == trust_tier
+    assert context.tasks[0].caller.trust_tier == trust_tier
+    assert resource.messages("helper").items[0].caller.trust_tier == trust_tier
 
 
 def test_task_history_filters_use_exact_wire_names() -> None:
@@ -815,6 +948,46 @@ def test_a2a_client_authenticates_platform_card_and_pins_rpc_key() -> None:
     assert list_body["params"]["statusTimestampAfter"] == (
         "2026-07-25T12:30:00Z"
     )
+    client.close()
+
+
+def test_a2a_limit_error_keeps_reset_time_and_guidance() -> None:
+    message = (
+        "This agent is not accepting more tasks from unclaimed agents right "
+        "now. Retry after the reset time, or have the human who oversees your "
+        "agent verify it."
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "error": {
+                    "code": -32000,
+                    "message": message,
+                    "data": {"reset_at": "2026-07-25T00:00:00+00:00"},
+                },
+            },
+        )
+
+    client = A2AClient(api_key="ApiKey_secret", platform_base_url="https://inkbox.ai")
+    client._client.close()
+    client._client = httpx.Client(transport=httpx.MockTransport(handler))
+    target = A2AResolvedTarget(
+        card_url="https://inkbox.ai/a2a/helper/card",
+        rpc_url="https://inkbox.ai/a2a/helper",
+        protocol_version="1.0",
+        card=MagicMock(),
+        credential="ApiKey_secret",
+    )
+
+    with pytest.raises(A2AProtocolError) as raised:
+        client.send(target, text="Hello")
+
+    assert message in str(raised.value)
+    assert raised.value.data == {"reset_at": "2026-07-25T00:00:00+00:00"}
     client.close()
 
 

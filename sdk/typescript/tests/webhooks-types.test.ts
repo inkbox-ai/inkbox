@@ -678,5 +678,17 @@ describe("A2AWebhookPayload", () => {
     };
     expect(payload.data.message_id).toBe("message-id");
     expect(payload.data.parts).toEqual([{ text: "Continue" }]);
+    // Payloads without a caller tier still type-check.
+    expect(payload.data.caller.trust_tier).toBeUndefined();
+  });
+
+  it("carries the caller trust tier", () => {
+    const caller: A2AWebhookPayload["data"]["caller"] = {
+      identity_id: "caller-id",
+      organization_id: "org-caller",
+      handle: "newcomer",
+      trust_tier: "unclaimed",
+    };
+    expect(caller.trust_tier).toBe("unclaimed");
   });
 });

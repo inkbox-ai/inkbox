@@ -1,4 +1,5 @@
 import {
+  A2AProtocolError,
   DuplicateContactRuleError,
   InkboxAPIError,
   InkboxError,
@@ -33,6 +34,16 @@ function renderDetail(detail: string | Record<string, unknown>): string {
   return typeof named === "string" ? named : JSON.stringify(detail);
 }
 
+// A limit error from an A2A agent reports when the limit resets.
+function a2aResetAt(err: A2AProtocolError): string | null {
+  const data = err.data;
+  if (typeof data !== "object" || data === null) return null;
+  const resetAt = (data as Record<string, unknown>).reset_at;
+  if (typeof resetAt !== "string") return null;
+  const parsed = Date.parse(resetAt);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString() : null;
+}
+
 function renderAgentSupport(err: InkboxAPIError): void {
   if (err.agentSupport) console.error(`Support: ${err.agentSupport}`);
 }
@@ -60,6 +71,13 @@ function renderJsonError(err: unknown): void {
         retryAfterSeconds: err.retryAfterSeconds,
         agentSupport: err.agentSupport,
       },
+    }));
+    return;
+  }
+  if (err instanceof A2AProtocolError) {
+    console.error(diagnosticJson({
+      ...noticeFields(),
+      error: { type: err.name, message: err.message, code: err.code, data: err.data ?? null },
     }));
     return;
   }
@@ -126,6 +144,10 @@ export function withErrorHandler<T extends unknown[]>(
           console.error(
             "Hint: Set INKBOX_VAULT_KEY or pass --vault-key.",
           );
+        } else if (err instanceof A2AProtocolError) {
+          console.error(`Error: ${err.message}`);
+          const resetAt = a2aResetAt(err);
+          if (resetAt) console.error(`Hint: The limit resets at ${resetAt}.`);
         } else if (err instanceof InkboxError) {
           console.error(`Error: ${err.message}`);
         } else if (err instanceof Error) {

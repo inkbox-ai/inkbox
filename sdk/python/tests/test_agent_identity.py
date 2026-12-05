@@ -75,6 +75,48 @@ def test_a2a_client_inherits_parent_request_timeout():
     )
 
 
+def test_a2a_client_accepts_an_unclaimed_agent_key():
+    identity, inkbox = _identity_with_mailbox()
+    inkbox.whoami.return_value = SimpleNamespace(
+        auth_type="api_key",
+        auth_subtype="api_key.agent_scoped.unclaimed",
+        scope=f"agent_identity:{identity.id}",
+    )
+
+    with patch("inkbox.agent_identity.A2AClient") as client_class:
+        assert identity.a2a_client() is client_class.return_value
+
+
+@pytest.mark.parametrize(
+    "auth_subtype,scope",
+    [
+        ("api_key.admin_scoped", "organization:org-1"),
+        ("api_key.agent_scoped.claimed", "agent_identity:another-identity"),
+    ],
+)
+def test_a2a_client_rejects_keys_that_are_not_this_identity(auth_subtype, scope):
+    identity, inkbox = _identity_with_mailbox()
+    inkbox.whoami.return_value = SimpleNamespace(
+        auth_type="api_key",
+        auth_subtype=auth_subtype,
+        scope=scope,
+    )
+
+    with pytest.raises(InkboxError, match="this identity's agent-scoped API key"):
+        identity.a2a_client()
+
+
+def test_a2a_set_accept_unclaimed_callers_sends_exact_setting():
+    identity, inkbox = _identity_with_mailbox()
+
+    identity.a2a_set_accept_unclaimed_callers(True)
+
+    inkbox._a2a.update_settings.assert_called_once_with(
+        identity.agent_handle,
+        accept_unclaimed_callers=True,
+    )
+
+
 def test_a2a_update_context_delegates_with_exact_name():
     identity, inkbox = _identity_with_mailbox()
     context_id = UUID("22222222-2222-2222-2222-222222222222")

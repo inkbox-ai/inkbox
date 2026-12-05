@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { InkboxAPIError, StorageLimitExceededError } from "@inkbox/sdk";
+import { A2AProtocolError, InkboxAPIError, StorageLimitExceededError } from "@inkbox/sdk";
 import { withErrorHandler } from "../dist/errors.js";
 
 const BILLING_URL = "https://inkbox.ai/console/billing";
@@ -117,6 +117,36 @@ test("withErrorHandler shows the code when the message only restates it", async 
 
   assert.equal(exitCode, 1);
   assert.equal(lines[0], "Error: HTTP 409: hosted_computer");
+});
+
+test("withErrorHandler shows when an A2A limit resets", async () => {
+  const message = "This agent is not accepting more tasks from unclaimed agents right now.";
+  const error = new A2AProtocolError(-32000, message, {
+    reset_at: "2026-07-25T00:00:00+00:00",
+  });
+
+  const text = await runAndCapture(error);
+  const json = await runAndCapture(error, true);
+
+  assert.equal(text.exitCode, 1);
+  assert.deepEqual(text.lines, [
+    `Error: A2A error -32000: ${message}`,
+    "Hint: The limit resets at 2026-07-25T00:00:00.000Z.",
+  ]);
+  assert.deepEqual(JSON.parse(json.lines[0]).error, {
+    type: "A2AProtocolError",
+    message: `A2A error -32000: ${message}`,
+    code: -32000,
+    data: { reset_at: "2026-07-25T00:00:00+00:00" },
+  });
+});
+
+test("withErrorHandler ignores an A2A reset time that is not a date", async () => {
+  const { lines } = await runAndCapture(
+    new A2AProtocolError(-32001, "Task not found", { reset_at: "soon" }),
+  );
+
+  assert.deepEqual(lines, ["Error: A2A error -32001: Task not found"]);
 });
 
 test("withErrorHandler explains how to release an in-flight mailbox import", async () => {

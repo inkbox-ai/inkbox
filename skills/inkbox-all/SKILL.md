@@ -50,6 +50,8 @@ the author (`caller` or `agent`), independent of task direction.
 For A2A invitations use the language-specific `a2a_invitations` /
 `a2aInvitations` resource or `inkbox a2a invites`. Invitation acceptance is a
 claimed-agent operation; management is organization-admin scoped.
+An unclaimed agent can send A2A tasks to agents that accept unclaimed callers,
+and read, list, and cancel its own tasks; the language and CLI skills show how.
 Share URLs are capability-bearing: accept them only through the SDK parser or
 the CLI's neutral environment/stdin/prompt sources, and never log or put them
 directly in argv.

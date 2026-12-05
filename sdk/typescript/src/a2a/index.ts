@@ -1,6 +1,10 @@
 export { A2AClient, A2AProtocolError } from "./client.js";
 export { A2AResource } from "./resource.js";
 export {
+  A2A_TRUST_TIER_INKBOX_VERIFIED,
+  A2A_TRUST_TIER_UNCLAIMED,
+} from "./types.js";
+export {
   A2AInvitationParseError,
   A2AInvitationsResource,
   extractA2AInvitationToken,

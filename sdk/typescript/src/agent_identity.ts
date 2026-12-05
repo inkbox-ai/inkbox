@@ -87,7 +87,7 @@ import type {
 } from "./identities/types.js";
 import type { TunnelSummary } from "./tunnels/types.js";
 import type { Inkbox } from "./inkbox.js";
-import { A2AClient } from "./a2a/client.js";
+import { A2AClient, isA2ACallerAuthSubtype } from "./a2a/client.js";
 import type {
   A2AContactRule,
   A2AContext,
@@ -1518,6 +1518,19 @@ export class AgentIdentity {
     );
   }
 
+  /**
+   * Accept or refuse tasks from unclaimed agents (admin-only).
+   *
+   * Requires public discoverability. Turning public discoverability off also
+   * turns this off.
+   */
+  a2aSetAcceptUnclaimedCallers(enabled: boolean): Promise<A2ASettings> {
+    return this._inkbox._a2a.updateSettings(
+      this.agentHandle,
+      { accept_unclaimed_callers: enabled },
+    );
+  }
+
   /** Allow or deny A2A calls to publicly discoverable agents. */
   a2aSetAllowPublicEgress(enabled: boolean): Promise<A2ASettings> {
     return this._inkbox._a2a.updateSettings(
@@ -1678,17 +1691,17 @@ export class AgentIdentity {
   }
 
   /**
-   * Create an A2A client bound to this claimed identity's agent-scoped key.
+   * Create an A2A client bound to this identity's agent-scoped key.
    */
   async a2aClient(): Promise<A2AClient> {
     const principal = await this._inkbox.whoami();
     if (
       principal.authType !== "api_key"
-      || principal.authSubtype !== "api_key.agent_scoped.claimed"
+      || !isA2ACallerAuthSubtype(principal.authSubtype)
       || principal.scope !== `agent_identity:${this.id}`
     ) {
       throw new InkboxError(
-        "A2A calls require this claimed identity's agent-scoped API key",
+        "A2A calls require this identity's agent-scoped API key",
       );
     }
     return new A2AClient(
