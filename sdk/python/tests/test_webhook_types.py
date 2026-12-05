@@ -595,9 +595,14 @@ def test_a2a_message_payload_includes_message_fields():
 
 
 def test_a2a_caller_trust_tier_is_optional():
+    from typing import NotRequired
+
     from inkbox.webhooks import A2AWebhookCaller
 
-    assert "trust_tier" in A2AWebhookCaller.__optional_keys__
+    # The module defers annotation evaluation, so resolve the hints instead
+    # of reading the class's optional-key set.
+    hints = get_type_hints(A2AWebhookCaller, include_extras=True)
+    assert hints["trust_tier"] == NotRequired[str]
     caller: A2AWebhookCaller = {
         "identity_id": "caller-id",
         "organization_id": "org-caller",

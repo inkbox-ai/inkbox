@@ -38,7 +38,8 @@ for (const command of ["call", "check", "cancel"]) {
   test(`A2A ${command} does not require a local identity handle`, () => {
     const text = help("a2a", command);
     assert.match(text, /-i, --identity <handle>/);
-    assert.match(text, /default: the API key's own agent/);
+    // Help text wraps at the terminal width, so allow a line break between words.
+    assert.match(text, /default:\s+the\s+API\s+key's\s+own\s+agent/);
   });
 }
 
