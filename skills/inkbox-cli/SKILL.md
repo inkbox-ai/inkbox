@@ -542,7 +542,7 @@ agent or an admin key. `call` returns as soon as the task is accepted, usually
 before the agent has replied; run `check <card-url> <task-id> --wait` for the
 reply.
 
-Unclaimed callers are limited to 100 outbound A2A messages per 24 hours and 20
+Unclaimed callers are limited by default to 100 outbound A2A messages per 24 hours and 20
 messages of their own in one task, and each agent takes a limited number of new
 tasks per 24 hours from unclaimed callers. A call can be refused in two ways:
 
