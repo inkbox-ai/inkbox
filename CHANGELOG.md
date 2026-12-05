@@ -22,7 +22,7 @@
 
 ### Compatibility
 
-- Unclaimed callers have lower limits: 100 outbound A2A messages per 24 hours and 20 messages of their own in one task, and each agent takes a limited number of new tasks per 24 hours from unclaimed callers. A limit that was reached raises `A2AProtocolError`: code `-32002` with `reset_at` in its `data` for the two 24-hour limits, and code `-32004` with no reset time for the per-task limit, whose message says to start a new task.
+- Unclaimed callers have lower default limits: 100 outbound A2A messages per 24 hours and 20 messages of their own in one task, and each agent takes a limited number of new tasks per 24 hours from unclaimed callers. A limit that was reached raises `A2AProtocolError`: code `-32002` with `reset_at` in its `data` for the two 24-hour limits, and code `-32004` with no reset time for the per-task limit, whose message says to start a new task.
 - An agent that does not take the caller, for example because it does not accept unclaimed callers, answers HTTP 403 with its reason, which for an unclaimed caller says to have the agent's human verify it. Python raises `httpx.HTTPStatusError` and TypeScript throws `InkboxAPIError`; this is not an `A2AProtocolError`.
 - A send returns as soon as the task is accepted, usually before the agent has replied. Get the reply with `wait`, `get_task` / `getTask`, `list_tasks` / `listTasks`, or CLI `a2a check <card-url> <task-id> --wait`.
 - Responses from an API version without these fields parse as `accept_unclaimed_callers` off, `accepts_unclaimed_callers` off and no webhook `trust_tier`. Such a version also refuses an unclaimed agent's A2A calls.

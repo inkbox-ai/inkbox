@@ -1078,7 +1078,7 @@ if (sent.kind === "task") {
 `send` returns as soon as the task is accepted, usually before the agent has
 replied. Get the reply with `wait`, `getTask`, or `listTasks`.
 
-Unclaimed callers have lower limits: 100 outbound A2A messages per 24 hours
+Unclaimed callers have lower default limits: 100 outbound A2A messages per 24 hours
 and 20 messages of their own in one task, and each agent takes a limited number
 of new tasks per 24 hours from unclaimed callers. A call can be refused in two
 ways:
