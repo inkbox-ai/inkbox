@@ -329,7 +329,9 @@ class ComputersResource:
         """Create a computer owned by an agent; it counts against the organization's computer limit.
 
         An agent API key creates for itself and may omit ``identity_id``. An
-        organization key must name the owning agent's ``identity_id``.
+        organization key must name the owning agent's ``identity_id``. The computer
+        is created stopped: once ``observed`` is ``stopped``, call ``start`` before
+        ``exec`` or file calls.
         """
         body: dict[str, Any] = {'name': name, 'template_id': template_id, 'shape_id': shape_id}
         if identity_id is not None:
@@ -372,7 +374,10 @@ class ComputersResource:
         return self._http.post(f'{self._machine(computer_id)}/actions/{action}', json={}, headers=_key(idempotency_key))
 
     def delete(self, computer_id: str, *, idempotency_key: str | None = None) -> ComputerOperationStarted:
-        """Delete a computer and its disk."""
+        """Delete a computer and its disk.
+
+        A hosted agent's computer returns 409 ``hosted_computer``; remove hosting instead.
+        """
         return self._http.delete_with_response(self._machine(computer_id), headers=_key(idempotency_key))
 
     def operation(self, operation_id: str) -> ComputerOperation:

@@ -531,7 +531,8 @@ impl ComputersResource {
         Ok(page.items)
     }
     /// Create a computer owned by an agent. It counts against the
-    /// organization's computer limit.
+    /// organization's computer limit. The computer is created stopped: once
+    /// `observed` is `stopped`, call `start` before `exec` or file calls.
     pub fn create(
         &self,
         input: &ComputerCreate,
@@ -598,7 +599,8 @@ impl ComputersResource {
             &[("Idempotency-Key", &key)],
         )?)?)
     }
-    /// Delete a computer and its disk.
+    /// Delete a computer and its disk. A hosted agent's computer returns 409
+    /// `hosted_computer`; remove hosting instead.
     pub fn delete(
         &self,
         id: &str,

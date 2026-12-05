@@ -107,6 +107,16 @@ describe("computers", () => {
     expect(http.get).toHaveBeenCalledWith("/computers/operations/op");
   });
 
+  it("rejects a partial file read without a usable next offset", async () => {
+    for (const next of [null, "", "abc"]) {
+      const headers = new Headers({"x-eof": "false"});
+      if (next !== null) headers.set("x-next-offset", next);
+      const http = {getBytes: vi.fn().mockResolvedValue({data: new Uint8Array([1]), headers})};
+      await expect(resource(http).readFile("computer", "/tmp/a")).rejects.toThrow("missing x-next-offset");
+      expect(http.getBytes).toHaveBeenCalledTimes(1);
+    }
+  });
+
   it("snapshots and forks from a snapshot", async () => {
     const http = {post: vi.fn().mockResolvedValue({}), get: vi.fn().mockResolvedValue({items: []})};
     const computers = resource(http);

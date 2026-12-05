@@ -734,6 +734,7 @@ they have no idle timer. `computer` and `computers` are the same command.
 inkbox computer templates --json                # pick a template whose harness is null
 inkbox computer shapes --json                   # pick an available shape id
 inkbox computer create --name build-box --template <template-id> --shape <shape-id> [--identity <identity-id>]
+inkbox computer start <id>                      # once get shows observed "stopped"; then wait for "running"
 inkbox computer list [--after <id>] [--limit <n>]    # an agent key sees only its own computers
 inkbox computer get <id>                        # observed state, version, ports, owner
 inkbox computer exec <id> 'uname -a && ls /'    # waits; prints stdout/stderr, exits with the command's code
@@ -741,8 +742,7 @@ inkbox computer exec <id> --cwd /tmp --env LANG=C.UTF-8 --timeout 60 -- python3 
 inkbox computer cp ./notes.txt <id>:/tmp/notes.txt   # upload (up to 5 MB)
 inkbox computer cp <id>:/tmp/notes.txt ./notes.txt   # download
 inkbox computer stop <id>
-inkbox computer start <id>
-inkbox computer delete <id>
+inkbox computer delete <id>                     # a hosted agent's computer: use identity hosting remove
 ```
 
 `exec` runs its arguments through `/bin/sh -c`, joined with spaces like `ssh`; quote

@@ -1486,6 +1486,9 @@ template = next(t["id"] for t in computers.templates()["items"] if t["harness"] 
 shape = next(s["id"] for s in computers.shapes()["items"] if s["available"])
 created = computers.create(name="build-box", template_id=template, shape_id=shape)
 box = created["machine"]                            # id, identity_id, template_id, observed, version, ports...
+while computers.get(box["id"])["observed"] != "stopped":  # created stopped once allocated
+    time.sleep(2)
+computers.start(box["id"])
 while computers.get(box["id"])["observed"] != "running":
     time.sleep(2)
 
@@ -1505,7 +1508,7 @@ computers.list()                                    # an agent key sees only its
 computers.delete(box["id"])
 ```
 
-A string command runs through `/bin/sh -c`; a list is an argv whose first item is an absolute path. `exec`, `read_file` and `write_file` need a running computer (409 otherwise). A failed start returns `state == "failed"`. Hosted agents' computers cannot be forked (409 `hosted_computer`).
+A string command runs through `/bin/sh -c`; a list is an argv whose first item is an absolute path. `exec`, `read_file` and `write_file` need a running computer (409 otherwise). A failed start returns `state == "failed"`. Hosted agents' computers cannot be forked or deleted here (409 `hosted_computer`); remove hosting to delete one.
 
 Fork a stopped computer (owner agent key or organization key). The fork has the same owner, counts against the limit, and starts quarantined until you activate it:
 
@@ -1526,7 +1529,7 @@ computers.start(child["id"])                                       # activation 
 
 Activation acknowledges that files from the source, including any secrets, were copied as they were.
 
-Lifecycle webhooks (`computer.created`, `started`, `stopped`, `paused`, `resumed`, `failed`, `deleted`) go to the owning agent's subscriptions as `ComputerWebhookPayload`: `{"id", "event_type", "timestamp", "data": {"computer_id", "identity_id", "agent_handle", "state", "failure_category"}}`. `failure_category` is set only on `computer.failed`. Hosted agents can use these as trigger events.
+Lifecycle webhooks (`computer.created`, `started`, `stopped`, `paused`, `resumed`, `failed`, `deleted`) go to the owning agent's subscriptions as `ComputerWebhookPayload`: `{"id", "event_type", "timestamp", "data": {"computer_id", "identity_id", "agent_handle", "state"}}`. `data.failure_category` is present only on `computer.failed`. Hosted agents can use these as trigger events.
 
 ## Error Handling
 

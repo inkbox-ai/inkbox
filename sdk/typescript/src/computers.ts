@@ -220,7 +220,8 @@ export class ComputersResource {
 
   /**
    * Create a computer owned by an agent; it counts against the organization's computer limit.
-   * An agent API key creates for itself; an organization key must pass `identityId`.
+   * An agent API key creates for itself; an organization key must pass `identityId`. The
+   * computer is created stopped: once `observed` is `stopped`, call `start` before `exec` or file calls.
    */
   create(options: ComputerCreateOptions): Promise<ComputerCreated> {
     const body: Record<string, unknown> = {name: options.name, template_id: options.templateId, shape_id: options.shapeId};
@@ -250,7 +251,7 @@ export class ComputersResource {
   stop(id: string, idempotencyKey?: string): Promise<ComputerOperationStarted> {
     return this.http.post(`${this.machine(id)}/actions/stop`, {}, keyHeader(idempotencyKey));
   }
-  /** Delete a computer and its disk. */
+  /** Delete a computer and its disk. A hosted agent's computer returns 409 `hosted_computer`; remove hosting instead. */
   delete(id: string, idempotencyKey?: string): Promise<ComputerOperationStarted> {
     return this.http.deleteWithResponse(this.machine(id), keyHeader(idempotencyKey));
   }
@@ -311,7 +312,9 @@ export class ComputersResource {
       const {data, headers} = await this.http.getBytes(`${this.machine(id)}/files`, {path, offset, max_bytes: 5000000});
       chunks.push(data);
       if (headers.get("x-eof") === "true" || data.length === 0) return concat(chunks);
-      offset = Number(headers.get("x-next-offset"));
+      const next = headers.get("x-next-offset");
+      offset = next ? Number(next) : NaN;
+      if (!Number.isFinite(offset)) throw new Error("missing x-next-offset");
     }
   }
   /** Write up to 5 MB to an absolute path on a running computer and wait for the write to settle. */

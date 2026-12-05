@@ -20,7 +20,7 @@ export function registerComputersCommands(program: Command): void {
     .action(withErrorHandler(async function (this: Command) {
       output(await createClient(getGlobalOpts(this)).computers.hostingCapabilities() as unknown as Record<string, unknown>, { json: true });
     }));
-  computers.command("create").description("Create a computer owned by an agent; it counts against the organization's computer limit")
+  computers.command("create").description("Create a stopped computer owned by an agent; once get shows it stopped, start it before exec or cp. It counts against the organization's computer limit")
     .requiredOption("--name <name>", "Computer name")
     .requiredOption("--template <id>", "Template ID from `computers templates`")
     .requiredOption("--shape <id>", "CPU/RAM allocation from `computers shapes`")
