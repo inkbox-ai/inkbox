@@ -5,7 +5,7 @@
  */
 
 import { InboundResource } from "./inbound.js";
-import { CookieJar, HttpTransport, InkboxAPIError } from "./_http.js";
+import { CookieJar, HttpTransport, InkboxAPIError, InkboxError } from "./_http.js";
 import { collectResponseNotices, observeResponse, type APIResponse, type ResponseNotice, type ResponseObserver } from "./response_metadata.js";
 import type { InkboxAPIErrorDetail } from "./_http.js";
 import { parseAgentSupport } from "./error-guidance.js";
@@ -47,6 +47,7 @@ import { TunnelsResource } from "./tunnels/resources/tunnels.js";
 import { ApiKeysResource } from "./api_keys/resources/apiKeys.js";
 import { AgentIdentity } from "./agent_identity.js";
 import { SlackResource } from "./slack.js";
+import { A2AClient, isA2ACallerAuthSubtype } from "./a2a/client.js";
 import { A2AResource } from "./a2a/resource.js";
 import { OrganizationDomainsResource } from "./organization_domains/resource.js";
 import {
@@ -598,6 +599,27 @@ export class Inkbox {
   async whoami(): Promise<WhoamiResponse> {
     const raw = await this._rootApiHttp.get<RawWhoamiResponse>("/whoami");
     return parseWhoamiResponse(raw);
+  }
+
+  /**
+   * Create an A2A client bound to this client's agent-scoped API key.
+   *
+   * Works before and after the agent's human verifies it. An unclaimed agent
+   * can call only agents that accept unclaimed callers.
+   */
+  async a2aClient(): Promise<A2AClient> {
+    const principal = await this.whoami();
+    if (
+      principal.authType !== "api_key"
+      || !isA2ACallerAuthSubtype(principal.authSubtype)
+    ) {
+      throw new InkboxError("A2A calls require an agent-scoped API key");
+    }
+    return new A2AClient(
+      this._apiKey,
+      this._baseUrl,
+      { requestTimeoutMs: this._timeoutMs, onResponse: this._rootApiHttp.responseObserver },
+    );
   }
 
   // ------------------------------------------------------------------

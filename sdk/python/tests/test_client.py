@@ -4,12 +4,14 @@ sdk/python/tests/test_client.py
 Tests for Inkbox unified client.
 """
 
+from types import SimpleNamespace
 from unittest.mock import patch
 
 import httpx
 import pytest
 
 from inkbox import Inkbox
+from inkbox.exceptions import InkboxError
 from inkbox.mail.resources.messages import MessagesResource
 from inkbox.mail.resources.threads import ThreadsResource
 from inkbox.phone.resources.calls import CallsResource
@@ -31,6 +33,49 @@ class TestInkboxPublicAccessors:
         assert isinstance(client.texts, TextsResource)
         assert client.incoming_call_action is client._incoming_call_action
         assert isinstance(client.incoming_call_action, IncomingCallActionResource)
+
+        client.close()
+
+
+class TestInkboxA2AClient:
+    @pytest.mark.parametrize(
+        "auth_subtype",
+        ["api_key.agent_scoped.unclaimed", "api_key.agent_scoped.claimed"],
+    )
+    def test_agent_keys_get_a_client_without_an_identity_lookup(self, auth_subtype):
+        client = Inkbox(api_key="ApiKey_agent", base_url="https://inkbox.ai", timeout=7.25)
+        principal = SimpleNamespace(auth_type="api_key", auth_subtype=auth_subtype)
+
+        with (
+            patch.object(client, "whoami", return_value=principal),
+            patch.object(client._ids_resource, "get") as get_identity,
+            patch("inkbox.client.A2AClient") as client_class,
+        ):
+            assert client.a2a_client() is client_class.return_value
+
+        client_class.assert_called_once_with(
+            api_key="ApiKey_agent",
+            platform_base_url="https://inkbox.ai",
+            timeout=7.25,
+        )
+        get_identity.assert_not_called()
+        client.close()
+
+    @pytest.mark.parametrize(
+        "principal",
+        [
+            SimpleNamespace(auth_type="api_key", auth_subtype="api_key.admin_scoped"),
+            SimpleNamespace(auth_type="jwt", auth_subtype=None),
+        ],
+    )
+    def test_other_credentials_are_refused(self, principal):
+        client = Inkbox(api_key="ApiKey_admin")
+
+        with (
+            patch.object(client, "whoami", return_value=principal),
+            pytest.raises(InkboxError, match="agent-scoped API key"),
+        ):
+            client.a2a_client()
 
         client.close()
 

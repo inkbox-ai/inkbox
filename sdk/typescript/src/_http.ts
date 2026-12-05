@@ -370,7 +370,8 @@ function proxyHint(): string {
   );
 }
 
-async function readErrorEnvelope(resp: Response): Promise<{
+/** @internal Read the `detail` of an error response. */
+export async function readErrorEnvelope(resp: Response): Promise<{
   detail: InkboxAPIErrorDetail;
   agentSupport: string | null;
 }> {

@@ -65,6 +65,13 @@ class A2AMessageRole(ForwardCompatibleStrEnum):
     AGENT = "agent"
 
 
+# Named constants for the caller ``trust_tier`` values. The field itself is a
+# free-form ``str`` because the server may add more tiers over time.
+A2A_TRUST_TIER_INKBOX_VERIFIED = "inkbox_verified"
+# The caller signed itself up and its human has not verified it yet.
+A2A_TRUST_TIER_UNCLAIMED = "unclaimed"
+
+
 class A2AReplyIntent(StrEnum):
     PROGRESS = "progress"
     ASK_CALLER = "ask_caller"
@@ -105,6 +112,8 @@ class A2ASettings:
     updated_at: datetime | None
     publicly_discoverable: bool = False
     allow_public_egress: bool = True
+    # Only takes effect while publicly_discoverable is on.
+    accept_unclaimed_callers: bool = False
 
 
 @dataclass(frozen=True)
@@ -129,6 +138,7 @@ class A2ADirectoryItem:
     card_url: str
     card: A2ACard
     visibility: A2ADirectoryVisibility
+    accepts_unclaimed_callers: bool = False
 
 
 @dataclass(frozen=True)
@@ -309,6 +319,7 @@ def parse_directory_item(data: dict[str, Any]) -> A2ADirectoryItem:
         card_url=data["card_url"],
         card=A2ACard(data["card"]),
         visibility=A2ADirectoryVisibility(data["visibility"]),
+        accepts_unclaimed_callers=bool(data.get("accepts_unclaimed_callers", False)),
     )
 
 

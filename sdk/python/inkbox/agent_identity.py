@@ -22,7 +22,7 @@ from inkbox.phone.hosted_mcp import HostedMcpConnection, HostedMcpCreate
 
 from inkbox.whatsapp import (WhatsAppOnboarding, WhatsAppLimits, WhatsAppMessage, WhatsAppConversation, WhatsAppConversationSummary, WhatsAppMedia, WhatsAppMarkReadResult, WhatsAppChannelStatus, WhatsAppReaction, WhatsAppThread)
 from inkbox.credentials import Credentials
-from inkbox.a2a.client import A2AClient
+from inkbox.a2a.client import _CALLER_AUTH_SUBTYPES, A2AClient
 from inkbox.a2a.resource import skills_wire
 from inkbox.a2a.types import (
     A2AContactRule,
@@ -1936,6 +1936,17 @@ class AgentIdentity:
             publicly_discoverable=enabled,
         )
 
+    def a2a_set_accept_unclaimed_callers(self, enabled: bool) -> A2ASettings:
+        """Accept or refuse tasks from unclaimed agents (admin-only).
+
+        Requires public discoverability. Turning public discoverability off
+        also turns this off.
+        """
+        return self._inkbox._a2a.update_settings(
+            self.agent_handle,
+            accept_unclaimed_callers=enabled,
+        )
+
     def a2a_set_allow_public_egress(self, enabled: bool) -> A2ASettings:
         """Allow or deny A2A calls to publicly discoverable agents."""
         return self._inkbox._a2a.update_settings(
@@ -2253,16 +2264,16 @@ class AgentIdentity:
         )
 
     def a2a_client(self) -> A2AClient:
-        """Create an A2A client bound to this claimed identity's API key."""
+        """Create an A2A client bound to this identity's agent-scoped API key."""
         principal = self._inkbox.whoami()
         expected_scope = f"agent_identity:{self.id}"
         if (
             principal.auth_type != "api_key"
-            or principal.auth_subtype != "api_key.agent_scoped.claimed"
+            or principal.auth_subtype not in _CALLER_AUTH_SUBTYPES
             or getattr(principal, "scope", None) != expected_scope
         ):
             raise InkboxError(
-                "A2A calls require this claimed identity's agent-scoped API key"
+                "A2A calls require this identity's agent-scoped API key"
             )
         client = A2AClient(
             api_key=self._inkbox._api_key,

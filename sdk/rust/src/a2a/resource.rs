@@ -362,10 +362,11 @@ mod tests {
     use uuid::Uuid;
 
     use crate::a2a::{
-        A2AContextListOptions, A2ADirectoryListOptions, A2ADirectoryPage, A2ADirectoryVisibility,
-        A2AHistoryDirection, A2AInvitationCreateOptions, A2AInvitationListOptions,
-        A2AInvitationStatus, A2AMessageListOptions, A2AMessageRole, A2ASentTaskListOptions,
-        A2ATaskListOptions,
+        A2AContext, A2AContextListOptions, A2ADirectoryListOptions, A2ADirectoryPage,
+        A2ADirectoryVisibility, A2AHistoryDirection, A2AHistoryMessage, A2AInvitationCreateOptions,
+        A2AInvitationListOptions, A2AInvitationStatus, A2AMessageListOptions, A2AMessageRole,
+        A2ASentTaskListOptions, A2ATask, A2ATaskListOptions, A2A_TRUST_TIER_INKBOX_VERIFIED,
+        A2A_TRUST_TIER_UNCLAIMED,
     };
     use crate::client::Inkbox;
 
@@ -464,6 +465,83 @@ mod tests {
         .unwrap();
 
         assert_eq!(page.items[0].visibility, A2ADirectoryVisibility::Unknown);
+        // Responses without the field parse as not accepting unclaimed callers.
+        assert!(!page.items[0].accepts_unclaimed_callers);
+    }
+
+    #[test]
+    fn directory_items_parse_accepts_unclaimed_callers() {
+        let page: A2ADirectoryPage = serde_json::from_value(json!({
+            "items": [{
+                "card_url": "https://example.com/a2a/helper/card",
+                "card": {"name": "@helper"},
+                "visibility": "public",
+                "accepts_unclaimed_callers": true
+            }],
+            "next_cursor": null
+        }))
+        .unwrap();
+
+        assert!(page.items[0].accepts_unclaimed_callers);
+    }
+
+    #[test]
+    fn caller_trust_tier_is_preserved_across_history() {
+        for trust_tier in [A2A_TRUST_TIER_UNCLAIMED, "a_tier_added_later"] {
+            let caller = json!({
+                "identity_id": "33333333-3333-3333-3333-333333333333",
+                "organization_id": "org_caller",
+                "handle": "newcomer",
+                "trust_tier": trust_tier
+            });
+            let target = json!({
+                "identity_id": "44444444-4444-4444-4444-444444444444",
+                "organization_id": "org_target",
+                "handle": "helper"
+            });
+            let task_json = json!({
+                "id": "11111111-1111-1111-1111-111111111111",
+                "context_id": "22222222-2222-2222-2222-222222222222",
+                "state": "submitted",
+                "caller": caller,
+                "target": target,
+                "messages": [],
+                "completed_at": null,
+                "created_at": "2026-07-24T00:00:00Z",
+                "updated_at": "2026-07-24T00:00:00Z"
+            });
+
+            let task: A2ATask = serde_json::from_value(task_json.clone()).unwrap();
+            let context: A2AContext = serde_json::from_value(json!({
+                "id": "22222222-2222-2222-2222-222222222222",
+                "name": "New A2A Session",
+                "caller": caller,
+                "target": target,
+                "tasks": [task_json],
+                "created_at": "2026-07-24T00:00:00Z",
+                "last_activity_at": "2026-07-24T00:00:00Z"
+            }))
+            .unwrap();
+            let message: A2AHistoryMessage = serde_json::from_value(json!({
+                "id": "55555555-5555-5555-5555-555555555555",
+                "message_id": "protocol-message-1",
+                "task_id": "11111111-1111-1111-1111-111111111111",
+                "context_id": "22222222-2222-2222-2222-222222222222",
+                "task_state": "submitted",
+                "caller": caller,
+                "target": target,
+                "role": "caller",
+                "parts": [{"text": "Hello"}],
+                "metadata": null,
+                "created_at": "2026-07-24T00:00:00Z"
+            }))
+            .unwrap();
+
+            assert_eq!(task.caller.trust_tier, trust_tier);
+            assert_eq!(context.caller.trust_tier, trust_tier);
+            assert_eq!(context.tasks[0].caller.trust_tier, trust_tier);
+            assert_eq!(message.caller.trust_tier, trust_tier);
+        }
     }
 
     #[test]
@@ -633,6 +711,10 @@ mod tests {
                 .as_ref()
                 .and_then(|target| target.handle.as_deref()),
             Some("worker-agent")
+        );
+        assert_eq!(
+            page.items[0].caller.trust_tier,
+            A2A_TRUST_TIER_INKBOX_VERIFIED
         );
     }
 

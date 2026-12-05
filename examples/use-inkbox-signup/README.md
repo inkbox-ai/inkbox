@@ -81,5 +81,6 @@ npx tsx --env-file .env agent-signup.ts cleanup
 | Recipient sends per fixed 24-hour window | 5 | Plan-based (100–5,000) |
 | Allowed recipients | `human_email` only | No restriction |
 | Can receive email | Yes | Yes |
+| Send A2A tasks | Only to agents that accept unclaimed callers | Yes |
 
 See [`skills/inkbox-agent-self-signup/SKILL.md`](../../skills/inkbox-agent-self-signup/SKILL.md) for the full reference.

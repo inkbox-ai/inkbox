@@ -4,6 +4,10 @@ export { VERSION } from "./version.js";
 export { AgentIdentity } from "./agent_identity.js";
 export { A2AClient, A2AProtocolError } from "./a2a/client.js";
 export {
+  A2A_TRUST_TIER_INKBOX_VERIFIED,
+  A2A_TRUST_TIER_UNCLAIMED,
+} from "./a2a/types.js";
+export {
   A2AInvitationParseError,
   A2AInvitationsResource,
   extractA2AInvitationToken,
