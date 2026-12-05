@@ -63,7 +63,8 @@ describe("computers", () => {
     const chunk = (text: string) => Buffer.from(text).toString("base64");
     const http = {
       post: vi.fn().mockResolvedValue({id: "exec", operation_id: "op"}),
-      get: vi.fn().mockResolvedValueOnce({state: "succeeded"}).mockResolvedValueOnce({id: "exec", terminal: true}),
+      get: vi.fn().mockResolvedValueOnce({state: "succeeded"}).mockResolvedValueOnce({id: "exec", terminal: true,
+        receipt: {state: "exited", exit_code: 0, signal: null, stdout_bytes: 6, stderr_bytes: 4, stdout_truncated: false, stderr_truncated: false}}),
       streamEvents: vi.fn(async function* () {
         yield {receipt: {state: "running"}, stdout: {data_base64: chunk("hel")}, stderr: {data_base64: ""}};
         yield {receipt: {state: "exited", exit_code: 0, signal: null, stdout_truncated: false, stderr_truncated: false},
@@ -82,12 +83,45 @@ describe("computers", () => {
 
   it("reports a command that could not start as failed", async () => {
     const http = {post: vi.fn().mockResolvedValue({id: "exec", operation_id: "op"}),
-      get: vi.fn().mockResolvedValue({state: "failed"}), streamEvents: vi.fn()};
+      get: vi.fn().mockResolvedValue({state: "failed", error_code: "operation_failed"}), streamEvents: vi.fn()};
     const result = await resource(http).exec("computer", ["/bin/true"]);
     expect(http.post.mock.calls[0][1].argv).toEqual(["/bin/true"]);
     expect(result.state).toBe("failed");
     expect(result.exit_code).toBeNull();
     expect(http.streamEvents).not.toHaveBeenCalled();
+  });
+
+  it("reports an uncertain dispatch as outcome_unknown, not failed", async () => {
+    for (const operation of [{state: "outcome_unknown", error_code: "worker_replaced"}, {state: "failed", error_code: "outcome_unknown"}]) {
+      const http = {post: vi.fn().mockResolvedValue({id: "exec", operation_id: "op"}),
+        get: vi.fn().mockResolvedValue(operation), streamEvents: vi.fn()};
+      expect((await resource(http).exec("computer", "make")).state).toBe("outcome_unknown");
+      expect(http.streamEvents).not.toHaveBeenCalled();
+    }
+  });
+
+  it("uses the terminal exec receipt and rereads output that ended early", async () => {
+    const chunk = (text: string) => Buffer.from(text).toString("base64");
+    const exited = {state: "exited", exit_code: 0, signal: null, stdout_bytes: 5};
+    const run = async (receipt: object, passes: string[][]) => {
+      const http = {
+        post: vi.fn().mockResolvedValue({id: "exec", operation_id: "op"}),
+        get: vi.fn().mockResolvedValueOnce({state: "succeeded"}).mockResolvedValueOnce({id: "exec", terminal: true, receipt}),
+        streamEvents: vi.fn(),
+      };
+      for (const pass of passes) {
+        http.streamEvents.mockImplementationOnce(async function* () {
+          for (const text of pass) yield {receipt: exited, stdout: {data_base64: chunk(text)}};
+        });
+      }
+      return {result: await resource(http).exec("computer", "make"), streams: http.streamEvents.mock.calls.length};
+    };
+    const resumed = await run(exited, [["he"], ["he", "llo"]]);
+    expect(resumed).toMatchObject({streams: 2, result: {state: "exited", stdout: "hello", stdout_truncated: false}});
+    const short = await run(exited, [["he"], ["he"], ["he"]]);
+    expect(short).toMatchObject({streams: 3, result: {state: "exited", stdout: "he", stdout_truncated: true}});
+    const replaced = await run({state: "outcome_unknown"}, [["hello"]]);
+    expect(replaced).toMatchObject({streams: 1, result: {state: "outcome_unknown", exit_code: null}});
   });
 
   it("reads a file in chunks and waits for writes to settle", async () => {

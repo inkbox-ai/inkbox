@@ -185,15 +185,15 @@ fn exec_waits_for_the_result_and_joins_streamed_output() {
         when.method(GET).path("/api/v1/computers/operations/op");
         then.status(200).json_body(settled("succeeded"));
     });
-    let inspect = server.mock(|when, then| {
-        when.method(GET).path("/api/v1/computers/execs/e1");
-        then.status(200)
-            .json_body(json!({"id": "e1", "receipt": null, "terminal": true}));
-    });
     let receipt = |state: &str| {
         json!({"exec_id": "e1", "state": state, "exit_code": if state == "exited" { json!(3) } else { json!(null) },
         "signal": null, "stdout_bytes": 6, "stderr_bytes": 1, "stdout_truncated": false, "stderr_truncated": false})
     };
+    let inspect = server.mock(|when, then| {
+        when.method(GET).path("/api/v1/computers/execs/e1");
+        then.status(200)
+            .json_body(json!({"id": "e1", "receipt": receipt("exited"), "terminal": true}));
+    });
     let first = json!({"type": "exec", "receipt": receipt("running"),
         "stdout": {"data_base64": "aGVs", "next_offset": 3}, "stderr": {"data_base64": "", "next_offset": 0}});
     let second = json!({"type": "exec", "receipt": receipt("exited"),
@@ -247,6 +247,85 @@ fn exec_that_never_starts_reports_failed() {
     assert_eq!(result.state, "failed");
     assert!(result.stdout.is_empty());
     inspect.assert_hits(0);
+}
+
+#[test]
+fn exec_with_an_uncertain_dispatch_reports_outcome_unknown() {
+    for (state, code) in [
+        ("outcome_unknown", "worker_replaced"),
+        ("failed", "outcome_unknown"),
+    ] {
+        let server = MockServer::start();
+        server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/computers/machines/m1/execs");
+            then.status(202)
+                .json_body(json!({"id": "e1", "operation_id": "op"}));
+        });
+        let mut operation = settled(state);
+        operation["error_code"] = json!(code);
+        server.mock(|when, then| {
+            when.method(GET).path("/api/v1/computers/operations/op");
+            then.status(200).json_body(operation);
+        });
+        let result = client(&server)
+            .computers()
+            .exec("m1", &ComputerExec::shell("make"), None)
+            .unwrap();
+        assert_eq!(result.state, "outcome_unknown");
+    }
+}
+
+#[test]
+fn exec_trusts_the_terminal_receipt_and_flags_output_it_could_not_read() {
+    for (receipt, state, exit_code, streams) in [
+        (
+            json!({"state": "exited", "exit_code": 0, "stdout_bytes": 5}),
+            "exited",
+            Some(0),
+            3,
+        ),
+        (
+            json!({"state": "outcome_unknown"}),
+            "outcome_unknown",
+            None,
+            1,
+        ),
+    ] {
+        let server = MockServer::start();
+        server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/computers/machines/m1/execs");
+            then.status(202)
+                .json_body(json!({"id": "e1", "operation_id": "op"}));
+        });
+        server.mock(|when, then| {
+            when.method(GET).path("/api/v1/computers/operations/op");
+            then.status(200).json_body(settled("succeeded"));
+        });
+        server.mock(|when, then| {
+            when.method(GET).path("/api/v1/computers/execs/e1");
+            then.status(200)
+                .json_body(json!({"id": "e1", "receipt": receipt, "terminal": true}));
+        });
+        let short = json!({"receipt": {"state": "exited", "exit_code": 0, "stdout_bytes": 5},
+            "stdout": {"data_base64": "aGU=", "next_offset": 2}});
+        let events = server.mock(|when, then| {
+            when.method(GET).path("/api/v1/computers/execs/e1/events");
+            then.status(200)
+                .header("content-type", "text/event-stream")
+                .body(format!("id: 1\nevent: exec\ndata: {short}\n\n"));
+        });
+        let result = client(&server)
+            .computers()
+            .exec("m1", &ComputerExec::shell("make"), None)
+            .unwrap();
+        assert_eq!(result.state, state);
+        assert_eq!(result.exit_code, exit_code);
+        assert_eq!(result.stdout, "he");
+        assert_eq!(result.stdout_truncated, streams == 3);
+        events.assert_hits(streams);
+    }
 }
 
 #[test]

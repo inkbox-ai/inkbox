@@ -277,7 +277,7 @@ class ComputersResource:
 
     def templates(self) -> ComputerTemplates:
         """Read templates and current hosted defaults without reserving capacity."""
-        return cast(ComputerTemplates, self._http.get("/computers/templates", params={"include_all_harnesses": "true"}))
+        return cast(ComputerTemplates, self._http.get("/computers/templates", params={"include_all_harnesses": "true", "include_pi": "true"}))
 
     def shapes(self) -> ComputerShapes:
         """Read supported allocations; availability does not reserve capacity."""
@@ -285,7 +285,7 @@ class ComputersResource:
 
     def hosting_capabilities(self) -> HostingCapabilities:
         """Read currently qualified harness, shape, provider and funding choices."""
-        return cast(HostingCapabilities, self._http.get('/computers/hosting/capabilities'))
+        return cast(HostingCapabilities, self._http.get('/computers/hosting/capabilities', params={'include_pi': 'true'}))
 
     def hosting_admission(self, options: HostingAdmission) -> bool:
         """Check the selected configuration without reserving capacity."""
@@ -401,31 +401,41 @@ class ComputersResource:
 
         A string runs through ``/bin/sh -c``; a list is an argv whose first
         item is an absolute path. Output beyond ``output_limit_bytes`` per
-        stream is truncated.
+        stream, or output that could not be read in full, is marked truncated.
+        ``outcome_unknown`` means the command may have run.
         """
         argv = ['/bin/sh', '-c', command] if isinstance(command, str) else list(command)
         spec = {'argv': argv, 'env': env or {}, 'cwd': cwd, 'timeout_ms': timeout_seconds * 1000,
                 'output_limit_bytes': output_limit_bytes}
         started = self._http.post(f'{self._machine(computer_id)}/execs', json=spec, headers=_key(idempotency_key))
         exec_id = started['id']
+        exec_path = f"/computers/execs/{quote(exec_id, safe='')}"
         deadline = time.monotonic() + timeout_seconds + 60
-        if self._settle(started['operation_id'], deadline)['state'] != 'succeeded':
-            return {'id': exec_id, 'state': 'failed', 'exit_code': None, 'signal': None, 'stdout': '',
-                    'stderr': '', 'stdout_truncated': False, 'stderr_truncated': False}
-        while not self._http.get(f"/computers/execs/{quote(exec_id, safe='')}")['terminal']:
+        operation = self._settle(started['operation_id'], deadline)
+        if operation['state'] != 'succeeded':
+            # An uncertain dispatch may still have run the command.
+            definite = operation['state'] == 'failed' and operation.get('error_code') != 'outcome_unknown'
+            return {'id': exec_id, 'state': 'failed' if definite else 'outcome_unknown', 'exit_code': None,
+                    'signal': None, 'stdout': '', 'stderr': '', 'stdout_truncated': False, 'stderr_truncated': False}
+        while not (final := self._http.get(exec_path))['terminal']:
             if time.monotonic() > deadline:
                 raise TimeoutError(f'exec {exec_id} did not finish')
             time.sleep(_POLL_SECONDS)
-        stdout, stderr, receipt = bytearray(), bytearray(), {}
-        for event in self._http.iter_sse(f"/computers/execs/{quote(exec_id, safe='')}/events"):
-            stdout += base64.b64decode(event.get('stdout', {}).get('data_base64', ''))
-            stderr += base64.b64decode(event.get('stderr', {}).get('data_base64', ''))
-            receipt = event.get('receipt', receipt)
+        receipt = final.get('receipt') or {}
+        want_out, want_err = receipt.get('stdout_bytes') or 0, receipt.get('stderr_bytes') or 0
+        # The event stream can end early; reread it a bounded number of times.
+        for _ in range(3):
+            stdout, stderr = bytearray(), bytearray()
+            for event in self._http.iter_sse(f'{exec_path}/events'):
+                stdout += base64.b64decode(event.get('stdout', {}).get('data_base64', ''))
+                stderr += base64.b64decode(event.get('stderr', {}).get('data_base64', ''))
+            if len(stdout) >= want_out and len(stderr) >= want_err:
+                break
         return {'id': exec_id, 'state': receipt.get('state', 'outcome_unknown'),
                 'exit_code': receipt.get('exit_code'), 'signal': receipt.get('signal'),
                 'stdout': stdout.decode('utf-8', 'replace'), 'stderr': stderr.decode('utf-8', 'replace'),
-                'stdout_truncated': receipt.get('stdout_truncated', False),
-                'stderr_truncated': receipt.get('stderr_truncated', False)}
+                'stdout_truncated': receipt.get('stdout_truncated', False) or len(stdout) < want_out,
+                'stderr_truncated': receipt.get('stderr_truncated', False) or len(stderr) < want_err}
 
     def read_file(self, computer_id: str, path: str) -> bytes:
         """Read a whole file from a running computer."""

@@ -70,9 +70,13 @@ export function registerComputersCommands(program: Command): void {
       } else {
         process.stdout.write(result.stdout);
         process.stderr.write(result.stderr);
-        if (result.state !== "exited") console.error(`Command ${result.state}.`);
+        const signal = result.signal !== null ? ` (signal ${result.signal})` : "";
+        if (result.state !== "exited" || signal) console.error(`Command ${result.state}${signal}.`);
       }
-      process.exitCode = result.exit_code ?? (result.state === "exited" ? 0 : 1);
+      // A signal or non-exited state is a failure even when the leader exited 0.
+      process.exitCode = result.signal !== null ? 128 + result.signal
+        : result.state === "exited" && result.exit_code !== null ? result.exit_code
+        : result.exit_code || 1;
     }));
   computers.command("cp <source> <destination>")
     .description("Copy a file to or from a running computer; write the remote side as <computer-id>:<absolute-path>")

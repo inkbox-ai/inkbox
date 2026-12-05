@@ -141,8 +141,11 @@ export interface ComputerExecOptions {
   idempotencyKey?: string;
 }
 
+interface ExecReceipt {
+  state?: ComputerExecResult["state"]; exit_code?: number | null; signal?: number | null;
+  stdout_bytes?: number; stderr_bytes?: number; stdout_truncated?: boolean; stderr_truncated?: boolean;
+}
 interface ExecEvent {
-  receipt?: {state?: ComputerExecResult["state"]; exit_code?: number | null; signal?: number | null; stdout_truncated?: boolean; stderr_truncated?: boolean};
   stdout?: {data_base64?: string};
   stderr?: {data_base64?: string};
 }
@@ -168,14 +171,14 @@ export class ComputersResource {
   constructor(private readonly http: HttpTransport) {}
   /** Current hosted defaults, without reserving capacity. */
   templates(): Promise<ComputerTemplates> {
-    return this.http.get("/computers/templates", {include_all_harnesses: "true"});
+    return this.http.get("/computers/templates", {include_all_harnesses: "true", include_pi: "true"});
   }
   /** Supported allocations; availability does not reserve capacity. */
   shapes(): Promise<ComputerShapes> {
     return this.http.get("/computers/shapes");
   }
   hostingCapabilities(): Promise<HostingCapabilities> {
-    return this.http.get("/computers/hosting/capabilities");
+    return this.http.get("/computers/hosting/capabilities", {include_pi: "true"});
   }
   /** Check current eligibility without reserving capacity. */
   async hostingAdmission(options: HostingAdmission): Promise<boolean> {
@@ -269,7 +272,8 @@ export class ComputersResource {
   /**
    * Run a command on a running computer and wait for it to finish. A string runs
    * through `/bin/sh -c`; an array is an argv whose first item is an absolute path.
-   * Output beyond `outputLimitBytes` per stream is truncated.
+   * Output beyond `outputLimitBytes` per stream, or output that could not be read in
+   * full, is marked truncated. `outcome_unknown` means the command may have run.
    */
   async exec(id: string, command: string | string[], options: ComputerExecOptions = {}): Promise<ComputerExecResult> {
     const timeoutSeconds = options.timeoutSeconds ?? 300;
@@ -282,26 +286,37 @@ export class ComputersResource {
       `${this.machine(id)}/execs`, spec, keyHeader(options.idempotencyKey));
     const execPath = `/computers/execs/${encodeURIComponent(started.id)}`;
     const deadline = Date.now() + (timeoutSeconds + 60) * 1000;
-    if ((await this.settle(started.operation_id, deadline)).state !== "succeeded") {
-      return {id: started.id, state: "failed", exit_code: null, signal: null, stdout: "", stderr: "",
-        stdout_truncated: false, stderr_truncated: false};
+    const operation = await this.settle(started.operation_id, deadline);
+    if (operation.state !== "succeeded") {
+      // An uncertain dispatch may still have run the command.
+      const definite = operation.state === "failed" && operation.error_code !== "outcome_unknown";
+      return {id: started.id, state: definite ? "failed" : "outcome_unknown", exit_code: null, signal: null,
+        stdout: "", stderr: "", stdout_truncated: false, stderr_truncated: false};
     }
-    while (!(await this.http.get<{terminal: boolean}>(execPath)).terminal) {
+    let final: {terminal: boolean; receipt?: ExecReceipt | null};
+    while (!(final = await this.http.get(execPath)).terminal) {
       if (Date.now() > deadline) throw new InkboxError(`Exec ${started.id} did not finish`);
       await sleep(POLL_MS);
     }
-    const stdout: Uint8Array[] = [], stderr: Uint8Array[] = [];
-    let receipt: NonNullable<ExecEvent["receipt"]> = {};
-    for await (const event of this.http.streamEvents<ExecEvent>(`${execPath}/events`)) {
-      stdout.push(Buffer.from(event.stdout?.data_base64 ?? "", "base64"));
-      stderr.push(Buffer.from(event.stderr?.data_base64 ?? "", "base64"));
-      receipt = event.receipt ?? receipt;
+    const receipt = final.receipt ?? {};
+    const wantOut = receipt.stdout_bytes ?? 0, wantErr = receipt.stderr_bytes ?? 0;
+    let stdout: Uint8Array = new Uint8Array(), stderr: Uint8Array = new Uint8Array();
+    // The event stream can end early; reread it a bounded number of times.
+    for (let pass = 0; pass < 3; pass++) {
+      const out: Uint8Array[] = [], err: Uint8Array[] = [];
+      for await (const event of this.http.streamEvents<ExecEvent>(`${execPath}/events`)) {
+        out.push(Buffer.from(event.stdout?.data_base64 ?? "", "base64"));
+        err.push(Buffer.from(event.stderr?.data_base64 ?? "", "base64"));
+      }
+      stdout = concat(out); stderr = concat(err);
+      if (stdout.length >= wantOut && stderr.length >= wantErr) break;
     }
     const text = new TextDecoder();
     return {
       id: started.id, state: receipt.state ?? "outcome_unknown", exit_code: receipt.exit_code ?? null,
-      signal: receipt.signal ?? null, stdout: text.decode(concat(stdout)), stderr: text.decode(concat(stderr)),
-      stdout_truncated: receipt.stdout_truncated ?? false, stderr_truncated: receipt.stderr_truncated ?? false,
+      signal: receipt.signal ?? null, stdout: text.decode(stdout), stderr: text.decode(stderr),
+      stdout_truncated: (receipt.stdout_truncated ?? false) || stdout.length < wantOut,
+      stderr_truncated: (receipt.stderr_truncated ?? false) || stderr.length < wantErr,
     };
   }
   /** Read a whole file from a running computer. */

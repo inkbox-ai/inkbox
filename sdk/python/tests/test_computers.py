@@ -127,11 +127,43 @@ def test_exec_waits_for_the_result_and_joins_streamed_output():
 def test_exec_reports_failed_when_the_command_never_starts():
     http = MagicMock()
     http.post.return_value = {"id": "e1", "operation_id": "op"}
-    http.get.return_value = {"id": "op", "state": "failed"}
+    http.get.return_value = {"id": "op", "state": "failed", "error_code": "operation_failed"}
     result = ComputersResource(http).exec("m1", ["/usr/bin/true"])
     assert result["state"] == "failed" and result["exit_code"] is None
     assert http.post.call_args.kwargs["json"]["argv"] == ["/usr/bin/true"]
     http.iter_sse.assert_not_called()
+
+
+@pytest.mark.parametrize("operation", [
+    {"id": "op", "state": "outcome_unknown", "error_code": "worker_replaced"},
+    {"id": "op", "state": "failed", "error_code": "outcome_unknown"},
+])
+def test_exec_reports_uncertain_dispatch_as_outcome_unknown(operation):
+    http = MagicMock()
+    http.post.return_value = {"id": "e1", "operation_id": "op"}
+    http.get.return_value = operation
+    assert ComputersResource(http).exec("m1", "make")["state"] == "outcome_unknown"
+    http.iter_sse.assert_not_called()
+
+
+@pytest.mark.parametrize(("receipt", "passes", "expected"), [
+    ({"state": "exited", "exit_code": 0, "stdout_bytes": 5}, [["he"], ["he", "llo"]],
+     {"state": "exited", "exit_code": 0, "stdout": "hello", "stdout_truncated": False}),
+    ({"state": "exited", "exit_code": 0, "stdout_bytes": 5}, [["he"]] * 3,
+     {"state": "exited", "exit_code": 0, "stdout": "he", "stdout_truncated": True}),
+    ({"state": "outcome_unknown"}, [["hello"]],
+     {"state": "outcome_unknown", "exit_code": None, "stdout": "hello", "stdout_truncated": False}),
+])
+def test_exec_uses_the_terminal_receipt_and_rereads_short_output(receipt, passes, expected):
+    http = MagicMock()
+    http.post.return_value = {"id": "e1", "operation_id": "op"}
+    http.get.side_effect = [{"id": "op", "state": "succeeded"}, {"id": "e1", "terminal": True, "receipt": receipt}]
+    streamed = {"state": "exited", "exit_code": 0, "stdout_bytes": 5}
+    http.iter_sse.side_effect = [iter([{"receipt": streamed, "stdout": {"data_base64": _b64(text)}} for text in pass_])
+                                 for pass_ in passes]
+    result = ComputersResource(http).exec("m1", "make")
+    assert {key: result[key] for key in expected} == expected
+    assert http.iter_sse.call_count == len(passes)
 
 
 def test_read_file_follows_offsets_until_eof():

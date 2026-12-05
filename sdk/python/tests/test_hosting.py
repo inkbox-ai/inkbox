@@ -11,7 +11,7 @@ def test_provider_capabilities_and_admission_preserve_selected_key_and_shape():
     http.get.return_value = wire
     resource = ComputersResource(http)
     assert resource.hosting_capabilities() == wire
-    http.get.assert_called_once_with('/computers/hosting/capabilities')
+    http.get.assert_called_once_with('/computers/hosting/capabilities', params={'include_pi': 'true'})
     http.post.return_value = {'allowed': True}
     selection = {'harness': 'claude_code', 'shape_id': 'v1-cpu2-ram8gb',
                  'credential_binding_id': 'saved-key', 'default_model': 'claude-sonnet-5-5'}
@@ -100,7 +100,7 @@ def test_templates_preserve_selected_defaults_and_unavailable_harness():
     http = Mock()
     http.get.return_value = wire
     result = ComputersResource(http).templates()
-    http.get.assert_called_once_with("/computers/templates", params={"include_all_harnesses": "true"})
+    http.get.assert_called_once_with("/computers/templates", params={"include_all_harnesses": "true", "include_pi": "true"})
     assert result["hosted_defaults"]["codex"]["id"] == "codex-current"
     assert result["hosted_defaults"]["hermes"] is None
     assert result["items"][0]["software"]["os"] is None

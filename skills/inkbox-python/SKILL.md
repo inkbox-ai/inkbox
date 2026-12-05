@@ -1508,7 +1508,7 @@ computers.list()                                    # an agent key sees only its
 computers.delete(box["id"])
 ```
 
-A string command runs through `/bin/sh -c`; a list is an argv whose first item is an absolute path. `exec`, `read_file` and `write_file` need a running computer (409 otherwise). A failed start returns `state == "failed"`. Hosted agents' computers cannot be forked or deleted here (409 `hosted_computer`); remove hosting to delete one.
+A string command runs through `/bin/sh -c`; a list is an argv whose first item is an absolute path. `exec`, `read_file` and `write_file` need a running computer (409 otherwise). A failed start returns `state == "failed"`; an uncertain dispatch returns `"outcome_unknown"`, since the command may have run. Hosted agents' computers cannot be forked or deleted here (409 `hosted_computer`); remove hosting to delete one.
 
 Fork a stopped computer (owner agent key or organization key). The fork has the same owner, counts against the limit, and starts quarantined until you activate it:
 

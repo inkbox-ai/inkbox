@@ -26,9 +26,9 @@ for (const command of ["templates", "shapes", "capabilities"]) test(`computers $
       (error, stdout) => error ? reject(error) : resolve(stdout)));
     assert.deepEqual(JSON.parse(stdout), payload);
     const endpoint = {
-      templates: "templates?include_all_harnesses=true",
+      templates: "templates?include_all_harnesses=true&include_pi=true",
       shapes: "shapes",
-      capabilities: "hosting/capabilities",
+      capabilities: "hosting/capabilities?include_pi=true",
     }[command];
     assert.deepEqual(requests, [["GET", `/api/v1/computers/${endpoint}`]]);
   } finally {
@@ -40,7 +40,9 @@ const machine = {id: "computer", organization_id: "org", identity_id: "agent-id"
   vcpus: 1, memory_mib: 4096, disk_bytes: 12000000000, desired: "running", observed: "running", version: 1, sleep_mode: "always_on",
   idle_timeout_seconds: 600, last_activity_at: "2026-12-01T00:00:00Z"};
 
-async function withComputers(action) {
+const exited = {state: "exited", exit_code: 3, signal: null, stdout_bytes: 4, stderr_bytes: 4};
+
+async function withComputers(action, receipt = exited) {
   const requests = [];
   const b64 = (text) => Buffer.from(text).toString("base64");
   const server = http.createServer(async (req, res) => {
@@ -55,10 +57,10 @@ async function withComputers(action) {
     if (req.method === "GET" && path.startsWith("/machines?")) return json({items: [machine]});
     if (path === "/machines/computer/execs") return json({id: "exec", operation_id: "op"});
     if (path === "/operations/op") return json({id: "op", machine_id: "computer", kind: "exec", state: "succeeded", error_code: null});
-    if (path === "/execs/exec") return json({id: "exec", terminal: true});
+    if (path === "/execs/exec") return json({id: "exec", terminal: true, receipt});
     if (path.startsWith("/execs/exec/events")) {
       res.writeHead(200, {"content-type": "text/event-stream"});
-      res.end(`event: exec\ndata: ${JSON.stringify({receipt: {state: "exited", exit_code: 3}, stdout: {data_base64: b64("out\n")}, stderr: {data_base64: b64("err\n")}})}\n\n`);
+      res.end(`event: exec\ndata: ${JSON.stringify({receipt, stdout: {data_base64: b64("out\n")}, stderr: {data_base64: b64("err\n")}})}\n\n`);
       return;
     }
     if (req.method === "PUT" && path.startsWith("/machines/computer/files")) return json({operation_id: "op"});
@@ -70,8 +72,8 @@ async function withComputers(action) {
     res.end(JSON.stringify({error: {code: "not_found"}}));
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  const run = (args) => new Promise(resolve => execFile(process.execPath,
-    [cli, "--api-key", "synthetic-key", "--base-url", `http://127.0.0.1:${server.address().port}`, "computer", ...args],
+  const run = (args, global = []) => new Promise(resolve => execFile(process.execPath,
+    [cli, "--api-key", "synthetic-key", "--base-url", `http://127.0.0.1:${server.address().port}`, ...global, "computer", ...args],
     {timeout: 15000, env: {...process.env, NODE_USE_ENV_PROXY: "0"}},
     (error, stdout, stderr) => resolve({error, stdout, stderr})));
   try { await action(run, requests); }
@@ -99,6 +101,22 @@ test("computer exec prints output and exits with the command's code", async () =
     assert.equal(result.stderr, "err\n");
     assert.deepEqual(requests[0].body, {argv: ["/bin/sh", "-c", "ls -la"], env: {A: "b"}, cwd: "/", timeout_ms: 300000, output_limit_bytes: 1048576});
   });
+});
+
+test("computer exec fails when the command is signaled or times out", async () => {
+  await withComputers(async (run) => {
+    const text = await run(["exec", "computer", "--", "make"]);
+    assert.equal(text.error?.code, 137, text.stderr);
+    assert.match(text.stderr, /Command exited \(signal 9\)\./);
+    const json = await run(["exec", "computer", "--", "make"], ["--json"]);
+    assert.equal(json.error?.code, 137, json.stderr);
+    assert.equal(JSON.parse(json.stdout).signal, 9);
+  }, {...exited, exit_code: null, signal: 9});
+  await withComputers(async (run) => {
+    const result = await run(["exec", "computer", "--", "make"]);
+    assert.equal(result.error?.code, 1, result.stderr);
+    assert.match(result.stderr, /Command timed_out\./);
+  }, {...exited, state: "timed_out", exit_code: 0});
 });
 
 test("computer cp uploads and downloads files", async () => {

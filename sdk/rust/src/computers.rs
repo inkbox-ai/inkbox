@@ -416,7 +416,10 @@ impl ComputersResource {
     pub fn templates(&self) -> Result<ComputerTemplates> {
         Ok(serde_json::from_value(self.http.get(
             "/computers/templates",
-            &[("include_all_harnesses", "true".into())],
+            &[
+                ("include_all_harnesses", "true".into()),
+                ("include_pi", "true".into()),
+            ],
         )?)?)
     }
     /// Read supported allocations without reserving capacity.
@@ -426,9 +429,10 @@ impl ComputersResource {
         )?)
     }
     pub fn hosting_capabilities(&self) -> Result<HostingCapabilities> {
-        Ok(serde_json::from_value(
-            self.http.get("/computers/hosting/capabilities", NO_QUERY)?,
-        )?)
+        Ok(serde_json::from_value(self.http.get(
+            "/computers/hosting/capabilities",
+            &[("include_pi", "true".into())],
+        )?)?)
     }
     /// Check the selected configuration without reserving capacity.
     pub fn hosting_admission(&self, input: &HostingAdmission) -> Result<bool> {
@@ -634,7 +638,9 @@ impl ComputersResource {
             std::thread::sleep(POLL);
         }
     }
-    /// Run a command on a running computer and wait for it to finish.
+    /// Run a command on a running computer and wait for it to finish. Output beyond the
+    /// limit, or output that could not be read in full, is marked truncated.
+    /// `outcome_unknown` means the command may have run.
     pub fn exec(
         &self,
         id: &str,
@@ -662,7 +668,7 @@ impl ComputersResource {
         )?)?;
         let mut result = ComputerExecResult {
             id: started.id.clone(),
-            state: "failed".into(),
+            state: "outcome_unknown".into(),
             exit_code: None,
             signal: None,
             stdout: String::new(),
@@ -671,11 +677,22 @@ impl ComputersResource {
             stderr_truncated: false,
         };
         let deadline = Instant::now() + Duration::from_secs(input.timeout_seconds + 60);
-        if self.settle(&started.operation_id, deadline)?.state != "succeeded" {
+        let operation = self.settle(&started.operation_id, deadline)?;
+        if operation.state != "succeeded" {
+            // An uncertain dispatch may still have run the command.
+            if operation.state == "failed"
+                && operation.error_code.as_deref() != Some("outcome_unknown")
+            {
+                result.state = "failed".into();
+            }
             return Ok(result);
         }
         let exec_path = format!("/computers/execs/{}", path_segment(&started.id));
-        while self.http.get(&exec_path, NO_QUERY)?["terminal"] != Value::Bool(true) {
+        let receipt = loop {
+            let current = self.http.get(&exec_path, NO_QUERY)?;
+            if current["terminal"] == Value::Bool(true) {
+                break current["receipt"].clone();
+            }
             if Instant::now() > deadline {
                 return Err(InkboxError::Timeout(format!(
                     "exec {} did not finish",
@@ -683,29 +700,37 @@ impl ComputersResource {
                 )));
             }
             std::thread::sleep(POLL);
-        }
-        let body = self
-            .http
-            .event_stream(&format!("{exec_path}/events"), None)?
-            .text()?;
-        let (mut stdout, mut stderr, mut receipt) = (Vec::new(), Vec::new(), Value::Null);
-        for event in sse_events(&body)? {
-            stdout.extend(decode(&event["stdout"]));
-            stderr.extend(decode(&event["stderr"]));
-            if event["receipt"].is_object() {
-                receipt = event["receipt"].clone();
+        };
+        let want_out = receipt["stdout_bytes"].as_u64().unwrap_or(0) as usize;
+        let want_err = receipt["stderr_bytes"].as_u64().unwrap_or(0) as usize;
+        let (mut stdout, mut stderr) = (Vec::new(), Vec::new());
+        // The event stream can end early; reread it a bounded number of times.
+        for _ in 0..3 {
+            let body = self
+                .http
+                .event_stream(&format!("{exec_path}/events"), None)?
+                .text()?;
+            stdout.clear();
+            stderr.clear();
+            for event in sse_events(&body)? {
+                stdout.extend(decode(&event["stdout"]));
+                stderr.extend(decode(&event["stderr"]));
+            }
+            if stdout.len() >= want_out && stderr.len() >= want_err {
+                break;
             }
         }
-        result.state = receipt["state"]
-            .as_str()
-            .unwrap_or("outcome_unknown")
-            .into();
+        if let Some(state) = receipt["state"].as_str() {
+            result.state = state.into();
+        }
         result.exit_code = receipt["exit_code"].as_i64().map(|v| v as i32);
         result.signal = receipt["signal"].as_i64().map(|v| v as i32);
+        result.stdout_truncated =
+            receipt["stdout_truncated"].as_bool().unwrap_or(false) || stdout.len() < want_out;
+        result.stderr_truncated =
+            receipt["stderr_truncated"].as_bool().unwrap_or(false) || stderr.len() < want_err;
         result.stdout = String::from_utf8_lossy(&stdout).into_owned();
         result.stderr = String::from_utf8_lossy(&stderr).into_owned();
-        result.stdout_truncated = receipt["stdout_truncated"].as_bool().unwrap_or(false);
-        result.stderr_truncated = receipt["stderr_truncated"].as_bool().unwrap_or(false);
         Ok(result)
     }
     /// Read a whole file from a running computer.
