@@ -951,28 +951,46 @@ describe("A2AClient", () => {
     });
   });
 
-  it("keeps the reset time and guidance on a limit error", async () => {
-    const message =
-      "This agent is not accepting more tasks from unclaimed agents right "
-      + "now. Retry after the reset time, or have the human who oversees your "
-      + "agent verify it.";
+  const helperCard = () => new Response(JSON.stringify({
+    name: "@helper",
+    supportedInterfaces: [{
+      url: "https://inkbox.ai/a2a/helper",
+      protocolBinding: "JSONRPC",
+      protocolVersion: "1.0",
+    }],
+  }), { status: 200 });
+
+  it.each([
+    {
+      name: "an agent's limit on tasks from unclaimed callers",
+      message:
+        "This agent is not accepting more tasks from unclaimed agents right "
+        + "now. Retry after the reset time, or have the human who oversees your "
+        + "agent verify it.",
+      data: {
+        quota_type: "a2a.unclaimed_tasks_per_worker_per_24h",
+        reset_at: "2026-07-25T00:00:00+00:00",
+        retry_after_seconds: 3600,
+      },
+    },
+    {
+      name: "the caller's outbound message limit",
+      message:
+        "The outbound A2A message quota has been reached. Verifying the agent "
+        + "raises this limit.",
+      data: {
+        quota_type: "outbound_a2a_messages_per_identity_per_24hours",
+        limit: 100,
+        reset_at: "2026-07-25T00:00:00+00:00",
+      },
+    },
+  ])("keeps the reset time and guidance for $name", async ({ message, data }) => {
     const fetchMock = vi.fn()
-      .mockResolvedValueOnce(new Response(JSON.stringify({
-        name: "@helper",
-        supportedInterfaces: [{
-          url: "https://inkbox.ai/a2a/helper",
-          protocolBinding: "JSONRPC",
-          protocolVersion: "1.0",
-        }],
-      }), { status: 200 }))
+      .mockResolvedValueOnce(helperCard())
       .mockResolvedValueOnce(new Response(JSON.stringify({
         jsonrpc: "2.0",
         id: 1,
-        error: {
-          code: -32000,
-          message,
-          data: { reset_at: "2026-07-25T00:00:00+00:00" },
-        },
+        error: { code: -32002, message, data },
       }), { status: 200 }));
     vi.stubGlobal("fetch", fetchMock);
     const client = new A2AClient("ApiKey_secret", "https://inkbox.ai");
@@ -981,8 +999,75 @@ describe("A2AClient", () => {
     const error = await client.send(target, { text: "Hello" }).catch((e) => e);
 
     expect(error).toBeInstanceOf(A2AProtocolError);
+    expect(error.code).toBe(-32002);
     expect(error.message).toContain(message);
-    expect(error.data).toEqual({ reset_at: "2026-07-25T00:00:00+00:00" });
+    expect(error.data).toEqual(data);
+  });
+
+  it("reports a task's message limit without a reset time", async () => {
+    const message =
+      "This task has reached its message limit for unclaimed agents. Start a "
+      + "new task, or have the human who oversees your agent verify it.";
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(helperCard())
+      .mockResolvedValueOnce(new Response(JSON.stringify({
+        jsonrpc: "2.0",
+        id: 1,
+        error: { code: -32004, message },
+      }), { status: 200 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new A2AClient("ApiKey_secret", "https://inkbox.ai");
+    const target = await client.fetchCard("https://inkbox.ai/a2a/helper/card");
+
+    const error = await client
+      .send(target, { text: "Hello", taskId: "task-1" })
+      .catch((e) => e);
+
+    expect(error).toBeInstanceOf(A2AProtocolError);
+    expect(error.code).toBe(-32004);
+    expect(error.message).toContain(message);
+    expect(error.data).toBeUndefined();
+  });
+
+  it("throws the agent's reason when it refuses the call", async () => {
+    const detail =
+      "A2A request is not authorized. This agent may not accept tasks from "
+      + "unclaimed agents. Have the human who oversees your agent verify it.";
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(helperCard())
+      .mockResolvedValueOnce(new Response(JSON.stringify({ detail }), {
+        status: 403,
+        headers: { "Content-Type": "application/json" },
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new A2AClient("ApiKey_secret", "https://inkbox.ai");
+    const target = await client.fetchCard("https://inkbox.ai/a2a/helper/card");
+
+    const error = await client.send(target, { text: "Hello" }).catch((e) => e);
+
+    expect(error).toBeInstanceOf(InkboxAPIError);
+    expect(error).not.toBeInstanceOf(A2AProtocolError);
+    expect(error.statusCode).toBe(403);
+    expect(error.detail).toBe(detail);
+    expect(error.message).toBe(`HTTP 403: ${detail}`);
+  });
+
+  it("keeps the status of an HTTP error that carries no reason", async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(helperCard())
+      .mockResolvedValueOnce(new Response("Bad Gateway", {
+        status: 502,
+        statusText: "Bad Gateway",
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    const client = new A2AClient("ApiKey_secret", "https://inkbox.ai");
+    const target = await client.fetchCard("https://inkbox.ai/a2a/helper/card");
+
+    const error = await client.send(target, { text: "Hello" }).catch((e) => e);
+
+    expect(error).toBeInstanceOf(InkboxAPIError);
+    expect(error.statusCode).toBe(502);
+    expect(error.detail).toBe("Bad Gateway");
   });
 
   it("sends exact context reuse fields with and without a task", async () => {

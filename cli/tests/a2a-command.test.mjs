@@ -391,6 +391,55 @@ test("an unclaimed agent key sends, checks, and cancels without an identity look
   assert(!requests.some(({ url }) => url.startsWith("/api/v1/identities")));
 });
 
+test("A2A call prints the reason when the agent refuses an unclaimed caller", async (t) => {
+  const detail =
+    "A2A request is not authorized. This agent may not accept tasks from " +
+    "unclaimed agents. Have the human who oversees your agent verify it.";
+  const { baseUrl, run } = await startServer(t, (request, response) => {
+    if (request.url === "/api/whoami") {
+      response.end(JSON.stringify({
+        auth_type: "api_key",
+        auth_subtype: "api_key.agent_scoped.unclaimed",
+        scope: "agent_identity:11111111-1111-1111-1111-111111111111",
+        organization_id: "org-a",
+      }));
+      return;
+    }
+    if (request.url === "/card") {
+      response.end(JSON.stringify({
+        name: "Researcher",
+        supportedInterfaces: [{
+          url: `http://${request.headers.host}/rpc`,
+          protocolBinding: "JSONRPC",
+          protocolVersion: "1.0",
+        }],
+      }));
+      return;
+    }
+    response.statusCode = 403;
+    response.end(JSON.stringify({ detail }));
+  });
+
+  await assert.rejects(
+    run("a2a", "call", `${baseUrl}/card`, "--text", "Hello"),
+    (error) => {
+      assert.equal(error.code, 1);
+      assert(error.stderr.split("\n").includes(`Error: HTTP 403: ${detail}`));
+      return true;
+    },
+  );
+  await assert.rejects(
+    run("--json", "a2a", "call", `${baseUrl}/card`, "--text", "Hello"),
+    (error) => {
+      const line = error.stderr.split("\n").find((entry) => entry.startsWith("{"));
+      const rendered = JSON.parse(line).error;
+      assert.equal(rendered.statusCode, 403);
+      assert.equal(rendered.detail, detail);
+      return true;
+    },
+  );
+});
+
 test("A2A accept-unclaimed-callers sends the exact setting", async (t) => {
   const settings = {
     enabled: true,

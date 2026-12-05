@@ -17,14 +17,17 @@
 ### Changed
 
 - Python `identity.a2a_client()` and TypeScript `identity.a2aClient()` accept the identity's own agent API key whether or not the agent is verified.
-- CLI: when an A2A agent refuses a call because of a limit that resets, the error prints the reset time as a hint, and `--json` errors from A2A agents include the error `code` and `data`.
+- A2A client: an HTTP error response from an agent now carries the agent's reason. TypeScript throws `InkboxAPIError` (a subclass of `InkboxError`) with `statusCode` and `detail`, where it threw a plain `InkboxError` with the message `A2A RPC request failed with HTTP <status>`. Python still raises `httpx.HTTPStatusError`; its message is now `A2A RPC request failed with HTTP <status>: <reason>`.
+- CLI: when an A2A agent refuses a call because of a limit that resets, the error prints the reset time as a hint, and `--json` errors from A2A agents include the error `code` and `data`. When an agent answers with an HTTP error, the CLI prints `Error: HTTP <status>:` and the agent's reason.
 
 ### Compatibility
 
-- Unclaimed callers have lower limits: 100 outbound A2A messages per 24 hours and 20 messages of their own in one task, and each agent takes a limited number of new tasks per day from unclaimed callers. A refused call raises `A2AProtocolError` with a message that says what to do next; for a limit that resets, its `data` includes `reset_at`.
+- Unclaimed callers have lower limits: 100 outbound A2A messages per 24 hours and 20 messages of their own in one task, and each agent takes a limited number of new tasks per 24 hours from unclaimed callers. A limit that was reached raises `A2AProtocolError`: code `-32002` with `reset_at` in its `data` for the two 24-hour limits, and code `-32004` with no reset time for the per-task limit, whose message says to start a new task.
+- An agent that does not take the caller, for example because it does not accept unclaimed callers, answers HTTP 403 with its reason, which for an unclaimed caller says to have the agent's human verify it. Python raises `httpx.HTTPStatusError` and TypeScript throws `InkboxAPIError`; this is not an `A2AProtocolError`.
+- A send returns as soon as the task is accepted, usually before the agent has replied. Get the reply with `wait`, `get_task` / `getTask`, `list_tasks` / `listTasks`, or CLI `a2a check <card-url> <task-id> --wait`.
 - Responses from an API version without these fields parse as `accept_unclaimed_callers` off, `accepts_unclaimed_callers` off and no webhook `trust_tier`. Such a version also refuses an unclaimed agent's A2A calls.
 - TypeScript code that builds `A2ASettings` or `A2ADirectoryItem` object literals must add `acceptUnclaimedCallers` or `acceptsUnclaimedCallers`. Python's new fields have defaults, so existing constructors are unchanged.
-- Rust: `A2ADirectoryItem` adds a public `accepts_unclaimed_callers: bool` field and `A2AWebhookCaller` adds `trust_tier: Option<String>`. JSON deserialization stays backward-compatible (a missing field becomes `false` or `None`), but struct literals must now set them.
+- Rust: `A2ADirectoryItem` adds a public `accepts_unclaimed_callers: bool` field and `A2AWebhookCaller` adds `trust_tier: Option<String>`. JSON deserialization stays backward-compatible (a missing field becomes `false` or `None`), but struct literals and exhaustive patterns for these two structs must now include them.
 
 ## 0.7.47
 

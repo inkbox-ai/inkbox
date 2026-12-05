@@ -34,12 +34,36 @@ _CALLER_AUTH_SUBTYPES = frozenset({
 
 
 class A2AProtocolError(InkboxError):
-    """A standard A2A JSON-RPC error returned by the remote agent."""
+    """A standard A2A JSON-RPC error returned by the remote agent.
+
+    A limit that was reached arrives this way. An HTTP error response raises
+    ``httpx.HTTPStatusError`` instead.
+    """
 
     def __init__(self, code: int, message: str, data: Any = None) -> None:
         super().__init__(f"A2A error {code}: {message}")
         self.code = code
         self.data = data
+
+
+def _raise_for_rpc_status(response: httpx.Response) -> None:
+    """Raise for an HTTP error response, keeping the agent's reason in the message.
+
+    An agent that will not take the call answers with an HTTP error whose
+    ``detail`` says why.
+    """
+    if response.is_success:
+        return
+    message = f"A2A RPC request failed with HTTP {response.status_code}"
+    try:
+        detail = response.json().get("detail")
+    except Exception:
+        detail = None
+    if isinstance(detail, dict):
+        detail = detail.get("message")
+    if isinstance(detail, str) and detail:
+        message = f"{message}: {detail}"
+    raise httpx.HTTPStatusError(message, request=response.request, response=response)
 
 
 def _canonical_url(value: str) -> str:
@@ -333,7 +357,7 @@ class A2AClient:
         _observe_response(response, self._notice_collector, self._response_observer, allow_body=False)
         if 300 <= response.status_code < 400:
             raise InkboxError("A2A RPC redirects are refused")
-        response.raise_for_status()
+        _raise_for_rpc_status(response)
         payload = response.json()
         if "error" in payload:
             error = payload["error"]
