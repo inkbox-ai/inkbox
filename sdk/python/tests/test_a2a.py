@@ -951,11 +951,71 @@ def test_a2a_client_authenticates_platform_card_and_pins_rpc_key() -> None:
     client.close()
 
 
-def test_a2a_limit_error_keeps_reset_time_and_guidance() -> None:
+def _helper_target() -> A2AResolvedTarget:
+    return A2AResolvedTarget(
+        card_url="https://inkbox.ai/a2a/helper/card",
+        rpc_url="https://inkbox.ai/a2a/helper",
+        protocol_version="1.0",
+        card=MagicMock(),
+        credential="ApiKey_secret",
+    )
+
+
+@pytest.mark.parametrize(
+    ("message", "data"),
+    [
+        (
+            "This agent is not accepting more tasks from unclaimed agents right "
+            "now. Retry after the reset time, or have the human who oversees "
+            "your agent verify it.",
+            {
+                "quota_type": "a2a.unclaimed_tasks_per_worker_per_24h",
+                "reset_at": "2026-07-25T00:00:00+00:00",
+                "retry_after_seconds": 3600,
+            },
+        ),
+        (
+            "The outbound A2A message quota has been reached. Verifying the "
+            "agent raises this limit.",
+            {
+                "quota_type": "outbound_a2a_messages_per_identity_per_24hours",
+                "limit": 100,
+                "reset_at": "2026-07-25T00:00:00+00:00",
+            },
+        ),
+    ],
+)
+def test_a2a_limit_error_keeps_reset_time_and_guidance(
+    message: str,
+    data: dict[str, object],
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json={
+                "jsonrpc": "2.0",
+                "id": 1,
+                "error": {"code": -32002, "message": message, "data": data},
+            },
+        )
+
+    client = A2AClient(api_key="ApiKey_secret", platform_base_url="https://inkbox.ai")
+    client._client.close()
+    client._client = httpx.Client(transport=httpx.MockTransport(handler))
+
+    with pytest.raises(A2AProtocolError) as raised:
+        client.send(_helper_target(), text="Hello")
+
+    assert raised.value.code == -32002
+    assert message in str(raised.value)
+    assert raised.value.data == data
+    client.close()
+
+
+def test_a2a_message_limit_error_has_no_reset_time() -> None:
     message = (
-        "This agent is not accepting more tasks from unclaimed agents right "
-        "now. Retry after the reset time, or have the human who oversees your "
-        "agent verify it."
+        "This task has reached its message limit for unclaimed agents. Start "
+        "a new task, or have the human who oversees your agent verify it."
     )
 
     def handler(request: httpx.Request) -> httpx.Response:
@@ -964,30 +1024,56 @@ def test_a2a_limit_error_keeps_reset_time_and_guidance() -> None:
             json={
                 "jsonrpc": "2.0",
                 "id": 1,
-                "error": {
-                    "code": -32000,
-                    "message": message,
-                    "data": {"reset_at": "2026-07-25T00:00:00+00:00"},
-                },
+                "error": {"code": -32004, "message": message},
             },
         )
 
     client = A2AClient(api_key="ApiKey_secret", platform_base_url="https://inkbox.ai")
     client._client.close()
     client._client = httpx.Client(transport=httpx.MockTransport(handler))
-    target = A2AResolvedTarget(
-        card_url="https://inkbox.ai/a2a/helper/card",
-        rpc_url="https://inkbox.ai/a2a/helper",
-        protocol_version="1.0",
-        card=MagicMock(),
-        credential="ApiKey_secret",
-    )
 
     with pytest.raises(A2AProtocolError) as raised:
-        client.send(target, text="Hello")
+        client.send(_helper_target(), text="Hello", task_id="task-1")
 
+    assert raised.value.code == -32004
     assert message in str(raised.value)
-    assert raised.value.data == {"reset_at": "2026-07-25T00:00:00+00:00"}
+    assert raised.value.data is None
+    client.close()
+
+
+def test_a2a_refused_call_raises_http_error_with_the_reason() -> None:
+    detail = (
+        "A2A request is not authorized. This agent may not accept tasks from "
+        "unclaimed agents. Have the human who oversees your agent verify it."
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(403, json={"detail": detail})
+
+    client = A2AClient(api_key="ApiKey_secret", platform_base_url="https://inkbox.ai")
+    client._client.close()
+    client._client = httpx.Client(transport=httpx.MockTransport(handler))
+
+    with pytest.raises(httpx.HTTPStatusError) as raised:
+        client.send(_helper_target(), text="Hello")
+
+    assert str(raised.value) == f"A2A RPC request failed with HTTP 403: {detail}"
+    assert raised.value.response.status_code == 403
+    client.close()
+
+
+def test_a2a_http_error_without_a_reason_keeps_the_status() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(502, text="Bad Gateway")
+
+    client = A2AClient(api_key="ApiKey_secret", platform_base_url="https://inkbox.ai")
+    client._client.close()
+    client._client = httpx.Client(transport=httpx.MockTransport(handler))
+
+    with pytest.raises(httpx.HTTPStatusError) as raised:
+        client.send(_helper_target(), text="Hello")
+
+    assert str(raised.value) == "A2A RPC request failed with HTTP 502"
     client.close()
 
 
