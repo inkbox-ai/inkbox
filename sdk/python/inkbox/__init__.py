@@ -164,6 +164,7 @@ from inkbox.exceptions import (
     RecipientBlockedError,
     RedundantContactAccessGrantError,
     StorageLimitExceededError,
+    UrlManagementOwnerOnlyError,
 )
 
 # Mail types
@@ -283,6 +284,7 @@ from inkbox.identities.types import (
     IdentityPhoneNumberCreateOptions,
     IdentityPhoneNumber,
     IdentityTunnelCreateOptions,
+    UrlManagement,
 )
 
 # Contacts types
@@ -453,6 +455,9 @@ from inkbox.webhooks import (
     A2AWebhookData,
     A2AWebhookEventType,
     A2AWebhookPayload,
+    ComputerWebhookData,
+    ComputerWebhookEventType,
+    ComputerWebhookPayload,
     CallDirectionWire,
     CallEndedWebhookData,
     CallEndedWebhookPayload,
@@ -750,6 +755,7 @@ __all__ = [
     "RecipientBlockedError",
     "RedundantContactAccessGrantError",
     "StorageLimitExceededError",
+    "UrlManagementOwnerOnlyError",
     # Mail types
     "ContactRuleStatus",
     "Domain",
@@ -857,6 +863,7 @@ __all__ = [
     "IdentityPhoneNumberCreateOptions",
     "IdentityPhoneNumber",
     "IdentityTunnelCreateOptions",
+    "UrlManagement",
     # Contacts types
     "Contact",
     "ContactSlackAccount",
@@ -1000,6 +1007,9 @@ __all__ = [
     "A2AWebhookData",
     "A2AWebhookEventType",
     "A2AWebhookPayload",
+    "ComputerWebhookData",
+    "ComputerWebhookEventType",
+    "ComputerWebhookPayload",
     "CallDirectionWire",
     "CallEndedWebhookData",
     "CallEndedWebhookPayload",

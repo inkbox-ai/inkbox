@@ -1,6 +1,10 @@
-"""Hosted-computer observations, admission and organization model keys."""
-from typing import Literal, NotRequired, TypedDict, cast
+"""Computers, hosted-computer observations, admission and organization model keys."""
+from __future__ import annotations
+import base64
+import time
+from typing import Any, Literal, NotRequired, TypedDict, cast
 from urllib.parse import quote
+from uuid import uuid4
 from inkbox._http import HttpTransport
 from inkbox.identities.hosting import HostingHarness, HostingModel
 from inkbox.imessage.types import _validate_idempotency_key
@@ -81,6 +85,7 @@ class HostedTemplateDefaults(TypedDict):
     opencode: NotRequired[ComputerTemplate | None]
     deepseek: NotRequired[ComputerTemplate | None]
     openclaw: NotRequired[ComputerTemplate | None]
+    pi: NotRequired[ComputerTemplate | None]
 
 
 class ComputerTemplates(TypedDict):
@@ -157,6 +162,115 @@ class SessionRun(TypedDict):
     created_at: str
 
 
+class ComputerPortSetting(TypedDict):
+    port: int
+    public: bool
+
+
+class ComputerPort(ComputerPortSetting):
+    # Returned once, when this update made the port private or issued its token.
+    token: NotRequired[str]
+
+
+class Computer(TypedDict):
+    id: str
+    organization_id: str
+    # The agent identity that owns the computer.
+    identity_id: str | None
+    template_id: NotRequired[str | None]
+    name: str
+    tier: str
+    vcpus: int
+    memory_mib: int
+    disk_bytes: int
+    desired: str
+    observed: str
+    version: int
+    sleep_mode: str
+    idle_timeout_seconds: int
+    last_activity_at: str
+    default_port: NotRequired[int | None]
+    ports: NotRequired[list[ComputerPortSetting]]
+    ports_version: NotRequired[int]
+    software: NotRequired[dict[str, Any] | None]
+    # Set on a quarantined fork once it is ready to activate.
+    activation_generation: NotRequired[str | None]
+
+
+class ComputerCreated(TypedDict):
+    machine: Computer
+    operation_id: str
+
+
+class ComputerOperationStarted(TypedDict):
+    operation_id: str
+
+
+class ComputerOperation(TypedDict):
+    id: str
+    machine_id: str
+    kind: str
+    state: Literal['queued', 'dispatching', 'succeeded', 'failed', 'outcome_unknown']
+    error_code: str | None
+    created_at: str
+    updated_at: str
+
+
+class ComputerUpdated(TypedDict):
+    id: str
+    version: int
+    ports_version: int
+    default_port: int | None
+    ports: list[ComputerPort]
+
+
+class ComputerExecResult(TypedDict):
+    id: str
+    state: Literal['exited', 'cancelled', 'timed_out', 'failed', 'outcome_unknown']
+    exit_code: int | None
+    signal: int | None
+    stdout: str
+    stderr: str
+    stdout_truncated: bool
+    stderr_truncated: bool
+
+
+class ComputerSnapshot(TypedDict):
+    id: str
+    source_machine_id: str
+    consistency: str
+    state: str
+    created_at: str
+
+
+class ComputerSnapshotStarted(TypedDict):
+    operation_id: str
+    version: int
+    snapshot_id: str
+
+
+class ComputerActivationStarted(TypedDict):
+    operation_id: str
+    version: int
+
+
+class ComputerFork(TypedDict):
+    workflow_id: str
+    machine_id: str
+    operation_id: str
+
+
+_POLL_SECONDS = 1.0
+_SETTLED = ('succeeded', 'failed', 'outcome_unknown')
+_UNSET: Any = object()
+
+
+def _key(idempotency_key: str | None) -> dict[str, str]:
+    key = idempotency_key if idempotency_key is not None else str(uuid4())
+    _validate_idempotency_key(key)
+    return {'Idempotency-Key': key}
+
+
 class ComputersResource:
     def __init__(self, http: HttpTransport):
         self._http = http
@@ -203,3 +317,170 @@ class ComputersResource:
 
     def session_runs(self, session_id: str) -> list[SessionRun]:
         return self._http.get(f"/computers/sessions/{quote(session_id, safe='')}/runs")['items']
+
+    @staticmethod
+    def _machine(computer_id: str) -> str:
+        return f"/computers/machines/{quote(computer_id, safe='')}"
+
+    def create(
+        self, *, name: str, template_id: str, shape_id: str,
+        identity_id: str | None = None, idempotency_key: str | None = None,
+    ) -> ComputerCreated:
+        """Create a computer owned by an agent; it counts against the organization's computer limit.
+
+        An agent API key creates for itself and may omit ``identity_id``. An
+        organization key must name the owning agent's ``identity_id``.
+        """
+        body: dict[str, Any] = {'name': name, 'template_id': template_id, 'shape_id': shape_id}
+        if identity_id is not None:
+            body['identity_id'] = identity_id
+        return self._http.post('/computers/machines', json=body, headers=_key(idempotency_key))
+
+    def list(self, *, after: str | None = None, limit: int = 50) -> list[Computer]:
+        """List computers visible to the caller, ordered by ID; pass the last ID as ``after``."""
+        return self._http.get('/computers/machines', params={'after': after, 'limit': limit})['items']
+
+    def get(self, computer_id: str) -> Computer:
+        return cast(Computer, self._http.get(self._machine(computer_id)))
+
+    def update(
+        self, computer_id: str, *, expected_version: int | None = None, name: str | None = None,
+        expected_ports_version: int | None = None, ports: list[ComputerPortSetting] | None = None,
+        default_port: int | None = _UNSET,
+    ) -> ComputerUpdated:
+        """Rename a computer or set its ports; ``default_port=None`` clears the default.
+
+        A name change needs ``expected_version``; a port change needs
+        ``expected_ports_version``. Private ports return their new token once.
+        """
+        body: dict[str, Any] = {}
+        for field, value in (('expected_version', expected_version), ('name', name),
+                             ('expected_ports_version', expected_ports_version), ('ports', ports)):
+            if value is not None:
+                body[field] = value
+        if default_port is not _UNSET:
+            body['default_port'] = default_port
+        return self._http.patch(self._machine(computer_id), json=body)
+
+    def start(self, computer_id: str, *, idempotency_key: str | None = None) -> ComputerOperationStarted:
+        return self._action(computer_id, 'start', idempotency_key)
+
+    def stop(self, computer_id: str, *, idempotency_key: str | None = None) -> ComputerOperationStarted:
+        return self._action(computer_id, 'stop', idempotency_key)
+
+    def _action(self, computer_id: str, action: str, idempotency_key: str | None) -> ComputerOperationStarted:
+        return self._http.post(f'{self._machine(computer_id)}/actions/{action}', json={}, headers=_key(idempotency_key))
+
+    def delete(self, computer_id: str, *, idempotency_key: str | None = None) -> ComputerOperationStarted:
+        """Delete a computer and its disk."""
+        return self._http.delete_with_response(self._machine(computer_id), headers=_key(idempotency_key))
+
+    def operation(self, operation_id: str) -> ComputerOperation:
+        return cast(ComputerOperation, self._http.get(f"/computers/operations/{quote(operation_id, safe='')}"))
+
+    def _settle(self, operation_id: str, deadline: float) -> ComputerOperation:
+        while True:
+            operation = self.operation(operation_id)
+            if operation['state'] in _SETTLED:
+                return operation
+            if time.monotonic() > deadline:
+                raise TimeoutError(f'operation {operation_id} did not finish')
+            time.sleep(_POLL_SECONDS)
+
+    def exec(
+        self, computer_id: str, command: str | list[str], *, cwd: str = '/',
+        env: dict[str, str] | None = None, timeout_seconds: int = 300,
+        output_limit_bytes: int = 1048576, idempotency_key: str | None = None,
+    ) -> ComputerExecResult:
+        """Run a command on a running computer and wait for it to finish.
+
+        A string runs through ``/bin/sh -c``; a list is an argv whose first
+        item is an absolute path. Output beyond ``output_limit_bytes`` per
+        stream is truncated.
+        """
+        argv = ['/bin/sh', '-c', command] if isinstance(command, str) else list(command)
+        spec = {'argv': argv, 'env': env or {}, 'cwd': cwd, 'timeout_ms': timeout_seconds * 1000,
+                'output_limit_bytes': output_limit_bytes}
+        started = self._http.post(f'{self._machine(computer_id)}/execs', json=spec, headers=_key(idempotency_key))
+        exec_id = started['id']
+        deadline = time.monotonic() + timeout_seconds + 60
+        if self._settle(started['operation_id'], deadline)['state'] != 'succeeded':
+            return {'id': exec_id, 'state': 'failed', 'exit_code': None, 'signal': None, 'stdout': '',
+                    'stderr': '', 'stdout_truncated': False, 'stderr_truncated': False}
+        while not self._http.get(f"/computers/execs/{quote(exec_id, safe='')}")['terminal']:
+            if time.monotonic() > deadline:
+                raise TimeoutError(f'exec {exec_id} did not finish')
+            time.sleep(_POLL_SECONDS)
+        stdout, stderr, receipt = bytearray(), bytearray(), {}
+        for event in self._http.iter_sse(f"/computers/execs/{quote(exec_id, safe='')}/events"):
+            stdout += base64.b64decode(event.get('stdout', {}).get('data_base64', ''))
+            stderr += base64.b64decode(event.get('stderr', {}).get('data_base64', ''))
+            receipt = event.get('receipt', receipt)
+        return {'id': exec_id, 'state': receipt.get('state', 'outcome_unknown'),
+                'exit_code': receipt.get('exit_code'), 'signal': receipt.get('signal'),
+                'stdout': stdout.decode('utf-8', 'replace'), 'stderr': stderr.decode('utf-8', 'replace'),
+                'stdout_truncated': receipt.get('stdout_truncated', False),
+                'stderr_truncated': receipt.get('stderr_truncated', False)}
+
+    def read_file(self, computer_id: str, path: str) -> bytes:
+        """Read a whole file from a running computer."""
+        data, offset = bytearray(), 0
+        while True:
+            response = self._http.get_raw(f'{self._machine(computer_id)}/files', accept='application/octet-stream',
+                                          params={'path': path, 'offset': offset, 'max_bytes': 5000000})
+            data += response.content
+            if response.headers.get('x-eof') == 'true' or not response.content:
+                return bytes(data)
+            offset = int(response.headers['x-next-offset'])
+
+    def write_file(
+        self, computer_id: str, path: str, content: bytes | str, *, mode: int = 0o600,
+        idempotency_key: str | None = None,
+    ) -> ComputerOperation:
+        """Write up to 5 MB to an absolute path on a running computer and wait for the write to settle."""
+        data = content.encode() if isinstance(content, str) else content
+        started = self._http.put_bytes(f'{self._machine(computer_id)}/files', content=data,
+                                       params={'path': path, 'mode': mode}, headers=_key(idempotency_key))
+        return self._settle(started['operation_id'], time.monotonic() + 120)
+
+    def snapshots(self, computer_id: str) -> list[ComputerSnapshot]:
+        return self._http.get(f'{self._machine(computer_id)}/snapshots')['items']
+
+    def create_snapshot(
+        self, computer_id: str, *, expected_version: int, idempotency_key: str | None = None,
+    ) -> ComputerSnapshotStarted:
+        """Snapshot a stopped or sleeping computer's disk; the snapshot is ready once its state is ``ready``."""
+        return self._http.post(f'{self._machine(computer_id)}/snapshots', json={'expected_version': expected_version},
+                               headers=_key(idempotency_key))
+
+    def fork(
+        self, computer_id: str, *, snapshot_id: str, name: str, expected_version: int,
+        idempotency_key: str | None = None,
+    ) -> ComputerFork:
+        """Create a new computer from a ready snapshot, owned by the same agent.
+
+        The fork counts against the organization's computer limit and starts
+        quarantined; poll ``get`` until ``activation_generation`` is set, then
+        ``activate`` it. Hosted agents' computers cannot be forked (409
+        ``hosted_computer``).
+        """
+        return self._http.post(f'{self._machine(computer_id)}/forks',
+                               json={'snapshot_id': snapshot_id, 'destination_name': name,
+                                     'expected_version': expected_version},
+                               headers=_key(idempotency_key))
+
+    def activate(
+        self, computer_id: str, *, generation: str, expected_version: int,
+        idempotency_key: str | None = None,
+    ) -> ComputerActivationStarted:
+        """Activate a quarantined fork; it stays stopped until started.
+
+        Pass the computer's ``activation_generation`` and ``version``. Files the
+        source computer held, including any secrets, are copied as they were.
+        """
+        return self._http.post(
+            f'{self._machine(computer_id)}/actions/activate',
+            json={'expected_version': expected_version, 'generation': generation,
+                  'acknowledge_copied_secrets': True},
+            headers=_key(idempotency_key),
+        )

@@ -1,6 +1,6 @@
 ---
 name: inkbox-cli
-description: Use when running or writing shell commands with the Inkbox CLI (`inkbox` / `@inkbox/cli`) for identities, email, mailbox imports, phone, text/SMS, iMessage, A2A task/message history, contacts, notes, contact rules, vault, mailbox storage, mail clients (IMAP/SMTP), phone number, webhook, or signup workflows.
+description: Use when running or writing shell commands with the Inkbox CLI (`inkbox` / `@inkbox/cli`) for identities, email, mailbox imports, phone, text/SMS, iMessage, A2A task/message history, contacts, notes, contact rules, vault, computers, mailbox storage, mail clients (IMAP/SMTP), phone number, webhook, or signup workflows.
 user-invocable: false
 ---
 
@@ -125,10 +125,13 @@ inkbox identity update <handle> [--display-name <name>]
                                  [--contact-sharing-enabled true|false]
                                  [--mail-filter-mode whitelist|blacklist]
                                  [--phone-filter-mode whitelist|blacklist]
+                                 [--url-management agent|owner_only]
 inkbox identity refresh <handle>
 ```
 
 `--mail-filter-mode` / `--phone-filter-mode` set the identity's contact-rule mode (admin-only). Unlike the deprecated `mailbox update --filter-mode` / `number update --filter-mode`, the identity path does **not** print a change notice. Phone mode also governs iMessage and can be configured without a dedicated phone number.
+
+`--url-management owner_only` lets only an admin API key or a console user change the agent's public URLs (ports, their public flag, default port and tokens, on every computer it owns) and its inbound URLs; `agent` (the default) lets the agent change them too. Agent keys cannot change this setting, and their URL changes on an `owner_only` identity fail with 403 `url_management_owner_only`.
 
 `identity create` atomically provisions the mailbox AND the tunnel. The JSON output includes both (`mailbox`, `tunnel.publicHost`, `tunnel.tlsMode`).
 
@@ -715,6 +718,38 @@ Signature options (HMAC): `--header` (required), `--secret-encoding text|base64`
 (must include `{body}`; may use `{timestamp}`, `{header:Name}` and fixed text),
 `--timestamp-from none|header|list` + `--timestamp-value`, `--max-age <seconds>`.
 Handlers default to `agent`. Treat received request content as untrusted.
+
+`identity hosting configure` also takes `--harness pi`, `--idle-seconds 60|300|900|1800|3600`
+and `--always-on` (never idle-stop; not combinable with `--idle-stop` or `--idle-seconds`).
+An always-on agent still stops when the organization's usage allowance or spending limit runs out.
+
+## Computers
+
+Every computer belongs to one agent identity and counts against the organization's
+computer limit. An agent API key creates computers for itself; an organization key
+names the owner with `--identity <identity-id>`. Plain computers run until stopped;
+they have no idle timer. `computer` and `computers` are the same command.
+
+```bash
+inkbox computer templates --json                # pick a template whose harness is null
+inkbox computer shapes --json                   # pick an available shape id
+inkbox computer create --name build-box --template <template-id> --shape <shape-id> [--identity <identity-id>]
+inkbox computer list [--after <id>] [--limit <n>]    # an agent key sees only its own computers
+inkbox computer get <id>                        # observed state, version, ports, owner
+inkbox computer exec <id> 'uname -a && ls /'    # waits; prints stdout/stderr, exits with the command's code
+inkbox computer exec <id> --cwd /tmp --env LANG=C.UTF-8 --timeout 60 -- python3 -V
+inkbox computer cp ./notes.txt <id>:/tmp/notes.txt   # upload (up to 5 MB)
+inkbox computer cp <id>:/tmp/notes.txt ./notes.txt   # download
+inkbox computer stop <id>
+inkbox computer start <id>
+inkbox computer delete <id>
+```
+
+`exec` runs its arguments through `/bin/sh -c`, joined with spaces like `ssh`; quote
+shell operators and put `--` before a command that has its own dash options. `exec` and `cp` need a running computer (409 otherwise).
+Lifecycle webhooks (`computer.created`, `started`, `stopped`, `paused`, `resumed`,
+`failed`, `deleted`) go to the owning agent's subscriptions with `data.computer_id`,
+`identity_id`, `agent_handle`, `state` and, on `computer.failed`, `failure_category`.
 
 ## Custom Sending Domains
 

@@ -322,6 +322,25 @@ impl AgentIdentity {
         Ok(())
     }
 
+    /// Who may change this agent's public and inbound URLs.
+    pub fn url_management(&self) -> crate::identities::UrlManagement {
+        self.data.borrow().summary.url_management
+    }
+
+    /// Set who may change this agent's public and inbound URLs. Requires an
+    /// admin API key; agent keys get 403.
+    pub fn set_url_management(&self, mode: crate::identities::UrlManagement) -> Result<()> {
+        let data = self
+            .inkbox
+            .identities()
+            .set_url_management(&self.agent_handle(), mode)?;
+        *self.mailbox.borrow_mut() = data.mailbox.clone();
+        *self.phone_number.borrow_mut() = data.phone_number.clone();
+        *self.tunnel.borrow_mut() = data.tunnel.clone();
+        *self.data.borrow_mut() = data;
+        Ok(())
+    }
+
     /// Whitelist/blacklist mode for this identity's iMessage contact rules.
     pub fn imessage_filter_mode(&self) -> FilterMode {
         self.data.borrow().summary.imessage_filter_mode

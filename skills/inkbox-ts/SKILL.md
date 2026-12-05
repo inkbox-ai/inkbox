@@ -1,6 +1,6 @@
 ---
 name: inkbox-ts
-description: Use when writing TypeScript or JavaScript code that imports from `@inkbox/sdk`, uses `npm install @inkbox/sdk`, or when adding email, mailbox imports, phone, text/SMS, iMessage, A2A task/message history, contacts, notes, contact rules, vault, tunnels, mailbox storage, mail clients (IMAP/SMTP), or agent identity features using the Inkbox TypeScript SDK.
+description: Use when writing TypeScript or JavaScript code that imports from `@inkbox/sdk`, uses `npm install @inkbox/sdk`, or when adding email, mailbox imports, phone, text/SMS, iMessage, A2A task/message history, contacts, notes, contact rules, vault, tunnels, computers, mailbox storage, mail clients (IMAP/SMTP), or agent identity features using the Inkbox TypeScript SDK.
 user-invocable: false
 ---
 
@@ -1490,6 +1490,67 @@ await inkbox.inbound.replayEvent("my-agent", src.id, event.id);
 
 Signature settings are one generic HMAC check: `header` (required), `secretEncoding` (`text`/`base64`; base64 ignores a leading `whsec_`), `format` (`whole`/`prefix`/`list`) with `formatValue` (prefix such as `sha256=` or list key such as `v1`), `algorithm` (`sha256`/`sha1`/`sha512`), `encoding` (`hex`/`base64`), `signedContent` (must include `{body}`; may use `{timestamp}`, `{header:Name}` and fixed text), `timestampFrom` (`none`/`header`/`list`) with `timestampValue`, and `maxAgeSeconds`. Secrets are never returned. Test settings without saving: `inkbox.inbound.checkSignature("my-agent", { signature, headers, body })` or `{ sourceId: src.id, ... }`; returns `verified` and `reason`.
 
+Hosted agents sleep after `idleTimeoutSeconds` of inactivity (60, 300, 900, 1800 or 3600) or stay always on with `idleStopEnabled: false`. An always-on agent still stops when the organization's usage allowance or spending limit runs out.
+
+The identity's `urlManagement` decides who may change its public URLs (ports, their public flag, default port and tokens, on every computer it owns) and its inbound URLs: `"agent"` (default) or `"owner_only"`. Only an admin API key or a console user can set it (`await identity.update({ urlManagement: "owner_only" })`). Agent-key URL changes on an `owner_only` identity throw `UrlManagementOwnerOnlyError` (403).
+
+## Computers
+
+Every computer belongs to one agent identity and counts against the organization's computer limit. An agent API key creates computers for itself; an organization key names the owner with `identityId`. Plain computers run until stopped; they have no idle timer. Mutating calls take an optional idempotency key (a new one is generated when omitted); reuse a key to retry the same request safely. Responses use the API's snake_case fields.
+
+```typescript
+const computers = inkbox.computers;
+const template = (await computers.templates()).items.find((t) => t.harness === null)!.id;
+const shape = (await computers.shapes()).items.find((s) => s.available)!.id;
+const { machine } = await computers.create({ name: "build-box", templateId: template, shapeId: shape });
+while ((await computers.get(machine.id)).observed !== "running") {
+  await new Promise((r) => setTimeout(r, 2000));
+}
+
+const result = await computers.exec(machine.id, "uname -a && ls /", { timeoutSeconds: 60 }); // waits for the command
+result.exit_code; result.stdout; result.stderr;                                              // also state, *_truncated
+await computers.exec(machine.id, ["/usr/bin/env", "python3", "-V"], { cwd: "/tmp", env: { LANG: "C.UTF-8" } });
+
+await computers.writeFile(machine.id, "/tmp/notes.txt", "hello\n"); // up to 5 MB; waits for the write
+const data = await computers.readFile(machine.id, "/tmp/notes.txt"); // Uint8Array
+
+const current = await computers.get(machine.id);
+await computers.update(machine.id, { expectedVersion: current.version, name: "renamed" });
+await computers.update(machine.id, {
+  expectedPortsVersion: current.ports_version, ports: [{ port: 8080, public: false }], defaultPort: 8080,
+}); // private ports return a token once
+await computers.stop(machine.id);
+await computers.start(machine.id);
+await computers.list();                                              // an agent key sees only its own computers
+await computers.delete(machine.id);
+```
+
+A string command runs through `/bin/sh -c`; an array is an argv whose first item is an absolute path. `exec`, `readFile` and `writeFile` need a running computer (409 otherwise). A failed start returns `state === "failed"`. Hosted agents' computers cannot be forked (409 `hosted_computer`).
+
+Fork a stopped computer (owner agent key or organization key). The fork has the same owner, counts against the limit, and starts quarantined until you activate it:
+
+```typescript
+const wait = () => new Promise((r) => setTimeout(r, 2000));
+const src = await computers.get(machine.id);                       // must be stopped
+const snap = await computers.createSnapshot(src.id, { expectedVersion: src.version });
+while (["queued", "dispatching"].includes((await computers.operation(snap.operation_id)).state)) await wait();
+// then check snapshots(src.id) shows it "ready"
+const fork = await computers.fork(src.id, {
+  snapshotId: snap.snapshot_id, name: "build-box-copy", expectedVersion: (await computers.get(src.id)).version,
+});
+let child = await computers.get(fork.machine_id);
+while (child.observed !== "quarantined" || !child.activation_generation) {
+  await wait();
+  child = await computers.get(fork.machine_id);
+}
+await computers.activate(child.id, { generation: child.activation_generation!, expectedVersion: child.version });
+await computers.start(child.id);                                   // activation leaves it stopped
+```
+
+Activation acknowledges that files from the source, including any secrets, were copied as they were.
+
+Lifecycle webhooks (`computer.created`, `started`, `stopped`, `paused`, `resumed`, `failed`, `deleted`) go to the owning agent's subscriptions as `ComputerWebhookPayload`: `{ id, event_type, timestamp, data: { computer_id, identity_id, agent_handle, state, failure_category } }`. `failure_category` is set only on `computer.failed`. Hosted agents can use these as trigger events.
+
 ## Error Handling
 
 ```typescript
@@ -1515,6 +1576,7 @@ try {
 
 - `DuplicateContactRuleError` — 409 when creating a contact rule with an already-taken `(matchType, matchTarget)` on the same resource. Exposes `.existingRuleId: string`.
 - `RedundantContactAccessGrantError` — 409 when an identity-viewer grant is redundant (e.g. a specific viewer on top of an active wildcard). Exposes `.error` and `.detailMessage`.
+- `UrlManagementOwnerOnlyError`: 403 when an agent key changes a public or inbound URL on an identity whose `urlManagement` is `"owner_only"`.
 - `StorageLimitExceededError` — 402 when a send / reply-all / forward would push the mailbox past its plan storage cap. Exposes `.message` (also as `.detailMessage`), `.upgradeUrl`, and `.limitBytes`. Delete messages or threads to free space (immediate), or upgrade. A `402` whose `detail` is a plain string stays a plain `InkboxAPIError`.
 
 ## Key Conventions

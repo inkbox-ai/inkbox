@@ -1,4 +1,4 @@
-export type HostingHarness = "codex" | "hermes" | "claude_code" | "opencode" | "deepseek" | "openclaw";
+export type HostingHarness = "codex" | "hermes" | "claude_code" | "opencode" | "deepseek" | "openclaw" | "pi";
 export type HostingModel = "gpt-6-luna" | "gpt-6.1-terra" | "gpt-6.1-sol" | "gpt-6-astra" | "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5" | "claude-fable-5-2" | "deepseek-flash" | "deepseek-v4-pro";
 
 /** Generation-checked partial command: omitted settings stay unchanged.
@@ -21,9 +21,9 @@ export interface HostingUpdate {
   followDefaults?: boolean;
   credentialBindingId?: string | null;
   /** Inactivity timeout; new agents default to 60 seconds. */
-  idleTimeoutSeconds?: 60 | 300;
-  /** Automatic idle shutdown is required. */
-  idleStopEnabled?: true;
+  idleTimeoutSeconds?: 60 | 300 | 900 | 1800 | 3600;
+  /** False keeps the agent always on; usage limits still stop it. */
+  idleStopEnabled?: boolean;
   resetInstructions?: boolean;
 }
 

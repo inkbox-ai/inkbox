@@ -443,6 +443,21 @@ impl IdentitiesResource {
         AgentIdentityData::from_value(data)
     }
 
+    /// Set who may change the agent's public and inbound URLs. Requires an
+    /// admin API key; agent keys get 403.
+    pub fn set_url_management(
+        &self,
+        agent_handle: &str,
+        mode: crate::identities::UrlManagement,
+    ) -> Result<AgentIdentityData> {
+        let body = serde_json::json!({ "url_management": mode });
+        let data = self
+            .http
+            .patch(&format!("/{agent_handle}"), &body)
+            .map_err(map_identity_conflict_error)?;
+        AgentIdentityData::from_value(data)
+    }
+
     /// Toggle automatic name and optional photo sharing for an attached
     /// dedicated iMessage line.
     pub fn set_contact_sharing_enabled(
@@ -799,6 +814,36 @@ mod tests {
 
         mock.assert();
         assert!(!data.contact_sharing_enabled);
+    }
+
+    #[test]
+    fn url_management_defaults_to_agent_and_updates_with_its_own_call() {
+        let server = MockServer::start();
+        let mut response = identity_list_detail_json();
+        assert_eq!(
+            AgentIdentityData::from_value(response.clone())
+                .unwrap()
+                .url_management,
+            crate::identities::UrlManagement::Agent
+        );
+        response["url_management"] = json!("owner_only");
+        let mock = server.mock(|when, then| {
+            when.method(httpmock::Method::PATCH)
+                .path("/api/v1/identities/support-bot")
+                .json_body(json!({ "url_management": "owner_only" }));
+            then.status(200).json_body(response);
+        });
+
+        let data = client(&server)
+            .identities()
+            .set_url_management("support-bot", crate::identities::UrlManagement::OwnerOnly)
+            .unwrap();
+
+        mock.assert();
+        assert_eq!(
+            data.url_management,
+            crate::identities::UrlManagement::OwnerOnly
+        );
     }
 
     #[test]

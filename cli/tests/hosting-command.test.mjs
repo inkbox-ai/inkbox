@@ -112,12 +112,12 @@ test("conflicting hosting options and invalid generations fail before a request"
       ["--expected-generation", "9007199254740992"],
       ["--expected-generation", "1", "--idle-seconds", "59"],
       ["--expected-generation", "1", "--idle-seconds", "600"],
-      ["--expected-generation", "1", "--idle-seconds", "1800"],
+      ["--expected-generation", "1", "--idle-seconds", "120"],
       ["--expected-generation", "1", "--size", "small"],
       ["--expected-generation", "1", "--size", "large"],
       ["--expected-generation", "1", "--idle-seconds", "301"],
       ["--expected-generation", "1", "--idle-seconds", "86400"],
-      ["--expected-generation", "1", "--always-on"],
+      ["--expected-generation", "1", "--always-on", "--idle-stop"],
       ["--expected-generation", "1", "--default-model", "gpt-5.4"],
     ]) {
       const result = await run(["configure", "example", ...args]);
@@ -316,4 +316,17 @@ test("invalid port settings fail before a request", async () => {
     ]) assert.ok((await run(args)).error, args.join(" "));
     assert.equal(requests.length, 0);
   }, () => portsView);
+});
+
+test("hosting configuration keeps a pi agent always on or sets a longer idle timeout", async () => {
+  await withApi(async (run, requests) => {
+    assert.ifError((await run(["configure", "example", "--expected-generation", "1", "--harness", "pi", "--always-on"])).error);
+    assert.deepEqual(requests.at(-1).body, {expected_generation: 1, harness: "pi", idle_stop_enabled: false});
+    assert.ifError((await run(["configure", "example", "--expected-generation", "2", "--idle-seconds", "3600"])).error);
+    assert.deepEqual(requests.at(-1).body, {expected_generation: 2, idle_timeout_seconds: 3600});
+    const conflict = await run(["configure", "example", "--expected-generation", "2", "--always-on", "--idle-seconds", "900"]);
+    assert.match(conflict.stderr, /always on or an idle timeout/);
+    assert.match((await run(["configure", "example", "--expected-generation", "2", "--idle-seconds", "600"])).stderr, /60, 300, 900, 1800 or 3600/);
+    assert.equal(requests.length, 2);
+  });
 });

@@ -868,6 +868,39 @@ class A2AWebhookPayload(TypedDict):
     data: A2AWebhookData
 
 
+# ---- Computer lifecycle ------------------------------------------------
+
+ComputerWebhookEventType = Literal[
+    "computer.created",
+    "computer.started",
+    "computer.stopped",
+    "computer.paused",
+    "computer.resumed",
+    "computer.failed",
+    "computer.deleted",
+]
+
+
+class ComputerWebhookData(TypedDict):
+    computer_id: str
+    # The agent identity that owns the computer.
+    identity_id: str
+    agent_handle: str
+    # The computer's state after the event.
+    state: str
+    # Set only on computer.failed.
+    failure_category: NotRequired[str | None]
+
+
+class ComputerWebhookPayload(TypedDict):
+    """A computer lifecycle event, delivered to the owning agent's subscriptions."""
+
+    id: str
+    event_type: ComputerWebhookEventType
+    timestamp: str
+    data: ComputerWebhookData
+
+
 SlackWebhookEventType = Literal[
     "slack.dm_received",
     "slack.group_dm_received",

@@ -223,6 +223,14 @@ class WhatsAppAwaitingInboundError(InkboxAPIError):
         self.retry_condition: str = str(detail.get("retry_condition", "recipient_message"))
 
 
+class UrlManagementOwnerOnlyError(InkboxAPIError):
+    """
+    Raised on 403 when an agent key changes a public or inbound URL on an
+    identity whose ``url_management`` is ``"owner_only"``. Only an admin API
+    key or a console user can make that change.
+    """
+
+
 class RecipientBlockedError(InkboxAPIError):
     """
     Raised on 403 when an SMS, call, or iMessage destination is blocked

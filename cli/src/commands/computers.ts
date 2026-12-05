@@ -1,10 +1,13 @@
+import { readFile, writeFile } from "node:fs/promises";
 import { Command } from "commander";
 import { createClient, getGlobalOpts } from "../client.js";
 import { output } from "../output.js";
 import { withErrorHandler } from "../errors.js";
 
+const COLUMNS = ["id", "name", "identity_id", "template_id", "observed", "vcpus", "memory_mib"];
+
 export function registerComputersCommands(program: Command): void {
-  const computers = program.command("computers").description("Inspect computer templates and sizes");
+  const computers = program.command("computers").alias("computer").description("Manage computers and read templates and sizes");
   computers.command("templates").description("Read templates and current hosted defaults")
     .action(withErrorHandler(async function (this: Command) {
       output(await createClient(getGlobalOpts(this)).computers.templates() as unknown as Record<string, unknown>, { json: true });
@@ -17,4 +20,81 @@ export function registerComputersCommands(program: Command): void {
     .action(withErrorHandler(async function (this: Command) {
       output(await createClient(getGlobalOpts(this)).computers.hostingCapabilities() as unknown as Record<string, unknown>, { json: true });
     }));
+  computers.command("create").description("Create a computer owned by an agent; it counts against the organization's computer limit")
+    .requiredOption("--name <name>", "Computer name")
+    .requiredOption("--template <id>", "Template ID from `computers templates`")
+    .requiredOption("--shape <id>", "CPU/RAM allocation from `computers shapes`")
+    .option("--identity <id>", "Owning agent identity ID; required with an organization API key")
+    .action(withErrorHandler(async function (this: Command, opts: {name: string; template: string; shape: string; identity?: string}) {
+      const global = getGlobalOpts(this);
+      const created = await createClient(global).computers.create({name: opts.name, templateId: opts.template, shapeId: opts.shape, identityId: opts.identity});
+      output(global.json ? created : {...created.machine, operation_id: created.operation_id}, {json: !!global.json});
+    }));
+  computers.command("list").description("List computers you can access")
+    .option("--after <id>", "Start after this computer ID")
+    .option("--limit <n>", "Max rows (1 to 100)", (v) => parseInt(v, 10))
+    .action(withErrorHandler(async function (this: Command, opts: {after?: string; limit?: number}) {
+      const global = getGlobalOpts(this);
+      output(await createClient(global).computers.list(opts), {json: !!global.json, columns: COLUMNS});
+    }));
+  computers.command("get <id>").description("Show a computer")
+    .action(withErrorHandler(async function (this: Command, id: string) {
+      const global = getGlobalOpts(this);
+      output(await createClient(global).computers.get(id), {json: !!global.json});
+    }));
+  for (const [name, description] of [["start", "Start a stopped computer"], ["stop", "Stop a running computer"], ["delete", "Delete a computer and its disk"]] as const) {
+    computers.command(`${name} <id>`).description(description)
+      .action(withErrorHandler(async function (this: Command, id: string) {
+        const global = getGlobalOpts(this);
+        output(await createClient(global).computers[name](id), {json: !!global.json});
+      }));
+  }
+  computers.command("exec <id> <command...>")
+    .description("Run a shell command on a running computer and wait for it to finish; put the command after --")
+    .option("--cwd <path>", "Absolute working directory", "/")
+    .option("--env <KEY=VALUE>", "Environment variable (repeatable)", (value: string, all: string[]) => [...all, value], [] as string[])
+    .option("--timeout <seconds>", "Stop the command after this many seconds", "300")
+    .action(withErrorHandler(async function (this: Command, id: string, command: string[], opts: {cwd: string; env: string[]; timeout: string}) {
+      const env: Record<string, string> = {};
+      for (const entry of opts.env) {
+        const at = entry.indexOf("=");
+        if (at < 1) throw new Error("--env must be KEY=VALUE");
+        env[entry.slice(0, at)] = entry.slice(at + 1);
+      }
+      const timeoutSeconds = Number(opts.timeout);
+      if (!Number.isInteger(timeoutSeconds) || timeoutSeconds < 1) throw new Error("--timeout must be a positive integer");
+      const global = getGlobalOpts(this);
+      const result = await createClient(global).computers.exec(id, command.join(" "), {cwd: opts.cwd, env, timeoutSeconds});
+      if (global.json) {
+        output(result, {json: true});
+      } else {
+        process.stdout.write(result.stdout);
+        process.stderr.write(result.stderr);
+        if (result.state !== "exited") console.error(`Command ${result.state}.`);
+      }
+      process.exitCode = result.exit_code ?? (result.state === "exited" ? 0 : 1);
+    }));
+  computers.command("cp <source> <destination>")
+    .description("Copy a file to or from a running computer; write the remote side as <computer-id>:<absolute-path>")
+    .action(withErrorHandler(async function (this: Command, source: string, destination: string) {
+      const from = remote(source), to = remote(destination);
+      if (!!from === !!to) throw new Error("Exactly one of source and destination must be <computer-id>:<path>");
+      const global = getGlobalOpts(this);
+      const computers = createClient(global).computers;
+      if (to) {
+        const written = await computers.writeFile(to.id, to.path, await readFile(source));
+        if (written.state !== "succeeded") throw new Error(`Write ${written.state}${written.error_code ? `: ${written.error_code}` : ""}`);
+        output(written, {json: !!global.json});
+      } else {
+        const data = await computers.readFile(from!.id, from!.path);
+        await writeFile(destination, data);
+        output({path: destination, bytes: data.length}, {json: !!global.json});
+      }
+    }));
+}
+
+function remote(value: string): {id: string; path: string} | null {
+  const at = value.indexOf(":");
+  if (at < 1 || value[at + 1] !== "/") return null;
+  return {id: value.slice(0, at), path: value.slice(at + 1)};
 }

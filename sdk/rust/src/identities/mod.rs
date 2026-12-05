@@ -26,7 +26,7 @@ pub use hosting::{
 pub use types::{
     AgentIdentityData, AgentIdentitySummary, IdentityMailbox, IdentityMailboxCreateOptions,
     IdentityPhoneNumber, IdentityPhoneNumberCreateOptions, IdentityTunnelCreateOptions, Unset,
-    VaultSecretIds,
+    UrlManagement, VaultSecretIds,
 };
 
 // Re-export the domain exceptions.
