@@ -85,7 +85,28 @@ test("usage alert help offers total call minutes and rejects the retired pack me
   const env = { ...process.env, INKBOX_API_KEY: "synthetic-test-key", INKBOX_BASE_URL: "http://127.0.0.1:1", NODE_USE_ENV_PROXY: "0" };
   const args = [cli, "billing", "alerts", "save", "a3f22fcb-d805-4811-830c-2c61c3da5316"];
   const help = await exec(process.execPath, [...args, "--help"], { env });
-  assert.match(help.stdout, /sms, voice, or overage/);
+  assert.match(help.stdout, /sms, voice, or overage_spend/);
   assert.doesNotMatch(help.stdout, /packs/);
   await assert.rejects(exec(process.execPath, [...args, "--metric", "packs", "--threshold", "90"], { env }), /Unknown usage metric/);
+});
+
+test("overage spending alerts take cents and spending-limit alerts can't be saved", async (t) => {
+  const calls = [];
+  const server = createServer(async (request, response) => {
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    calls.push(JSON.parse(raw));
+    response.setHeader("content-type", "application/json");
+    response.end(raw);
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const env = { ...process.env, INKBOX_API_KEY: "synthetic-test-key", INKBOX_BASE_URL: `http://127.0.0.1:${server.address().port}`, NODE_USE_ENV_PROXY: "0" };
+  const args = [cli, "billing", "alerts", "save", "a3f22fcb-d805-4811-830c-2c61c3da5316"];
+  await exec(process.execPath, [...args, "--metric", "overage_spend", "--threshold", "250000"], { env });
+  assert.deepEqual(calls[0], { metric: "overage_spend", threshold: 250000, enabled: true, mailbox_id: null });
+  await assert.rejects(exec(process.execPath, [...args, "--metric", "overage_spend", "--threshold", "10000001"], { env }), /whole cents from 1 to 10000000/);
+  await assert.rejects(exec(process.execPath, [...args, "--metric", "sms", "--threshold", "250"], { env }), /integer from 1 to 100/);
+  await assert.rejects(exec(process.execPath, [...args, "--metric", "overage", "--threshold", "90"], { env }), /Unknown usage metric/);
+  assert.equal(calls.length, 1);
 });

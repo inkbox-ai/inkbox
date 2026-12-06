@@ -9,9 +9,10 @@ use uuid::Uuid;
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct UsageAlertInput {
-    /// identities, storage, sms, voice (total call minutes), or overage.
+    /// identities, storage, sms, voice (total call minutes), overage_spend, or the read-only overage.
     pub metric: String,
-    pub threshold: u8,
+    /// Whole percentage from 1 to 100, or cents for overage_spend (5000 is $50.00).
+    pub threshold: u32,
     pub enabled: bool,
     pub mailbox_id: Option<Uuid>,
 }
@@ -21,6 +22,9 @@ pub struct UsageAlert {
     #[serde(flatten)]
     pub settings: UsageAlertInput,
     pub is_default: bool,
+    /// Spending-limit (overage) alerts are always on and can't be saved or deleted.
+    #[serde(default)]
+    pub locked: bool,
 }
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
