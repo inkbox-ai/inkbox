@@ -107,6 +107,6 @@ test("overage spending alerts take cents and spending-limit alerts can't be save
   assert.deepEqual(calls[0], { metric: "overage_spend", threshold: 250000, enabled: true, mailbox_id: null });
   await assert.rejects(exec(process.execPath, [...args, "--metric", "overage_spend", "--threshold", "10000001"], { env }), /whole cents from 1 to 10000000/);
   await assert.rejects(exec(process.execPath, [...args, "--metric", "sms", "--threshold", "250"], { env }), /integer from 1 to 100/);
-  await assert.rejects(exec(process.execPath, [...args, "--metric", "overage", "--threshold", "90"], { env }), /Unknown usage metric/);
+  await assert.rejects(exec(process.execPath, [...args, "--metric", "overage", "--threshold", "90"], { env }), /Spending-limit alerts can't be changed/);
   assert.equal(calls.length, 1);
 });

@@ -32,6 +32,7 @@ export function registerBillingCommands(program: Command): void {
     .option("--mailbox-id <uuid>").option("--disabled", "Explicitly turn this alert off")
     .action(withErrorHandler(async function (this: Command, id: string, opts: { metric: UsageAlertMetric; threshold: string; mailboxId?: string; disabled?: boolean }) {
       const threshold = Number(opts.threshold);
+      if (opts.metric === "overage") throw new InvalidArgumentError("Spending-limit alerts can't be changed");
       if (!["identities", "storage", "sms", "voice", "overage_spend"].includes(opts.metric)) throw new InvalidArgumentError("Unknown usage metric");
       const cents = opts.metric === "overage_spend";
       if (!Number.isInteger(threshold) || threshold < 1 || threshold > (cents ? 10_000_000 : 100)) {
