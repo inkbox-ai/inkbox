@@ -72,6 +72,8 @@ export function registerComputersCommands(program: Command): void {
         process.stderr.write(result.stderr);
         const signal = result.signal !== null ? ` (signal ${result.signal})` : "";
         if (result.state !== "exited" || signal) console.error(`Command ${result.state}${signal}.`);
+        const truncated = [result.stdout_truncated && "stdout", result.stderr_truncated && "stderr"].filter(Boolean);
+        if (truncated.length) console.error(`Warning: ${truncated.join(" and ")} output is incomplete (truncated).`);
       }
       // A signal or non-exited state is a failure even when the leader exited 0.
       process.exitCode = result.signal !== null ? 128 + result.signal

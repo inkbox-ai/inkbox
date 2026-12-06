@@ -119,6 +119,18 @@ test("computer exec fails when the command is signaled or times out", async () =
   }, {...exited, state: "timed_out", exit_code: 0});
 });
 
+test("computer exec warns on stderr when output was truncated without changing the exit code", async () => {
+  await withComputers(async (run) => {
+    const result = await run(["exec", "computer", "--", "cat", "big"]);
+    assert.equal(result.error?.code, 3, result.stderr);
+    assert.equal(result.stdout, "out\n");
+    assert.match(result.stderr, /Warning: stdout and stderr output is incomplete \(truncated\)\./);
+  }, {...exited, stdout_truncated: true, stderr_truncated: true});
+  await withComputers(async (run) => {
+    assert.doesNotMatch((await run(["exec", "computer", "--", "ls"])).stderr, /truncated/);
+  });
+});
+
 test("computer cp uploads and downloads files", async () => {
   const dir = await mkdtemp(join(tmpdir(), "inkbox-cp-"));
   try {
