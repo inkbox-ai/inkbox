@@ -263,7 +263,7 @@ def test_fork_then_activate_with_the_published_generation():
     )
 
 
-@pytest.mark.parametrize(("status", "code"), [(409, "hosted_computer"), (503, "identity_lookup_unavailable")])
+@pytest.mark.parametrize(("status", "code"), [(409, "hosted_computer"), (409, "identity_paused"), (503, "identity_lookup_unavailable")])
 def test_computer_error_codes_surface_on_the_error(status, code):
     body = {"error": {"code": code, "message": code.replace("_", " "), "retryable": status == 503, "request_id": "r"}}
     http = _http(lambda request: httpx.Response(status, json=body))

@@ -33,7 +33,7 @@ export function registerHostingCommands(identity: Command): void {
     .requiredOption("--expected-generation <number>", "Current generation; 0 for initial setup")
     .addOption(new Option("--harness <name>", "Agent harness").choices(["codex", "hermes", "claude_code", "opencode", "deepseek", "openclaw", "pi"]))
     .addOption(new Option("--default-model <model>", "Default model for turns and scheduled work").choices(["gpt-6-luna", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2", "deepseek-flash", "deepseek-v4-pro"]))
-    .addOption(new Option("--size <size>", "Legacy size: 1 vCPU and 4 GiB RAM").choices(["medium"]))
+    .addOption(new Option("--size <size>", "Legacy size label; it does not set the allocation (use --shape)").choices(["medium"]))
     .option("--shape <id>", "Initial CPU/RAM allocation from computers shapes")
     .option("--reset-instructions", "Restore default hosted-agent instructions")
     .option("--idle-stop", "Enable idle shutdown")

@@ -19,7 +19,7 @@ pub mod types;
 pub use directional::*;
 pub use hosting::{
     HostingConfiguration, HostingDeliveries, HostingDelivery, HostingPort, HostingPortSetting,
-    HostingPorts, HostingPortsUpdate, HostingUpdate,
+    HostingPorts, HostingPortsUpdate, HostingQuotaBlocker, HostingUpdate,
 };
 
 // Re-export the public types.

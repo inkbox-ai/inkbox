@@ -15,6 +15,8 @@
 - An agent-key URL change refused under `owner_only` raises `UrlManagementOwnerOnlyError` in Python and TypeScript; in Rust, `InkboxError::is_url_management_owner_only()` returns true.
 - `pi` is a hosted harness in every harness type, the CLI `--harness` choices and the hosting capabilities contract. The templates and hosting capabilities reads send `include_pi=true` to include Pi; without it, as from earlier SDK versions, the API omits Pi.
 - Hosted agents accept `idle_timeout_seconds` of 60, 300, 900, 1800 or 3600 and `idle_stop_enabled: false` (always on). CLI: `inkbox identity hosting configure --always-on` and the wider `--idle-seconds` values.
+- Hosting configuration reads include `default_trigger_events` (the default trigger selection) and `quota_blocker` (`resource`, `usage` and `limit` when `last_error` is `hosting_quota_exceeded`, otherwise null): Python `HostingConfiguration.default_trigger_events` and `.quota_blocker` (`HostingQuotaBlocker`), TypeScript `defaultTriggerEvents` and `quotaBlocker`, Rust `default_trigger_events` and `quota_blocker: Option<HostingQuotaBlocker>`.
+- Creating a computer for a paused agent fails with 409 `identity_paused`.
 
 ### Changed
 
@@ -22,7 +24,7 @@
 
 ### Compatibility
 
-- Rust: `AgentIdentitySummary` has a new public field `url_management`, `ComputerHarness` has a new `Pi` variant and `HostedTemplateDefaults` has a new `pi` field. Struct literals that list every field and exhaustive matches must add them; JSON deserialization is unchanged.
+- Rust: `AgentIdentitySummary` has a new public field `url_management`, `ComputerHarness` has a new `Pi` variant, `HostedTemplateDefaults` has a new `pi` field and `HostingConfiguration` has new fields `default_trigger_events` and `quota_blocker`. Struct literals that list every field and exhaustive matches must add them; JSON deserialization is unchanged.
 - CLI: `inkbox computer exec` takes the command after its options; put `--` before a command that has its own dash options (`inkbox computer exec <id> -- ls -la`).
 
 ## 0.7.48

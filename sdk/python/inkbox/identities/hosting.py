@@ -41,6 +41,14 @@ class HostingPorts:
         return cls(**{key: value for key, value in data.items() if key in cls.__dataclass_fields__})
 
 
+class HostingQuotaBlocker(TypedDict):
+    """The limit that blocked setup when ``last_error`` is ``hosting_quota_exceeded``."""
+
+    resource: Literal['machines']
+    usage: int
+    limit: int
+
+
 class HostingUpdate(TypedDict):
     """Partial command: omit to preserve; enabled defaults to activate/retry.
 
@@ -78,11 +86,13 @@ class HostingConfiguration:
     shape_id: str | None = None
     instructions: str = ''
     trigger_events: list[str] = field(default_factory=list)
+    default_trigger_events: list[str] = field(default_factory=list)
     follow_defaults: bool = True
     credential_binding_id: str | None = None
     idle_timeout_seconds: int = 60
     idle_stop_enabled: bool = True
     last_error: str | None = None
+    quota_blocker: HostingQuotaBlocker | None = None
     updated_at: str | None = None
     url: str | None = None
     delivery: Literal['internal', 'tunnel'] = 'tunnel'

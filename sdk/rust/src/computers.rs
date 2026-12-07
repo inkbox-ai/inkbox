@@ -535,7 +535,8 @@ impl ComputersResource {
         Ok(page.items)
     }
     /// Create a computer owned by an agent. It counts against the
-    /// organization's computer limit. The computer is created stopped: once
+    /// organization's computer limit. A paused owner agent returns 409
+    /// `identity_paused`. The computer is created stopped: once
     /// `observed` is `stopped`, call `start` before `exec` or file calls.
     pub fn create(
         &self,

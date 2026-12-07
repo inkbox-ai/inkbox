@@ -131,6 +131,18 @@ def test_shapes_keep_version_numeric_allocations_and_unavailable_choices():
     http.post.assert_not_called()
 
 
+def test_hosting_keeps_default_events_and_quota_blocker():
+    http = Mock()
+    blocker = {'resource': 'machines', 'usage': 1, 'limit': 1}
+    http.get.return_value = {'mode': 'inkbox', 'identity_id': 'identity', 'state': 'error',
+                             'last_error': 'hosting_quota_exceeded', 'quota_blocker': blocker,
+                             'default_trigger_events': ['message.received', 'computer.failed']}
+    result = IdentitiesResource(http).get_hosting('example')
+    assert result.quota_blocker == blocker
+    assert result.default_trigger_events == ['message.received', 'computer.failed']
+    assert IdentitiesResource(Mock(get=Mock(return_value={'mode': 'inkbox', 'identity_id': 'i'}))).get_hosting('x').quota_blocker is None
+
+
 def test_shape_preference_is_optional_and_survives_configuration():
     http = Mock()
     http.put.return_value = {'mode': 'inkbox', 'identity_id': 'identity', 'shape_id': 'v1-cpu2-ram8gb'}

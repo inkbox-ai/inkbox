@@ -27,6 +27,13 @@ export interface HostingUpdate {
   resetInstructions?: boolean;
 }
 
+/** The limit that blocked setup when `lastError` is `hosting_quota_exceeded`. */
+export interface HostingQuotaBlocker {
+  resource: "machines";
+  usage: number;
+  limit: number;
+}
+
 export interface HostingConfiguration {
   mode: "external" | "inkbox";
   identityId: string;
@@ -40,11 +47,13 @@ export interface HostingConfiguration {
   appliedGeneration: number;
   instructions: string;
   triggerEvents: string[];
+  defaultTriggerEvents: string[];
   followDefaults: boolean;
   credentialBindingId: string | null;
   idleTimeoutSeconds: number;
   idleStopEnabled: boolean;
   lastError: string | null;
+  quotaBlocker: HostingQuotaBlocker | null;
   updatedAt: string | null;
   /** The agent's public URL. */
   url: string | null;
@@ -65,11 +74,13 @@ interface RawHostingConfiguration {
   applied_generation: number;
   instructions?: string;
   trigger_events?: string[];
+  default_trigger_events?: string[];
   follow_defaults?: boolean;
   credential_binding_id?: string | null;
   idle_timeout_seconds?: number;
   idle_stop_enabled?: boolean;
   last_error?: string | null;
+  quota_blocker?: HostingQuotaBlocker | null;
   updated_at?: string | null;
   url?: string | null;
   delivery?: "internal" | "tunnel";
@@ -83,8 +94,10 @@ export function parseHosting(data: RawHostingConfiguration): HostingConfiguratio
     defaultModel: data.default_model ?? "gpt-6.1-terra",
     generation: data.generation, appliedGeneration: data.applied_generation,
     instructions: data.instructions ?? "", triggerEvents: data.trigger_events ?? [],
+    defaultTriggerEvents: data.default_trigger_events ?? [],
     followDefaults: data.follow_defaults ?? true, credentialBindingId: data.credential_binding_id ?? null,
     idleStopEnabled: data.idle_stop_enabled ?? true, idleTimeoutSeconds: data.idle_timeout_seconds ?? 60, lastError: data.last_error ?? null,
+    quotaBlocker: data.quota_blocker ?? null,
     updatedAt: data.updated_at ?? null,
     url: data.url ?? null,
     delivery: data.delivery ?? "tunnel",

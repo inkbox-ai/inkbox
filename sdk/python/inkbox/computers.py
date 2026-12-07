@@ -329,7 +329,8 @@ class ComputersResource:
         """Create a computer owned by an agent; it counts against the organization's computer limit.
 
         An agent API key creates for itself and may omit ``identity_id``. An
-        organization key must name the owning agent's ``identity_id``. The computer
+        organization key must name the owning agent's ``identity_id``; a paused
+        agent returns 409 ``identity_paused``. The computer
         is created stopped: once ``observed`` is ``stopped``, call ``start`` before
         ``exec`` or file calls.
         """

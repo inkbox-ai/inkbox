@@ -460,6 +460,26 @@ fn computer_error_codes_surface_on_the_error() {
 }
 
 #[test]
+fn paused_owner_surfaces_identity_paused() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(POST).path("/api/v1/computers/machines");
+        then.status(409)
+            .json_body(json!({"error": {"code": "identity_paused",
+            "message": "identity paused", "retryable": false, "request_id": "r"}}));
+    });
+    let inkbox = client(&server);
+    let input = ComputerCreate {
+        name: "box".into(),
+        template_id: "t1".into(),
+        shape_id: "s1".into(),
+        identity_id: Some("i1".into()),
+    };
+    let error = inkbox.computers().create(&input, None).unwrap_err();
+    assert!(error.to_string().contains("identity_paused"), "{error}");
+}
+
+#[test]
 fn owner_only_url_errors_are_recognized_in_both_error_shapes() {
     let server = MockServer::start();
     server.mock(|when, then| {

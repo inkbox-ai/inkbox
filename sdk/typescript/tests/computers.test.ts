@@ -206,6 +206,16 @@ describe("url management", () => {
   });
 });
 
+it("surfaces 409 identity_paused when the named owner is paused", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue({ok: false, status: 409, statusText: "Conflict", headers: new Headers(),
+    json: () => Promise.resolve({error: {code: "identity_paused", message: "identity paused", retryable: false, request_id: "r"}})}));
+  const http = new HttpTransport("key", "https://inkbox.ai/api/v1");
+  const error = await new ComputersResource(http).create({name: "box", templateId: "t1", shapeId: "s1", identityId: "i1"}).catch((e) => e);
+  expect(error).toBeInstanceOf(InkboxAPIError);
+  expect(error.statusCode).toBe(409);
+  expect(String(error)).toContain("identity_paused");
+});
+
 it("accepts computer events in webhook subscriptions", async () => {
   const http = {post: vi.fn().mockResolvedValue({id: "s", organization_id: "org", agent_identity_id: "a", url: "https://example.com/h",
     event_types: ["computer.failed"], status: "active", created_at: "2026-12-01T00:00:00Z", updated_at: "2026-12-01T00:00:00Z"})};

@@ -68,6 +68,19 @@ it("saves and reads the persistent hosting default model", async () => {
 });
 
 
+it("reads default trigger events and the setup quota blocker", async () => {
+  const blocker = {resource: "machines", usage: 1, limit: 1};
+  const http = {get: vi.fn()
+    .mockResolvedValueOnce({mode: "inkbox", identity_id: "identity", state: "error", generation: 1, applied_generation: 0,
+      last_error: "hosting_quota_exceeded", quota_blocker: blocker, default_trigger_events: ["message.received", "computer.failed"]})
+    .mockResolvedValueOnce({mode: "inkbox", identity_id: "identity", state: "ready", generation: 1, applied_generation: 1})};
+  const resource = new IdentitiesResource(http as unknown as HttpTransport);
+  const blocked = await resource.getHosting("agent");
+  expect(blocked.quotaBlocker).toEqual(blocker);
+  expect(blocked.defaultTriggerEvents).toEqual(["message.received", "computer.failed"]);
+  expect(await resource.getHosting("agent")).toMatchObject({quotaBlocker: null, defaultTriggerEvents: []});
+});
+
 it("paginates delivery status and retries the same escaped delivery ID", async () => {
   const item = {id: "event", event: "message.received", state: "expired", attempts: 3,
     received_at: "2026-01-01T00:00:00Z", last_error: "unavailable", retryable: true};

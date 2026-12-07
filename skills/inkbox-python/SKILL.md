@@ -1523,7 +1523,17 @@ child = computers.get(fork["machine_id"])
 while child["observed"] != "quarantined" or not child.get("activation_generation"):
     time.sleep(2)
     child = computers.get(fork["machine_id"])
-computers.activate(child["id"], generation=child["activation_generation"], expected_version=child["version"])
+while True:                                                        # 409 for a few seconds while the copy finishes
+    try:
+        act = computers.activate(child["id"], generation=child["activation_generation"],
+                                 expected_version=child["version"])
+        break
+    except InkboxAPIError as e:
+        if e.status_code != 409:
+            raise
+        time.sleep(1)
+while computers.operation(act["operation_id"])["state"] in ("queued", "dispatching"):
+    time.sleep(2)
 computers.start(child["id"])                                       # activation leaves it stopped
 ```
 

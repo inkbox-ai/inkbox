@@ -1547,7 +1547,16 @@ while (child.observed !== "quarantined" || !child.activation_generation) {
   await wait();
   child = await computers.get(fork.machine_id);
 }
-await computers.activate(child.id, { generation: child.activation_generation!, expectedVersion: child.version });
+let act;
+while (!act) {                                                     // 409 for a few seconds while the copy finishes
+  try {
+    act = await computers.activate(child.id, { generation: child.activation_generation!, expectedVersion: child.version });
+  } catch (e) {
+    if (!(e instanceof InkboxAPIError) || e.statusCode !== 409) throw e;
+    await new Promise((r) => setTimeout(r, 1000));
+  }
+}
+while (["queued", "dispatching"].includes((await computers.operation(act.operation_id)).state)) await wait();
 await computers.start(child.id);                                   // activation leaves it stopped
 ```
 

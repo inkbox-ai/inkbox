@@ -223,8 +223,8 @@ export class ComputersResource {
 
   /**
    * Create a computer owned by an agent; it counts against the organization's computer limit.
-   * An agent API key creates for itself; an organization key must pass `identityId`. The
-   * computer is created stopped: once `observed` is `stopped`, call `start` before `exec` or file calls.
+   * An agent API key creates for itself; an organization key must pass `identityId` (a paused
+   * agent returns 409 `identity_paused`). The computer is created stopped: once `observed` is `stopped`, call `start` before `exec` or file calls.
    */
   create(options: ComputerCreateOptions): Promise<ComputerCreated> {
     const body: Record<string, unknown> = {name: options.name, template_id: options.templateId, shape_id: options.shapeId};
