@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.48
+## 0.7.49
 
 ### Added
 
@@ -24,6 +24,24 @@
 
 - Rust: `AgentIdentitySummary` has a new public field `url_management`, `ComputerHarness` has a new `Pi` variant and `HostedTemplateDefaults` has a new `pi` field. Struct literals that list every field and exhaustive matches must add them; JSON deserialization is unchanged.
 - CLI: `inkbox computer exec` takes the command after its options; put `--` before a command that has its own dash options (`inkbox computer exec <id> -- ls -la`).
+
+## 0.7.48
+
+### Added
+
+- Usage alerts accept the `overage_spend` metric: email when total overage spending this billing cycle reaches a dollar amount. Its `threshold` is in cents (1 to 10,000,000; `5000` is $50.00). Every organization starts with a $50 alert that can be edited, disabled, or deleted.
+- Usage alerts include `locked`. Spending-limit alerts (`overage`) are fixed at 90% and 100% of the organization's spending limit, are listed only while a limit is set, and can't be saved or deleted.
+- Python: `UsageAlertMetric` includes `"overage_spend"` and `UsageAlert` has `locked`. TypeScript: the same on `UsageAlertMetric` and `UsageAlert`. Rust: `UsageAlert::locked` (defaults to `false` when absent).
+- CLI: `inkbox billing alerts save <id> --metric overage_spend --threshold <cents>`.
+
+### Changed
+
+- `overage` thresholds are now read-only. Saving an `overage` alert is rejected, and the CLI no longer offers it.
+
+### Compatibility
+
+- Rust: `UsageAlertInput::threshold` is now `u32` instead of `u8`, because cent thresholds exceed 255. Code that passes a `u8` must convert it, for example `threshold: 90` still compiles but `threshold: some_u8` needs `some_u8.into()`. Earlier Rust releases can't deserialize alert lists that contain an `overage_spend` alert, so upgrade before listing alerts.
+- `UsageAlert` has a new `locked` field. Rust struct literals that build a `UsageAlert` must set it.
 
 ## 0.7.47
 
@@ -197,7 +215,6 @@
 - Hosted agents use one fixed size: 1 vCPU and 4 GiB RAM (`medium`). Other hosted sizes are no longer accepted.
 - Hosted idle shutdown accepts 60 or 300 seconds, with a 60-second default. The previous 600- and 1800-second choices are no longer accepted.
 
-
 ## 0.7.35
 
 ### Added
@@ -233,7 +250,6 @@
 - Identity workspace methods in Python, TypeScript, and Rust for retained chat, event streams, typed approvals and questions, files, lifecycle, environment, terminals, and native schedules.
 - CLI chat and workspace commands with explicit idempotency keys, event following, and versioned edits.
 - Hosted idle-stop configuration and default instruction reset.
-
 
 All notable changes to the Inkbox SDK, CLI, and skills live here.
 Versions move in lockstep across `@inkbox/sdk` (TypeScript), `inkbox`
@@ -286,7 +302,6 @@ Versions move in lockstep across `@inkbox/sdk` (TypeScript), `inkbox`
 - Rust message, conversation, and webhook struct literals must include the new
   group metadata fields. `WhatsAppSendOptions` literals must include the new
   `gif_playback` option or use `..Default::default()`.
-
 
 ## 0.7.28 - Per-call Voice AI opening wait (unreleased)
 
@@ -594,7 +609,6 @@ Versions move in lockstep across `@inkbox/sdk` (TypeScript), `inkbox`
   types are non-exhaustive; legacy values can be wrapped with `From`.
 - `slack file preview <file-id>` accepts a positional file ID, consistent with
   other file commands. The `--file-id` alternative remains supported.
-
 
 ## 0.7.14 - Slack contact rules (unreleased)
 

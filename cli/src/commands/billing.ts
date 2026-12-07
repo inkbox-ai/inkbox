@@ -22,23 +22,27 @@ async function identityPackMutation(requestKey: string, action: () => Promise<Id
 
 export function registerBillingCommands(program: Command): void {
   const billing = program.command("billing").description("Organization-admin pricing and add-on subscriptions");
-  const alerts = billing.command("alerts").description("Manage usage alert overrides; defaults notify at 90%");
+  const alerts = billing.command("alerts").description("Manage usage alerts; quota defaults notify at 90%, and spending-limit alerts are fixed");
   alerts.command("list").action(withErrorHandler(async function (this: Command) {
     output(await createClient(getGlobalOpts(this)).billing.usageAlerts() as unknown as Record<string, unknown>, { json: true });
   }));
   alerts.command("save <id>").description("Create with a fresh UUIDv4, or edit using an ID from alerts list; reuse the ID when retrying")
-    .requiredOption("--metric <metric>", "identities, storage, sms, voice, or overage")
-    .requiredOption("--threshold <percent>", "Integer percentage from 1 to 100")
+    .requiredOption("--metric <metric>", "identities, storage, sms, voice, or overage_spend")
+    .requiredOption("--threshold <value>", "Integer percentage from 1 to 100, or cents for overage_spend (5000 = $50.00)")
     .option("--mailbox-id <uuid>").option("--disabled", "Explicitly turn this alert off")
     .action(withErrorHandler(async function (this: Command, id: string, opts: { metric: UsageAlertMetric; threshold: string; mailboxId?: string; disabled?: boolean }) {
       const threshold = Number(opts.threshold);
-      if (!Number.isInteger(threshold) || threshold < 1 || threshold > 100) throw new InvalidArgumentError("Threshold must be an integer from 1 to 100");
-      if (!["identities", "storage", "sms", "voice", "overage"].includes(opts.metric)) throw new InvalidArgumentError("Unknown usage metric");
+      if (opts.metric === "overage") throw new InvalidArgumentError("Spending-limit alerts can't be changed");
+      if (!["identities", "storage", "sms", "voice", "overage_spend"].includes(opts.metric)) throw new InvalidArgumentError("Unknown usage metric");
+      const cents = opts.metric === "overage_spend";
+      if (!Number.isInteger(threshold) || threshold < 1 || threshold > (cents ? 10_000_000 : 100)) {
+        throw new InvalidArgumentError(cents ? "Threshold must be whole cents from 1 to 10000000" : "Threshold must be an integer from 1 to 100");
+      }
       output(await createClient(getGlobalOpts(this)).billing.saveUsageAlert(requestUuid(id), {
         metric: opts.metric, threshold, enabled: !opts.disabled, mailbox_id: opts.mailboxId ?? null,
       }) as unknown as Record<string, unknown>, { json: true });
     }));
-  alerts.command("delete <id>").description("Delete an override, restoring the default if none remain for its quota")
+  alerts.command("delete <id>").description("Delete an alert, restoring a quota's default if no overrides remain")
     .action(withErrorHandler(async function (this: Command, id: string) {
       await createClient(getGlobalOpts(this)).billing.deleteUsageAlert(requestUuid(id));
       output({ deleted: true }, { json: true });

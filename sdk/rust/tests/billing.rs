@@ -154,6 +154,31 @@ fn usage_alert_explicit_disable_and_delete() {
 }
 
 #[test]
+fn usage_alerts_read_cent_thresholds_and_locked_spending_limits() {
+    let server = MockServer::start();
+    let client = Inkbox::builder("synthetic")
+        .base_url(server.base_url())
+        .build()
+        .unwrap();
+    let spend = Uuid::new_v4();
+    let limit = Uuid::new_v4();
+    let older = Uuid::new_v4();
+    server.mock(|when, then| {
+        when.method(GET).path("/api/v1/billing/usage-alerts");
+        then.status(200).json_body(json!([
+            {"id":spend,"metric":"overage_spend","threshold":12_345_u32,"enabled":true,"mailbox_id":null,"is_default":false,"locked":false},
+            {"id":limit,"metric":"overage","threshold":100,"enabled":true,"mailbox_id":null,"is_default":true,"locked":true},
+            {"id":older,"metric":"sms","threshold":90,"enabled":true,"mailbox_id":null,"is_default":true},
+        ]));
+    });
+    let alerts = client.billing().usage_alerts().unwrap();
+    assert_eq!(alerts[0].settings.threshold, 12_345);
+    assert!(!alerts[0].locked);
+    assert!(alerts[1].locked);
+    assert!(!alerts[2].locked);
+}
+
+#[test]
 fn line_bundle_end_dates_deserialize_when_present_null_or_absent() {
     use inkbox::billing::BundleCode;
     let server = MockServer::start();
