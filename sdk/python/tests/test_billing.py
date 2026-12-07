@@ -87,3 +87,15 @@ def test_usage_alert_disable_and_restore_default():
     })
     resource.delete_usage_alert(saved["id"])
     http.delete.assert_called_once_with(f"/billing/usage-alerts/{override_id}")
+
+
+def test_overage_spend_alert_saves_cents():
+    http = MagicMock()
+    resource = BillingResource(http)
+    rule_id = UUID("a3f22fcb-d805-4811-830c-2c61c3da5316")
+    http.get.return_value = [{"id": str(rule_id), "metric": "overage", "threshold": 100, "locked": True}]
+    assert resource.usage_alerts()[0]["locked"]
+    resource.save_usage_alert(rule_id, metric="overage_spend", threshold=5_000)
+    http.put.assert_called_once_with(f"/billing/usage-alerts/{rule_id}", json={
+        "metric": "overage_spend", "threshold": 5_000, "enabled": True, "mailbox_id": None,
+    })

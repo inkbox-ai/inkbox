@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.7.48
+
+### Added
+
+- Usage alerts accept the `overage_spend` metric: email when total overage spending this billing cycle reaches a dollar amount. Its `threshold` is in cents (1 to 10,000,000; `5000` is $50.00). Every organization starts with a $50 alert that can be edited, disabled, or deleted.
+- Usage alerts include `locked`. Spending-limit alerts (`overage`) are fixed at 90% and 100% of the organization's spending limit, are listed only while a limit is set, and can't be saved or deleted.
+- Python: `UsageAlertMetric` includes `"overage_spend"` and `UsageAlert` has `locked`. TypeScript: the same on `UsageAlertMetric` and `UsageAlert`. Rust: `UsageAlert::locked` (defaults to `false` when absent).
+- CLI: `inkbox billing alerts save <id> --metric overage_spend --threshold <cents>`.
+
+### Changed
+
+- `overage` thresholds are now read-only. Saving an `overage` alert is rejected, and the CLI no longer offers it.
+
+### Compatibility
+
+- Rust: `UsageAlertInput::threshold` is now `u32` instead of `u8`, because cent thresholds exceed 255. Code that passes a `u8` must convert it, for example `threshold: 90` still compiles but `threshold: some_u8` needs `some_u8.into()`. Earlier Rust releases can't deserialize alert lists that contain an `overage_spend` alert, so upgrade before listing alerts.
+- `UsageAlert` has a new `locked` field. Rust struct literals that build a `UsageAlert` must set it.
+
 ## 0.7.47
 
 ### Added

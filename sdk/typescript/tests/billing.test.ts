@@ -76,6 +76,20 @@ it.each([true, false])("saves edits to a listed alert without response-only fiel
   expect(JSON.parse(String(fetch.mock.calls[1][1].body))).toEqual({ metric: "identities", threshold: 80, enabled: false, mailbox_id: null });
 });
 
+it("lists locked spending-limit alerts and saves overage spending in cents", async () => {
+  const listed = [
+    { id: "spend", metric: "overage_spend", threshold: 5000, enabled: true, mailbox_id: null, is_default: false, locked: false },
+    { id: "limit", metric: "overage", threshold: 100, enabled: true, mailbox_id: null, is_default: true, locked: true },
+  ];
+  const fetch = vi.fn(async (_url: unknown, init: RequestInit) => Response.json(init.method === "GET" ? listed : listed[0]));
+  vi.stubGlobal("fetch", fetch);
+  const client = new Inkbox({ apiKey: "synthetic-test-key" });
+  const alerts = await client.billing.usageAlerts();
+  expect(alerts.map((alert) => alert.locked)).toEqual([false, true]);
+  await client.billing.saveUsageAlert(alerts[0].id, { ...alerts[0], threshold: 12_550 });
+  expect(JSON.parse(String(fetch.mock.calls[1][1].body))).toEqual({ metric: "overage_spend", threshold: 12_550, enabled: true, mailbox_id: null });
+});
+
 it("returns line bundle end dates when present and null when there is no confirmed end", async () => {
   const agreement = { id: "a3f22fcb-d805-4811-830c-2c61c3da5316", code: "personal_imessage_line_bundle", name: "iMessage line",
     line_kind: "imessage", monthly_amount: "50", status: "active", paid_through: "2026-12-31T00:00:00Z",

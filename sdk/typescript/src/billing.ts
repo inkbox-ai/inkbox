@@ -1,11 +1,14 @@
 import type { HttpTransport } from "./_http.js";
 
-export type UsageAlertMetric = "identities" | "storage" | "sms" | "voice" | "overage";
+export type UsageAlertMetric = "identities" | "storage" | "sms" | "voice" | "overage" | "overage_spend";
 export interface UsageAlertInput {
+  /** `threshold` is a whole percentage from 1 to 100, or cents for `overage_spend` (5000 is $50.00). */
   metric: UsageAlertMetric; threshold: number; enabled?: boolean; mailbox_id?: string | null;
 }
 export interface UsageAlert extends UsageAlertInput {
   id: string; enabled: boolean; mailbox_id: string | null; is_default: boolean;
+  /** Spending-limit (`overage`) alerts are always on and can't be saved or deleted. */
+  locked: boolean;
 }
 
 export interface CatalogRate {

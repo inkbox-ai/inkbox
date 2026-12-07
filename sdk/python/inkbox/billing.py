@@ -7,16 +7,19 @@ if TYPE_CHECKING:
     from inkbox._http import HttpTransport
 
 
-UsageAlertMetric = Literal["identities", "storage", "sms", "voice", "overage"]
+UsageAlertMetric = Literal["identities", "storage", "sms", "voice", "overage", "overage_spend"]
 
 
 class UsageAlert(TypedDict):
     id: str
     metric: UsageAlertMetric
     threshold: int
+    """Whole percentage from 1 to 100, or cents for ``overage_spend``."""
     mailbox_id: str | None
     enabled: bool
     is_default: bool
+    locked: bool
+    """Spending-limit (``overage``) alerts are always on and can't be saved or deleted."""
 
 
 class CatalogRate(TypedDict):
@@ -217,13 +220,14 @@ class BillingResource:
 
     def save_usage_alert(self, rule_id: UUID | str, *, metric: UsageAlertMetric,
                          threshold: int, enabled: bool = True, mailbox_id: UUID | str | None = None) -> UsageAlert:
+        """Create or edit an alert. ``threshold`` is a percentage, or cents for ``overage_spend`` (5000 is $50.00)."""
         return cast(UsageAlert, self._http.put(f"/billing/usage-alerts/{rule_id}", json={
             "metric": metric, "threshold": threshold, "enabled": enabled,
             "mailbox_id": str(mailbox_id) if mailbox_id is not None else None,
         }))
 
     def delete_usage_alert(self, rule_id: UUID | str) -> None:
-        """Remove an override; the default returns when no overrides remain for its quota."""
+        """Remove an alert; a quota's default returns when no overrides remain for it."""
         self._http.delete(f"/billing/usage-alerts/{rule_id}")
 
     def pricing(self) -> PricingResponse:
