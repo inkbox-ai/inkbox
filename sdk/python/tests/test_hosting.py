@@ -150,3 +150,16 @@ def test_shape_preference_is_optional_and_survives_configuration():
     result = IdentitiesResource(http).update_hosting('example', command)
     assert result.shape_id == command['shape_id']
     http.put.assert_called_once_with('/example/hosting', json=command)
+
+
+def test_hosting_configuration_keeps_its_positional_order():
+    from dataclasses import fields
+    from inkbox.identities.hosting import HostingConfiguration
+
+    names = [field.name for field in fields(HostingConfiguration)]
+    assert names[:20] == [
+        "mode", "identity_id", "state", "generation", "applied_generation", "machine_id", "harness",
+        "default_model", "tier", "shape_id", "instructions", "trigger_events", "follow_defaults",
+        "credential_binding_id", "idle_timeout_seconds", "idle_stop_enabled", "last_error",
+        "updated_at", "url", "delivery",
+    ]

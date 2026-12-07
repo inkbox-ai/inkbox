@@ -86,16 +86,17 @@ class HostingConfiguration:
     shape_id: str | None = None
     instructions: str = ''
     trigger_events: list[str] = field(default_factory=list)
-    default_trigger_events: list[str] = field(default_factory=list)
     follow_defaults: bool = True
     credential_binding_id: str | None = None
     idle_timeout_seconds: int = 60
     idle_stop_enabled: bool = True
     last_error: str | None = None
-    quota_blocker: HostingQuotaBlocker | None = None
     updated_at: str | None = None
     url: str | None = None
     delivery: Literal['internal', 'tunnel'] = 'tunnel'
+    # New fields go last so positional construction keeps working.
+    default_trigger_events: list[str] = field(default_factory=list)
+    quota_blocker: HostingQuotaBlocker | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> 'HostingConfiguration':
