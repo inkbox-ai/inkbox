@@ -21,6 +21,7 @@
 ### Changed
 
 - API errors returned as `{"error": {...}}` now expose that object as the error `detail` instead of the raw response text (Python and Rust) or the HTTP status text (TypeScript).
+- Managed chat: a failed turn whose model request was refused with a spaced error message, such as `unexpected status 403 Forbidden: model key invalid`, now reports `model_key_invalid` (or the matching code) instead of a generic failure.
 
 ### Compatibility
 
