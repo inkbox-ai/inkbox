@@ -9,7 +9,7 @@ it("retains qualified provider choices and the selected admission key", async ()
   const http = {get: vi.fn().mockResolvedValue(wire), post: vi.fn().mockResolvedValue({allowed: true})};
   const resource = new ComputersResource(http as unknown as HttpTransport);
   expect(await resource.hostingCapabilities()).toEqual(wire);
-  expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/hosting/capabilities");
+  expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/hosting/capabilities", {include_pi: "true"});
   expect(await resource.hostingAdmission({harness:"claude_code", shapeId:"v1-cpu2-ram8gb", credentialBindingId:"key", defaultModel:"claude-sonnet-5-5"})).toBe(true);
   expect(http.post).toHaveBeenCalledExactlyOnceWith("/computers/hosting/admission", {
     harness:"claude_code",tier:undefined,shape_id:"v1-cpu2-ram8gb",credential_binding_id:"key",default_model:"claude-sonnet-5-5",
@@ -68,6 +68,19 @@ it("saves and reads the persistent hosting default model", async () => {
 });
 
 
+it("reads default trigger events and the setup quota blocker", async () => {
+  const blocker = {resource: "machines", usage: 1, limit: 1};
+  const http = {get: vi.fn()
+    .mockResolvedValueOnce({mode: "inkbox", identity_id: "identity", state: "error", generation: 1, applied_generation: 0,
+      last_error: "hosting_quota_exceeded", quota_blocker: blocker, default_trigger_events: ["message.received", "computer.failed"]})
+    .mockResolvedValueOnce({mode: "inkbox", identity_id: "identity", state: "ready", generation: 1, applied_generation: 1})};
+  const resource = new IdentitiesResource(http as unknown as HttpTransport);
+  const blocked = await resource.getHosting("agent");
+  expect(blocked.quotaBlocker).toEqual(blocker);
+  expect(blocked.defaultTriggerEvents).toEqual(["message.received", "computer.failed"]);
+  expect(await resource.getHosting("agent")).toMatchObject({quotaBlocker: null, defaultTriggerEvents: []});
+});
+
 it("paginates delivery status and retries the same escaped delivery ID", async () => {
   const item = {id: "event", event: "message.received", state: "expired", attempts: 3,
     received_at: "2026-01-01T00:00:00Z", last_error: "unavailable", retryable: true};
@@ -100,7 +113,7 @@ it("preserves selected template defaults, legacy metadata, and unavailable harne
   const wire = JSON.parse(readFileSync(new URL("../../../contracts/computer-templates.json", import.meta.url), "utf8"));
   const http = {get: vi.fn().mockResolvedValue(wire)};
   const result = await new ComputersResource(http as unknown as HttpTransport).templates();
-  expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/templates", {include_all_harnesses: "true"});
+  expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/templates", {include_all_harnesses: "true", include_pi: "true"});
   expect(result.hosted_defaults.codex?.id).toBe("codex-current");
   expect(result.hosted_defaults.codex?.total_disk_bytes).toBe(12000000000);
   expect(result.hosted_defaults.hermes).toBeNull();

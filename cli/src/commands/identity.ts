@@ -407,6 +407,7 @@ export function registerIdentityCommands(program: Command): void {
             phoneState: id.phoneNumber?.state ?? null,
             imessageEnabled: id.imessageEnabled,
             contactSharingEnabled: id.contactSharingEnabled,
+            urlManagement: id.urlManagement,
             imessageFilterMode: id.imessageFilterMode,
             mailFilterMode: id.mailFilterMode,
             phoneFilterMode: id.phoneFilterMode,
@@ -596,11 +597,13 @@ export function registerIdentityCommands(program: Command): void {
     .option("--mail-outbound-filter-mode <mode>", "Outbound mail mode: whitelist or blacklist")
     .option("--phone-inbound-filter-mode <mode>", "Inbound phone and iMessage mode: whitelist or blacklist")
     .option("--phone-outbound-filter-mode <mode>", "Outbound phone and iMessage mode: whitelist or blacklist")
+    .addOption(new Option("--url-management <mode>", "Who may change the agent's public and inbound URLs (admin API key required)").choices(["agent", "owner_only"]))
     .action(
       withErrorHandler(async function (
         this: Command,
         handle: string,
         cmdOpts: {
+          urlManagement?: "agent" | "owner_only";
           displayName?: string;
           description?: string;
           clearDescription?: boolean;
@@ -669,6 +672,7 @@ export function registerIdentityCommands(program: Command): void {
           slackFilterMode?: "whitelist" | "blacklist";
           slackInboundFilterMode?: "whitelist" | "blacklist";
           slackOutboundFilterMode?: "whitelist" | "blacklist";
+          urlManagement?: "agent" | "owner_only";
         } = {};
         for (const key of ["slackFilterMode", "slackInboundFilterMode", "slackOutboundFilterMode", "mailInboundFilterMode", "mailOutboundFilterMode", "phoneInboundFilterMode", "phoneOutboundFilterMode"] as const) {
           if (cmdOpts[key] !== undefined) updateOpts[key] = cmdOpts[key] as "whitelist" | "blacklist";
@@ -700,6 +704,7 @@ export function registerIdentityCommands(program: Command): void {
         if (cmdOpts.phoneFilterMode !== undefined) {
           updateOpts.phoneFilterMode = cmdOpts.phoneFilterMode as "whitelist" | "blacklist";
         }
+        if (cmdOpts.urlManagement !== undefined) updateOpts.urlManagement = cmdOpts.urlManagement;
         await id.update(updateOpts);
         printStatus(`Updated identity '${handle}'.`);
       }),
@@ -726,6 +731,7 @@ export function registerIdentityCommands(program: Command): void {
             phoneState: id.phoneNumber?.state ?? null,
             imessageEnabled: id.imessageEnabled,
             contactSharingEnabled: id.contactSharingEnabled,
+            urlManagement: id.urlManagement,
             imessageFilterMode: id.imessageFilterMode,
             mailFilterMode: id.mailFilterMode,
             phoneFilterMode: id.phoneFilterMode,

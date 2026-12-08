@@ -163,6 +163,7 @@ const EVENT_PREFIXES: &[&str] = &[
     "call.",
     "a2a.",
     "slack.",
+    "computer.",
 ];
 
 /// Reject an empty list or one carrying duplicate values.
@@ -533,6 +534,7 @@ mod tests {
             "imessage.received",
             "call.ended",
             "a2a.task.created",
+            "computer.failed",
         ]))
         .is_ok());
     }

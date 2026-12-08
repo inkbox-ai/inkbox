@@ -17,6 +17,8 @@ from inkbox.phone.types import SmsStatus
 from inkbox.phone.types import ForwardingTargetType
 from inkbox.tunnels.types import TLSMode, TunnelSummary
 
+UrlManagement = Literal["agent", "owner_only"]
+
 # Sentinel for "field omitted" that's distinct from explicit ``None``.
 # Exported (intentionally underscore-named but referenced internally
 # from `client.py`, `agent_identity.py`, and
@@ -398,6 +400,8 @@ class AgentIdentitySummary:
     whatsapp_enabled: bool = False
     whatsapp_number: str | None = None
     whatsapp_configured: bool = False
+    # Who may change the agent's public and inbound URLs.
+    url_management: UrlManagement = "agent"
 
     def __post_init__(self) -> None:
         for channel in ("mail", "phone", "slack"):
@@ -438,6 +442,7 @@ class AgentIdentitySummary:
             whatsapp_enabled=d.get("whatsapp_enabled", False),
             whatsapp_configured=d.get("whatsapp_configured", False),
             whatsapp_number=d.get("whatsapp_number"),
+            url_management=d.get("url_management") or "agent",
             imessage_enabled=d.get("imessage_enabled", False),
             contact_sharing_enabled=d.get("contact_sharing_enabled", True),
             imessage_filter_mode=FilterMode(imessage_mode),

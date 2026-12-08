@@ -67,3 +67,25 @@ test("identity create --hosted sends hosted and rejects a tunnel TLS mode", asyn
   assert.equal(calls[0].body.hosted, true);
   assert.equal(calls[0].body.tunnel, undefined);
 });
+
+test("identity update --url-management sends the owner lock", async (t) => {
+  const calls = [];
+  const server = createServer(async (request, response) => {
+    let raw = "";
+    for await (const chunk of request) raw += chunk;
+    calls.push({ method: request.method, body: raw ? JSON.parse(raw) : null });
+    response.setHeader("content-type", "application/json");
+    response.end(JSON.stringify({
+      id: "11111111-1111-1111-1111-111111111111", organization_id: "org_example", agent_handle: "sales-agent",
+      url_management: "owner_only", created_at: "2026-01-01T00:00:00Z", updated_at: "2026-01-01T00:00:00Z",
+    }));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const env = { ...process.env, INKBOX_API_KEY: "test-key", INKBOX_BASE_URL: `http://127.0.0.1:${server.address().port}`, NODE_USE_ENV_PROXY: "0" };
+  const run = (...args) => exec(process.execPath, [cli, "identity", "update", ...args], { env });
+  await assert.rejects(run("sales-agent", "--url-management", "locked"), /Allowed choices are agent, owner_only/);
+  await run("sales-agent", "--url-management", "owner_only");
+  assert.deepEqual(calls.map(({ method }) => method), ["GET", "PATCH"]);
+  assert.deepEqual(calls[1].body, { url_management: "owner_only" });
+});

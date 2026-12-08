@@ -1,5 +1,33 @@
 # Changelog
 
+## 0.7.49
+
+### Added
+
+- Computers that belong to agents. Every computer has one owner agent and counts against the organization's computer limit. An agent API key creates computers for itself; an organization key names the owning agent. A new computer is created stopped; once its `observed` state is `stopped`, start it before running commands or reading and writing files. Plain computers run until stopped. A hosted agent's computer cannot be deleted or forked through these calls (409 `hosted_computer`); remove hosting to delete it. A fork of a stopped computer starts quarantined; activate it with the `activation_generation` shown on the computer, then start it.
+- Python: `computers.create(name=, template_id=, shape_id=, identity_id=None)`, `list`, `get`, `update` (name, ports, default port), `start`, `stop`, `delete`, `operation`, `exec` (runs a command and waits for its exit code and output), `read_file`, `write_file`, `snapshots`, `create_snapshot`, `fork` and `activate`. Mutating calls take an optional `idempotency_key`; one is generated when omitted.
+- TypeScript: `computers.create({ name, templateId, shapeId, identityId })`, `list`, `get`, `update`, `start`, `stop`, `delete`, `operation`, `exec`, `readFile`, `writeFile`, `snapshots`, `createSnapshot`, `fork` and `activate`.
+- Rust: `computers().create(&ComputerCreate, key)`, `list`, `get`, `update(&ComputerUpdate)`, `start`, `stop`, `delete`, `operation`, `exec(&ComputerExec::shell(..) | ComputerExec::argv(..), key)`, `read_file`, `write_file`, `snapshots`, `create_snapshot`, `fork` and `activate`. A `None` idempotency key generates one.
+- `exec` takes its state, exit status and output sizes from the finished command. It returns `outcome_unknown` when the command may have run (do not assume it did not), and marks output it could not read in full as truncated.
+- CLI: `inkbox computer create|list|get|start|stop|delete|exec|cp` (`computer` is an alias of `computers`). `exec` prints the command's output and exits with its exit code, or 128 plus the signal number when a signal ended it, and nonzero when it timed out, was cancelled, failed or has an unknown outcome. Without `--json`, `exec` prints a warning to stderr when stdout or stderr was truncated; the exit code is unchanged. `cp` copies a file to or from `<computer-id>:<path>`.
+- Computer lifecycle webhooks: `computer.created`, `computer.started`, `computer.stopped`, `computer.paused`, `computer.resumed`, `computer.failed` and `computer.deleted`, delivered to the owning agent's subscriptions. Payload types: `ComputerWebhookEventType`, `ComputerWebhookData` and `ComputerWebhookPayload` in Python, TypeScript and Rust. Webhook subscriptions accept `computer.*` event types.
+- Identity `url_management` (`"agent"` or `"owner_only"`): with `owner_only`, only an admin API key or a console user can change the agent's public URLs and inbound URLs. Read it on identities and set it with identity update (Python `url_management=`, TypeScript `urlManagement`, Rust `set_url_management(UrlManagement::OwnerOnly)`, CLI `inkbox identity update --url-management agent|owner_only`). Agent keys cannot change it.
+- An agent-key URL change refused under `owner_only` raises `UrlManagementOwnerOnlyError` in Python and TypeScript; in Rust, `InkboxError::is_url_management_owner_only()` returns true.
+- `pi` is a hosted harness in every harness type, the CLI `--harness` choices and the hosting capabilities contract. The templates and hosting capabilities reads send `include_pi=true` to include Pi; without it, as from earlier SDK versions, the API omits Pi.
+- Hosted agents accept `idle_timeout_seconds` of 60, 300, 900, 1800 or 3600 and `idle_stop_enabled: false` (always on). CLI: `inkbox identity hosting configure --always-on` and the wider `--idle-seconds` values.
+- Hosting configuration reads include `default_trigger_events` (the default trigger selection) and `quota_blocker` (`resource`, `usage` and `limit` when `last_error` is `hosting_quota_exceeded`, otherwise null): Python `HostingConfiguration.default_trigger_events` and `.quota_blocker` (`HostingQuotaBlocker`), TypeScript `defaultTriggerEvents` and `quotaBlocker`, Rust `default_trigger_events` and `quota_blocker: Option<HostingQuotaBlocker>`.
+- Creating a computer for a paused agent fails with 409 `identity_paused`.
+
+### Changed
+
+- API errors returned as `{"error": {...}}` now expose that object as the error `detail` instead of the raw response text (Python and Rust) or the HTTP status text (TypeScript).
+- Managed chat: a failed turn whose model request was refused with a spaced error message, such as `unexpected status 403 Forbidden: model key invalid`, now reports `model_key_invalid` (or the matching code) instead of a generic failure.
+
+### Compatibility
+
+- Rust: `AgentIdentitySummary` has a new public field `url_management`, `ComputerHarness` has a new `Pi` variant, `HostedTemplateDefaults` has a new `pi` field and `HostingConfiguration` has new fields `default_trigger_events` and `quota_blocker`. Struct literals that list every field and exhaustive matches must add them; JSON deserialization is unchanged.
+- CLI: `inkbox computer exec` takes the command after its options; put `--` before a command that has its own dash options (`inkbox computer exec <id> -- ls -la`).
+
 ## 0.7.48
 
 ### Added
@@ -190,7 +218,6 @@
 - Hosted agents use one fixed size: 1 vCPU and 4 GiB RAM (`medium`). Other hosted sizes are no longer accepted.
 - Hosted idle shutdown accepts 60 or 300 seconds, with a 60-second default. The previous 600- and 1800-second choices are no longer accepted.
 
-
 ## 0.7.35
 
 ### Added
@@ -226,7 +253,6 @@
 - Identity workspace methods in Python, TypeScript, and Rust for retained chat, event streams, typed approvals and questions, files, lifecycle, environment, terminals, and native schedules.
 - CLI chat and workspace commands with explicit idempotency keys, event following, and versioned edits.
 - Hosted idle-stop configuration and default instruction reset.
-
 
 All notable changes to the Inkbox SDK, CLI, and skills live here.
 Versions move in lockstep across `@inkbox/sdk` (TypeScript), `inkbox`
@@ -279,7 +305,6 @@ Versions move in lockstep across `@inkbox/sdk` (TypeScript), `inkbox`
 - Rust message, conversation, and webhook struct literals must include the new
   group metadata fields. `WhatsAppSendOptions` literals must include the new
   `gif_playback` option or use `..Default::default()`.
-
 
 ## 0.7.28 - Per-call Voice AI opening wait (unreleased)
 
@@ -587,7 +612,6 @@ Versions move in lockstep across `@inkbox/sdk` (TypeScript), `inkbox`
   types are non-exhaustive; legacy values can be wrapped with `From`.
 - `slack file preview <file-id>` accepts a positional file ID, consistent with
   other file commands. The `--file-id` alternative remains supported.
-
 
 ## 0.7.14 - Slack contact rules (unreleased)
 

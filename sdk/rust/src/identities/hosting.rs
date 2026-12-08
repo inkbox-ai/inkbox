@@ -2,6 +2,14 @@
 use super::types::Unset;
 use serde::{Deserialize, Serialize};
 
+/// The limit that blocked setup when `last_error` is `hosting_quota_exceeded`.
+#[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
+pub struct HostingQuotaBlocker {
+    pub resource: String,
+    pub usage: u64,
+    pub limit: u64,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct HostingConfiguration {
     pub mode: String,
@@ -17,12 +25,16 @@ pub struct HostingConfiguration {
     pub applied_generation: u64,
     pub instructions: String,
     pub trigger_events: Vec<String>,
+    #[serde(default)]
+    pub default_trigger_events: Vec<String>,
     pub follow_defaults: bool,
     pub credential_binding_id: Option<String>,
     pub idle_timeout_seconds: u32,
     #[serde(default = "default_idle_stop")]
     pub idle_stop_enabled: bool,
     pub last_error: Option<String>,
+    #[serde(default)]
+    pub quota_blocker: Option<HostingQuotaBlocker>,
     pub updated_at: Option<String>,
     /// The agent's public URL.
     #[serde(default)]
@@ -91,7 +103,7 @@ pub struct HostingUpdate {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    /// Legacy `medium` allocation: 1 vCPU and 4 GiB RAM.
+    /// Legacy `medium` label; it does not set the allocation (use `shape_id`).
     pub tier: Option<String>,
     /// Initial allocation; resize existing computers through the workspace.
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -109,10 +121,10 @@ pub struct HostingUpdate {
     /// `Unset::Value(None)` selects model usage billed by Inkbox.
     pub credential_binding_id: Unset<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    /// Accepted values: 60 or 300 seconds. New agents default to 60.
+    /// Accepted values: 60, 300, 900, 1800 or 3600 seconds. New agents default to 60.
     pub idle_timeout_seconds: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    /// Automatic idle shutdown is required; the API accepts only `Some(true)` or omission.
+    /// `Some(false)` keeps the agent always on; `Some(true)` stops it when idle.
     pub idle_stop_enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub reset_instructions: Option<bool>,

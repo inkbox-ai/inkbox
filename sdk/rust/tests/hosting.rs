@@ -8,7 +8,8 @@ fn provider_capabilities_and_keys_preserve_provider_and_retry_identity() {
     let server = MockServer::start();
     let capability = server.mock(|when, then| {
         when.method(GET)
-            .path("/api/v1/computers/hosting/capabilities");
+            .path("/api/v1/computers/hosting/capabilities")
+            .query_param("include_pi", "true");
         then.status(200).json_body(
             serde_json::from_str::<serde_json::Value>(include_str!(
                 "../../../contracts/hosting-capabilities.json"
@@ -131,6 +132,28 @@ fn persistent_default_model_survives_requests_and_responses() {
 }
 
 #[test]
+fn reads_default_trigger_events_and_quota_blocker() {
+    let response: inkbox::identities::HostingConfiguration = serde_json::from_value(json!({
+        "mode":"inkbox","identity_id":"identity","state":"error","generation":1,"applied_generation":0,
+        "instructions":"","trigger_events":[],"follow_defaults":true,"idle_timeout_seconds":60,
+        "default_trigger_events":["message.received","computer.failed"],
+        "last_error":"hosting_quota_exceeded","quota_blocker":{"resource":"machines","usage":1,"limit":1}
+    })).unwrap();
+    assert_eq!(
+        response.default_trigger_events,
+        ["message.received", "computer.failed"]
+    );
+    assert_eq!(
+        response.quota_blocker,
+        Some(inkbox::identities::HostingQuotaBlocker {
+            resource: "machines".into(),
+            usage: 1,
+            limit: 1
+        })
+    );
+}
+
+#[test]
 fn updates_preserve_empty_selection_and_distinguish_credits_from_omission() {
     let mut update = HostingUpdate {
         expected_generation: 2,
@@ -160,7 +183,8 @@ fn templates_preserve_selected_defaults_and_nullable_metadata() {
     let request = server.mock(|when, then| {
         when.method(GET)
             .path("/api/v1/computers/templates")
-            .query_param("include_all_harnesses", "true");
+            .query_param("include_all_harnesses", "true")
+            .query_param("include_pi", "true");
         then.status(200)
             .header("Content-Type", "application/json")
             .body(include_str!("../../../contracts/computer-templates.json"));

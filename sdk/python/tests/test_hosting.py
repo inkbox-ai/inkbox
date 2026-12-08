@@ -11,7 +11,7 @@ def test_provider_capabilities_and_admission_preserve_selected_key_and_shape():
     http.get.return_value = wire
     resource = ComputersResource(http)
     assert resource.hosting_capabilities() == wire
-    http.get.assert_called_once_with('/computers/hosting/capabilities')
+    http.get.assert_called_once_with('/computers/hosting/capabilities', params={'include_pi': 'true'})
     http.post.return_value = {'allowed': True}
     selection = {'harness': 'claude_code', 'shape_id': 'v1-cpu2-ram8gb',
                  'credential_binding_id': 'saved-key', 'default_model': 'claude-sonnet-5-5'}
@@ -100,7 +100,7 @@ def test_templates_preserve_selected_defaults_and_unavailable_harness():
     http = Mock()
     http.get.return_value = wire
     result = ComputersResource(http).templates()
-    http.get.assert_called_once_with("/computers/templates", params={"include_all_harnesses": "true"})
+    http.get.assert_called_once_with("/computers/templates", params={"include_all_harnesses": "true", "include_pi": "true"})
     assert result["hosted_defaults"]["codex"]["id"] == "codex-current"
     assert result["hosted_defaults"]["hermes"] is None
     assert result["items"][0]["software"]["os"] is None
@@ -131,6 +131,18 @@ def test_shapes_keep_version_numeric_allocations_and_unavailable_choices():
     http.post.assert_not_called()
 
 
+def test_hosting_keeps_default_events_and_quota_blocker():
+    http = Mock()
+    blocker = {'resource': 'machines', 'usage': 1, 'limit': 1}
+    http.get.return_value = {'mode': 'inkbox', 'identity_id': 'identity', 'state': 'error',
+                             'last_error': 'hosting_quota_exceeded', 'quota_blocker': blocker,
+                             'default_trigger_events': ['message.received', 'computer.failed']}
+    result = IdentitiesResource(http).get_hosting('example')
+    assert result.quota_blocker == blocker
+    assert result.default_trigger_events == ['message.received', 'computer.failed']
+    assert IdentitiesResource(Mock(get=Mock(return_value={'mode': 'inkbox', 'identity_id': 'i'}))).get_hosting('x').quota_blocker is None
+
+
 def test_shape_preference_is_optional_and_survives_configuration():
     http = Mock()
     http.put.return_value = {'mode': 'inkbox', 'identity_id': 'identity', 'shape_id': 'v1-cpu2-ram8gb'}
@@ -138,3 +150,16 @@ def test_shape_preference_is_optional_and_survives_configuration():
     result = IdentitiesResource(http).update_hosting('example', command)
     assert result.shape_id == command['shape_id']
     http.put.assert_called_once_with('/example/hosting', json=command)
+
+
+def test_hosting_configuration_keeps_its_positional_order():
+    from dataclasses import fields
+    from inkbox.identities.hosting import HostingConfiguration
+
+    names = [field.name for field in fields(HostingConfiguration)]
+    assert names[:20] == [
+        "mode", "identity_id", "state", "generation", "applied_generation", "machine_id", "harness",
+        "default_model", "tier", "shape_id", "instructions", "trigger_events", "follow_defaults",
+        "credential_binding_id", "idle_timeout_seconds", "idle_stop_enabled", "last_error",
+        "updated_at", "url", "delivery",
+    ]

@@ -313,6 +313,17 @@ fn default_contact_sharing_enabled() -> bool {
     true
 }
 
+/// Who may change an agent's public and inbound URLs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UrlManagement {
+    /// The agent's own key may change them. The default.
+    #[default]
+    Agent,
+    /// Only an admin API key or a console user may change them.
+    OwnerOnly,
+}
+
 /// Mailbox channel linked to an agent identity.
 ///
 /// `agent_identity_id` mirrors the same field on [`crate::mail::types::Mailbox`];
@@ -456,6 +467,10 @@ pub struct AgentIdentitySummary {
     /// identity's name and optional avatar. Defaults to `true` when absent.
     #[serde(default = "default_contact_sharing_enabled")]
     pub contact_sharing_enabled: bool,
+    /// Who may change this agent's public and inbound URLs. Defaults to
+    /// `agent` when absent.
+    #[serde(default)]
+    pub url_management: UrlManagement,
     /// Defaults to `blacklist` when absent.
     #[serde(default = "default_filter_mode_blacklist")]
     pub imessage_filter_mode: FilterMode,

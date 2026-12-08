@@ -10,8 +10,9 @@ void anthropic;
 void deepseek;
 const fiveMinutes: HostingUpdate = {expectedGeneration: 1, idleTimeoutSeconds: 300};
 void fiveMinutes;
-// @ts-expect-error Hosted agents require automatic idle shutdown.
-const alwaysOn: HostingUpdate = {expectedGeneration: 1, idleStopEnabled: false};
+const alwaysOn: HostingUpdate = {expectedGeneration: 1, harness: "pi", idleStopEnabled: false};
+const hour: HostingUpdate = {expectedGeneration: 1, idleTimeoutSeconds: 3600};
+void hour;
 // @ts-expect-error Arbitrary idle intervals are not supported.
 const arbitraryInterval: HostingUpdate = {expectedGeneration: 1, idleTimeoutSeconds: 600};
 // @ts-expect-error Hosted agents have one fixed size.

@@ -395,3 +395,12 @@ def test_windows_lock_uses_nonblocking_byte_lock_and_closes_on_failure(monkeypat
     with pytest.raises(OSError, match='busy'):
         _file_lock.lock_file(path)
     platform.close.assert_called_once_with(42)
+
+
+def test_failure_code_reads_native_status_messages():
+    from inkbox.managed_chat import failure_code
+
+    url = ", url: http://127.0.0.1:8080/v1/responses"
+    assert failure_code({"message": "unexpected status 403 Forbidden: model key invalid" + url}) == "model_key_invalid"
+    assert failure_code({"message": "unexpected status 429 Too Many Requests: model_rate_limited" + url}) == "model_rate_limited"
+    assert failure_code({"message": "unexpected status 403 Forbidden: access denied" + url}) is None

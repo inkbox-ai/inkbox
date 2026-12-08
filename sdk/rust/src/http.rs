@@ -471,6 +471,43 @@ impl HttpTransport {
         resp.0.bytes()
     }
 
+    /// GET a raw body together with its response headers.
+    pub(crate) fn get_raw(
+        &self,
+        path: &str,
+        accept: &str,
+        params: Query,
+    ) -> Result<(Vec<u8>, reqwest::header::HeaderMap)> {
+        let rb = self
+            .client
+            .get(self.url(path))
+            .header(reqwest::header::ACCEPT, accept)
+            .query(params);
+        let resp = raise_for_status(self.send(rb, &self.url(path))?)?.0;
+        let headers = resp.headers().clone();
+        Ok((resp.bytes()?, headers))
+    }
+
+    /// PUT raw bytes as `application/octet-stream`; the response is JSON.
+    pub(crate) fn put_bytes(
+        &self,
+        path: &str,
+        content: Vec<u8>,
+        params: Query,
+        headers: Headers,
+    ) -> Result<Value> {
+        let rb = self
+            .client
+            .put(self.url(path))
+            .header(reqwest::header::CONTENT_TYPE, "application/octet-stream")
+            .query(params)
+            .body(content);
+        let rb = headers
+            .iter()
+            .fold(rb, |request, (name, value)| request.header(*name, *value));
+        raise_for_status(self.send(rb, &self.url(path))?)?.json_value()
+    }
+
     /// GET a binary response while preserving attachment response metadata.
     pub fn get_binary(&self, path: &str, accept: &str, params: Query) -> Result<BinaryResponse> {
         let rb = self
@@ -665,10 +702,12 @@ fn raise_for_status(resp: RawResponse) -> Result<RawResponse> {
     let parsed: Option<Value> = serde_json::from_str(&body).ok();
     let agent_support = parse_agent_support(parsed.as_ref());
     let raw_detail: Value = match &parsed {
-        Some(Value::Object(map)) => map
-            .get("detail")
-            .cloned()
-            .unwrap_or(Value::String(body.clone())),
+        // Computer endpoints wrap their error as {"error": {"code": ...}}.
+        Some(Value::Object(map)) => match (map.get("detail"), map.get("error")) {
+            (Some(detail), _) => detail.clone(),
+            (None, Some(error @ Value::Object(_))) => error.clone(),
+            _ => Value::String(body.clone()),
+        },
         Some(other) => other.clone(),
         None => Value::String(body.clone()),
     };

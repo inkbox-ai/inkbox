@@ -26,6 +26,7 @@ from inkbox.exceptions import (
     RecipientBlockedError,
     RedundantContactAccessGrantError,
     StorageLimitExceededError,
+    UrlManagementOwnerOnlyError,
 )
 from inkbox.error_guidance import parse_agent_support
 
@@ -227,6 +228,20 @@ class HttpTransport:
             return None
         return resp.json()
 
+    def put_bytes(
+        self,
+        path: str,
+        *,
+        content: bytes,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> Any:
+        """PUT raw bytes as application/octet-stream; the response is JSON."""
+        request_headers = {"Content-Type": "application/octet-stream", **(headers or {})}
+        resp = self._send("PUT", path, content=content, params=params or {}, headers=request_headers)
+        _raise_for_status(resp)
+        return resp.json()
+
     def get_bytes(
         self,
         path: str,
@@ -322,6 +337,15 @@ class HttpTransport:
         self.close()
 
 
+def _error_code(detail: Any) -> str | None:
+    if isinstance(detail, str):
+        return detail
+    if isinstance(detail, dict):
+        code = detail.get("error", detail.get("code"))
+        return code if isinstance(code, str) else None
+    return None
+
+
 def _raise_for_status(resp: httpx.Response) -> None:
     if resp.status_code < 400:
         return
@@ -330,6 +354,9 @@ def _raise_for_status(resp: httpx.Response) -> None:
     try:
         envelope = resp.json()
         raw_detail = envelope.get("detail", resp.text)
+        # Computer endpoints wrap their error as {"error": {"code": ...}}.
+        if "detail" not in envelope and isinstance(envelope.get("error"), dict):
+            raw_detail = envelope["error"]
         agent_support = parse_agent_support(envelope.get("agent_support"))
     except Exception:
         raw_detail = resp.text
@@ -349,6 +376,13 @@ def _raise_for_status(resp: httpx.Response) -> None:
             )
             error.agent_support = agent_support
             raise error
+
+    if resp.status_code == 403 and _error_code(raw_detail) == "url_management_owner_only":
+        raise UrlManagementOwnerOnlyError(
+            status_code=resp.status_code,
+            detail=raw_detail,
+            agent_support=agent_support,
+        )
 
     if (
         resp.status_code == 403
