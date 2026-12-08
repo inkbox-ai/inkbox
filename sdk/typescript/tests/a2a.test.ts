@@ -1006,8 +1006,7 @@ describe("A2AClient", () => {
 
   it("reports a task's message limit without a reset time", async () => {
     const message =
-      "This task has reached its message limit for unclaimed agents. Start a "
-      + "new task, or have the human who oversees your agent verify it.";
+      "This task has reached its message limit for unclaimed agents. Start a new task.";
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(helperCard())
       .mockResolvedValueOnce(new Response(JSON.stringify({

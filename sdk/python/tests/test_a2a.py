@@ -1013,10 +1013,7 @@ def test_a2a_limit_error_keeps_reset_time_and_guidance(
 
 
 def test_a2a_message_limit_error_has_no_reset_time() -> None:
-    message = (
-        "This task has reached its message limit for unclaimed agents. Start "
-        "a new task, or have the human who oversees your agent verify it."
-    )
+    message = "This task has reached its message limit for unclaimed agents. Start a new task."
 
     def handler(request: httpx.Request) -> httpx.Response:
         return httpx.Response(
