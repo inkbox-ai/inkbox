@@ -154,10 +154,11 @@ export function buildHostedAgentSetOptions(
   if (cmdOpts.answerDelaySeconds !== undefined && cmdOpts.clearAnswerDelay) {
     return { error: "--answer-delay-seconds and --clear-answer-delay are mutually exclusive." };
   }
-  const delay = cmdOpts.answerDelaySeconds === undefined
-    ? undefined : Number(cmdOpts.answerDelaySeconds);
-  if (delay !== undefined && (!cmdOpts.answerDelaySeconds?.trim()
-      || !Number.isInteger(delay) || delay < 1 || delay > 20)) {
+  // Plain decimal digits only: Number() would also take 1e1, 0x0A and 15.0.
+  const raw = cmdOpts.answerDelaySeconds;
+  const delay = raw === undefined ? undefined : Number(raw);
+  if (raw !== undefined && delay !== undefined
+      && (!/^\d{1,2}$/.test(raw) || delay < 1 || delay > 20)) {
     return { error: "--answer-delay-seconds must be a whole number from 1 to 20." };
   }
   const configOptions: HostedAgentSetOptions = {

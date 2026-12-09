@@ -237,12 +237,12 @@ describe("HostedAgentConfigResource.setConfig", () => {
 
     const config = await res.setConfig();
 
-    // Full-replace PUT: omitted fields reset to server defaults.
+    // Voice and instructions are replaced: omitted ones reset to server defaults.
     expect(http.put).toHaveBeenCalledWith("/hosted-agent-config", {});
     expect(config.voice).toBeNull();
   });
 
-  it("sends only the set field on a partial call (full-replace semantics)", async () => {
+  it("sends only the set field on a partial call (voice and instructions are replaced)", async () => {
     const http = mockHttp();
     vi.mocked(http.put).mockResolvedValue({
       ...RAW_HOSTED_AGENT_CONFIG,

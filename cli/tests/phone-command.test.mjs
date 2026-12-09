@@ -1136,7 +1136,8 @@ test("hosted-agent answer delay accepts whole seconds from 1 to 20", () => {
 });
 
 test("hosted-agent answer delay rejects invalid values and conflicting flags", () => {
-  for (const value of ["0", "21", "1.5", "-1", "NaN", "Infinity", "", " ", "hello"]) {
+  for (const value of ["0", "21", "1.5", "-1", "NaN", "Infinity", "", " ", "hello",
+    "1e1", "0x0A", "15.0", "+5", " 15 ", "015"]) {
     assert.match(buildHostedAgentSetOptions({ answerDelaySeconds: value }).error, /1 to 20/);
   }
   assert.match(buildHostedAgentSetOptions({ answerDelaySeconds: "5", clearAnswerDelay: true }).error,

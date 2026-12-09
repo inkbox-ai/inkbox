@@ -157,7 +157,7 @@ class TestHostedAgentSetConfig:
         assert cfg.voice == "warm-voice"
 
     def test_set_minimal_body_resets_to_server_defaults(self, client, transport):
-        """None optionals are omitted — the full-replace PUT nulls them server-side."""
+        """None voice and instructions are omitted — the PUT replaces them, so the server resets both."""
         transport.put.return_value = {
             "agent_identity_id": IDENTITY_ID,
             "voice": None,

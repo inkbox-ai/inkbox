@@ -620,7 +620,7 @@ describe("AgentIdentity phone helpers", () => {
     });
   });
 
-  it("setHostedAgentConfig delegates with identity id (full replace)", async () => {
+  it("setHostedAgentConfig delegates with identity id (voice and instructions replaced)", async () => {
     const ink = mockInkbox();
     vi.mocked(ink._hostedAgent.setConfig).mockResolvedValue({
       agentIdentityId: "id-1",

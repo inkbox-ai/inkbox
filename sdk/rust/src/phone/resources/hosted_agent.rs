@@ -566,7 +566,7 @@ mod tests {
     #[test]
     fn set_config_empty_body_resets_to_server_defaults() {
         let server = MockServer::start();
-        // Full-replace PUT: omitting everything nulls the columns server-side.
+        // Voice and instructions are replaced: omitting both resets them server-side.
         let mock = server.mock(|when, then| {
             when.method(PUT)
                 .path("/api/v1/phone/hosted-agent-config")
