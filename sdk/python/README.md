@@ -514,6 +514,16 @@ if selected is not None:
         instructions=config.instructions,
     )
 
+# Let an incoming call ring 15 seconds before Voice AI answers, so a person can
+# pick up first (1-20). Unlike voice and instructions, the delay is kept when
+# omitted; pass answer_delay_seconds=None to answer immediately again.
+config = identity.get_hosted_agent_config()
+identity.set_hosted_agent_config(
+    voice=config.voice,
+    instructions=config.instructions,
+    answer_delay_seconds=15,
+)
+
 # Hosted-agent calls leave a voicemail by default (on_voicemail=leave_message);
 # pass voicemail_message to control what is said, or hang_up / ignore to
 # end the call at the beep or skip detection entirely.

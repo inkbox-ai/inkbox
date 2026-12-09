@@ -609,6 +609,7 @@ describe("AgentIdentity phone helpers", () => {
       effectiveModel: "model-default",
       instructions: null,
       authorityMode: HostedAgentAuthorityMode.CONTACT_SCOPED,
+      answerDelaySeconds: null,
     });
     const identity = new AgentIdentity(makeData(), ink);
 
@@ -629,6 +630,7 @@ describe("AgentIdentity phone helpers", () => {
       effectiveModel: "model-default",
       instructions: "Be brief.",
       authorityMode: HostedAgentAuthorityMode.CONTACT_SCOPED,
+      answerDelaySeconds: null,
     });
     const identity = new AgentIdentity(makeData(), ink);
 
@@ -645,6 +647,44 @@ describe("AgentIdentity phone helpers", () => {
     });
   });
 
+  it.each([15, null])("setHostedAgentConfig forwards an answer delay of %s", async (seconds) => {
+    const ink = mockInkbox();
+    vi.mocked(ink._hostedAgent.setConfig).mockResolvedValue({
+      agentIdentityId: "id-1",
+      voice: "warm-voice",
+      model: null,
+      effectiveVoice: "warm-voice",
+      effectiveModel: "model-default",
+      instructions: null,
+      authorityMode: HostedAgentAuthorityMode.CONTACT_SCOPED,
+      answerDelaySeconds: seconds,
+    });
+    const identity = new AgentIdentity(makeData(), ink);
+
+    await identity.setHostedAgentConfig({
+      voice: "warm-voice",
+      answerDelaySeconds: seconds,
+    });
+
+    expect(vi.mocked(ink._hostedAgent.setConfig).mock.calls[0][0]).toStrictEqual({
+      voice: "warm-voice",
+      model: undefined,
+      instructions: undefined,
+      agentIdentityId: identity.id,
+      answerDelaySeconds: seconds,
+    });
+  });
+
+  it("setHostedAgentConfig leaves an omitted answer delay unset", async () => {
+    const ink = mockInkbox();
+    const identity = new AgentIdentity(makeData(), ink);
+
+    await identity.setHostedAgentConfig({ voice: "warm-voice" });
+
+    expect(vi.mocked(ink._hostedAgent.setConfig).mock.calls[0][0])
+      .not.toHaveProperty("answerDelaySeconds");
+  });
+
   it("setHostedAgentAuthorityMode delegates with identity id", async () => {
     const ink = mockInkbox();
     vi.mocked(ink._hostedAgent.setAuthorityMode).mockResolvedValue({
@@ -655,6 +695,7 @@ describe("AgentIdentity phone helpers", () => {
       effectiveModel: "model-default",
       instructions: null,
       authorityMode: HostedAgentAuthorityMode.YOLO,
+      answerDelaySeconds: null,
     });
     const identity = new AgentIdentity(makeData(), ink);
 

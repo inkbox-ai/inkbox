@@ -390,14 +390,24 @@ print(catalog.default_voice, catalog.voices)
 selected_voice = next((voice for voice in catalog.voices if voice.available), None)
 
 # Per-identity Inkbox Voice AI config: voice and instructions.
-# Both are nullable (None means the server default). set is a FULL REPLACE —
-# an omitted field resets to the server default.
+# Both are nullable (None means the server default). set REPLACES voice and
+# instructions — an omitted one resets to the server default.
 cfg = identity.get_hosted_agent_config()
 if selected_voice is not None:
     cfg = identity.set_hosted_agent_config(
         voice=selected_voice.id,
         instructions=cfg.instructions,  # Preserve when changing only voice.
     )
+
+# Let an incoming call ring before Voice AI answers so a person can pick up
+# first: 1-20 seconds. The delay is kept when omitted; None answers immediately.
+# Applies only to incoming calls answered by Inkbox Voice AI.
+cfg = identity.set_hosted_agent_config(
+    voice=cfg.voice,
+    instructions=cfg.instructions,
+    answer_delay_seconds=15,
+)
+print(cfg.answer_delay_seconds)
 
 # Inbound-call handling: auto_accept | auto_reject | webhook | hosted_agent | forward.
 # hosted_agent needs no URL; forward needs exactly one phone or SIP target.

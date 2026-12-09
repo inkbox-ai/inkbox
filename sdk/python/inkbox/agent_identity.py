@@ -1194,23 +1194,32 @@ class AgentIdentity:
         voice: str | None = None,
         model: str | None = None,
         instructions: str | None = None,
+        answer_delay_seconds: Any = _UNSET,
     ) -> HostedAgentConfig:
-        """Set this identity's Inkbox Voice AI config (full replace).
+        """Set this identity's Inkbox Voice AI config.
 
         Voice and instructions left at ``None`` reset to their defaults. The
+        answer delay is kept unless you pass a new value or ``None``. The
         deprecated ``model`` argument remains accepted but is ignored.
 
         Args:
             voice: Voice override, or ``None`` for the server default.
             model: Deprecated compatibility argument; accepted but ignored.
             instructions: Per-identity steering prompt, or ``None`` for none.
+            answer_delay_seconds: Seconds (1-20) an incoming call rings
+                before Voice AI answers, so a person can pick up first.
+                Pass ``None`` to answer immediately or omit to keep the
+                saved value.
         """
-        return self._inkbox._hosted_agent.set_config(
-            voice=voice,
-            model=model,
-            instructions=instructions,
-            agent_identity_id=self.id,
-        )
+        kwargs: dict[str, Any] = {
+            "voice": voice,
+            "model": model,
+            "instructions": instructions,
+            "agent_identity_id": self.id,
+        }
+        if answer_delay_seconds is not _UNSET:
+            kwargs["answer_delay_seconds"] = answer_delay_seconds
+        return self._inkbox._hosted_agent.set_config(**kwargs)
 
     def set_hosted_agent_authority_mode(
         self,

@@ -398,8 +398,8 @@ console.log(catalog.defaultVoice, catalog.voices);
 const selectedVoice = catalog.voices.find((voice) => voice.available);
 
 // Per-identity Inkbox Voice AI config: voice and instructions.
-// Both are nullable (null means the server default). setHostedAgentConfig is
-// a FULL REPLACE — an omitted field resets to the server default.
+// Both are nullable (null means the server default). setHostedAgentConfig
+// REPLACES voice and instructions — an omitted one resets to the server default.
 const cfg = await identity.getHostedAgentConfig();
 if (selectedVoice) {
   await identity.setHostedAgentConfig({
@@ -407,6 +407,17 @@ if (selectedVoice) {
     instructions: cfg.instructions ?? undefined, // Preserve when changing only voice.
   });
 }
+
+// Let an incoming call ring before Voice AI answers so a person can pick up
+// first: 1–20 seconds. The delay is kept when omitted; null answers immediately.
+// Applies only to incoming calls answered by Inkbox Voice AI.
+const saved = await identity.getHostedAgentConfig();
+const delayed = await identity.setHostedAgentConfig({
+  voice: saved.voice ?? undefined,
+  instructions: saved.instructions ?? undefined,
+  answerDelaySeconds: 15,
+});
+console.log(delayed.answerDelaySeconds);
 
 // Inbound-call handling: auto_accept | auto_reject | webhook | hosted_agent | forward.
 // hosted_agent needs no URL; forward needs exactly one phone or SIP target.

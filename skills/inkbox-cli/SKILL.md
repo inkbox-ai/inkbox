@@ -300,6 +300,7 @@ inkbox phone hosted-agent voices
 inkbox phone hosted-agent voices --json                     # { voices, defaultVoice }
 inkbox phone hosted-agent get -i <handle>
 inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text>
+inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --answer-delay-seconds 15
 ```
 
 Before placing a call, confirm the destination number, origination, and the
@@ -341,9 +342,17 @@ availability, optional `previewUrl` values, and the catalog's `defaultVoice`.
 Unavailable entries are retained; choose an entry with `available: true` and
 pass its string `id` to `--voice`. Do not maintain a fixed voice allowlist.
 
-`inkbox phone hosted-agent set` is a **full replace**: an omitted flag
-resets that field to the server default. Read the current config and include
-its existing `--instructions` when changing only the voice.
+`inkbox phone hosted-agent set` **replaces the voice and instructions**: an
+omitted `--voice` or `--instructions` resets that field to the server default.
+Read the current config and include its existing `--instructions` when
+changing only the voice.
+
+`--answer-delay-seconds 15` lets an incoming call ring 15 seconds before Voice
+AI answers, so a person on a line that rings at the same time can pick up
+first. Accepts whole numbers from 1 to 20. The saved delay is kept when the
+flag is omitted; `--clear-answer-delay` goes back to answering immediately.
+`hosted-agent get` and `set` print it as `answerDelaySeconds`. It applies only
+to incoming calls answered by Inkbox Voice AI.
 
 `inkbox phone hangup` ends a live call from outside it. The carrier
 confirms the teardown asynchronously, so the printed call can still show

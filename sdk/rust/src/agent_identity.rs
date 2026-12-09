@@ -1110,10 +1110,11 @@ impl AgentIdentity {
             .create_mcp_server(&body, idempotency_key)
     }
 
-    /// Set this identity's Inkbox Voice AI config (full replace).
+    /// Set this identity's Inkbox Voice AI config.
     ///
-    /// Voice and instructions left `None` reset to their defaults. The model
-    /// argument remains accepted for compatibility but is ignored.
+    /// Voice and instructions left `None` reset to their defaults; the saved
+    /// answer delay is kept. The model argument remains accepted for
+    /// compatibility but is ignored.
     pub fn set_hosted_agent_config(
         &self,
         voice: Option<&str>,
@@ -1126,6 +1127,15 @@ impl AgentIdentity {
             model,
             instructions,
         )
+    }
+
+    /// Set this identity's Inkbox Voice AI config, including the answer delay.
+    pub fn set_hosted_agent_config_with_options(
+        &self,
+        mut options: crate::phone::HostedAgentConfigSetOptions,
+    ) -> Result<HostedAgentConfig> {
+        options.agent_identity_id = Some(self.id().to_string());
+        self.inkbox.hosted_agent().set_config_with_options(options)
     }
 
     /// Set the saved Voice AI authority with an admin API key.
@@ -3180,6 +3190,41 @@ mod tests {
             .unwrap();
         mock.assert();
         assert_eq!(config.instructions.as_deref(), Some("Be brief."));
+    }
+
+    #[test]
+    fn set_hosted_agent_config_with_options_forwards_answer_delay_and_own_identity_id() {
+        for (delay, wire) in [(Some(15), json!(15)), (None, json!(null))] {
+            let server = MockServer::start();
+            let mock = server.mock(|when, then| {
+                when.method(PUT)
+                    .path("/api/v1/phone/hosted-agent-config")
+                    .json_body(json!({
+                        "agent_identity_id": IDENTITY_ID,
+                        "voice": "warm-voice",
+                        "answer_delay_seconds": wire
+                    }));
+                then.status(200).json_body(json!({
+                    "agent_identity_id": IDENTITY_ID,
+                    "voice": "warm-voice",
+                    "model": null,
+                    "effective_voice": "warm-voice",
+                    "effective_model": "realtime-default",
+                    "instructions": null,
+                    "answer_delay_seconds": wire
+                }));
+            });
+            let identity = identity_at(&server.base_url(), false);
+            let config = identity
+                .set_hosted_agent_config_with_options(crate::phone::HostedAgentConfigSetOptions {
+                    voice: Some("warm-voice".into()),
+                    answer_delay_seconds: Some(delay),
+                    ..Default::default()
+                })
+                .unwrap();
+            mock.assert();
+            assert_eq!(config.answer_delay_seconds, delay);
+        }
     }
 
     #[test]

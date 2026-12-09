@@ -425,11 +425,14 @@ inkbox phone incoming-action [action] -i <handle>  # Get (no action) or set the 
 inkbox phone hosted-agent voices            # Organization's voice catalog; no -i needed
 inkbox phone hosted-agent voices --json     # Complete { voices, defaultVoice } catalog
 inkbox phone hosted-agent get -i <handle>    # Show the Inkbox Voice AI config
-inkbox phone hosted-agent set -i <handle>    # Set it — full replace: an omitted flag
+inkbox phone hosted-agent set -i <handle>    # Set it — an omitted --voice or --instructions
                                              #   resets that field to the server default
   --voice <voice>                            #   Voice override
   --model <model>                            #   Deprecated; accepted but ignored
   --instructions <text>                      #   Per-identity steering prompt
+  --answer-delay-seconds <seconds>           #   Let an incoming call ring 1–20 seconds before
+                                             #   Voice AI answers; omit to keep the saved value
+  --clear-answer-delay                       #   Answer incoming calls immediately
 
 inkbox phone hosted-agent authority-mode yolo -i <handle>  # Saved inbound/outbound default; admin API key
 ```
@@ -437,9 +440,16 @@ inkbox phone hosted-agent authority-mode yolo -i <handle>  # Saved inbound/outbo
 Voice catalog entries include `id`, `name`, `description`, `available`, and
 optional `previewUrl`. Unavailable entries remain visible; select an available
 voice's ID with `hosted-agent set --voice`. The catalog's `defaultVoice` is
-returned alongside the entries in JSON output. Config setters are a full
-replacement: read the current config first and include its existing
+returned alongside the entries in JSON output. `hosted-agent set` replaces the
+voice and instructions: read the current config first and include its existing
 `--instructions` when changing only the voice.
+
+`--answer-delay-seconds` lets an incoming call ring before Voice AI answers, so
+a person on a line that rings at the same time can pick up first. Unlike the
+voice and instructions, the saved delay is kept when you leave the flag out;
+`--clear-answer-delay` goes back to answering immediately. `hosted-agent get`
+and `set` print it as `answerDelaySeconds` (`null` when unset). It applies only
+to incoming calls answered by Inkbox Voice AI.
 
 Shared origination uses the identity's active iMessage-line assignment and
 does not require a dedicated phone number. The recipient must already have a
