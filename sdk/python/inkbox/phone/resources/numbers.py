@@ -106,14 +106,15 @@ class PhoneNumbersResource:
         area_code: str,
         country: str = "US",
     ) -> AreaCodeAvailability:
-        """Check whether local numbers are available in a specific 3-digit area code.
+        """Check whether numbers are available in a specific 3-digit area code or mobile prefix.
 
         Args:
-            area_code: 3-digit North American area code (e.g. ``"415"`` or ``"416"``).
-            country: ``"US"`` (default) or ``"CA"``.
+            area_code: 3-digit area code for ``US``/``CA`` (e.g. ``"415"``, ``"416"``)
+                or 3-digit mobile prefix for ``GB`` (``7xx``) / ``AU`` (``4xx``).
+            country: ``"US"`` (default), ``"CA"``, ``"GB"``, or ``"AU"``.
 
         Returns:
-            Availability status for the requested area code.
+            Availability status for the requested area code or mobile prefix.
         """
         data = self._http.get(
             f"{_BASE}/availability",
@@ -125,7 +126,7 @@ class PhoneNumbersResource:
         self,
         *,
         agent_handle: str,
-        type: str = "local",
+        type: str | None = None,
         state: str | None = None,
         country: str | None = None,
         area_code: str | None = None,
@@ -134,21 +135,30 @@ class PhoneNumbersResource:
 
         Args:
             agent_handle: Handle of the agent identity to assign this number to.
-            type: Number type to provision. Only ``"local"`` is supported. Defaults to ``"local"``.
+            type: Number type to provision: ``"local"`` (US/CA default) or
+                ``"mobile"`` (GB/AU default).
             state: State or province code to request a number in. A US state
                 (e.g. ``"NY"``) by default, or a Canadian province or territory
-                (e.g. ``"ON"``) when ``country`` is ``"CA"``. Cannot be combined
-                with ``area_code``.
-            country: ``"US"`` (the default when omitted) or ``"CA"`` for a
-                Canadian local number. Canadian numbers can send and receive
-                texts as soon as they are provisioned.
-            area_code: Optional 3-digit area code (e.g. ``"415"`` or ``"416"``).
-                Cannot be combined with ``state``.
+                (e.g. ``"ON"``) when ``country`` is ``"CA"``. Not used for
+                ``GB``/``AU`` and cannot be combined with ``area_code``.
+            country: ``"US"`` (default), ``"CA"``, ``"GB"``, or ``"AU"``.
+                UK and Australia numbers require submitted country compliance
+                verification in the console first and may activate asynchronously
+                (returning ``status="pending"`` with ``activation`` details).
+            area_code: Optional 3-digit area code (US/CA) or 3-digit mobile
+                prefix (``7xx`` for GB, ``4xx`` for AU). Cannot be combined
+                with ``state``.
 
         Returns:
-            The provisioned phone number.
+            The provisioned phone number (``status="active"`` or ``"pending"``).
         """
-        body: dict[str, Any] = {"agent_handle": agent_handle, "type": type}
+        normalized_country = country.upper() if country else None
+        resolved_type = (
+            type
+            if type is not None
+            else ("mobile" if normalized_country in ("GB", "AU") else "local")
+        )
+        body: dict[str, Any] = {"agent_handle": agent_handle, "type": resolved_type}
         if state is not None:
             body["state"] = state
         if country is not None:
@@ -158,13 +168,24 @@ class PhoneNumbersResource:
         data = self._http.post(_BASE, json=body)
         return PhoneNumber._from_dict(data)
 
-    def release(self, phone_number_id: UUID | str) -> None:
-        """Release a phone number.
+    def release(
+        self,
+        phone_number_id: UUID | str,
+        *,
+        expected_status: str | None = None,
+    ) -> None:
+        """Release a phone number or cancel a pending international number order.
 
         Args:
             phone_number_id: UUID of the phone number to release.
+            expected_status: Optional status guard (``"pending"`` or ``"active"``).
+                Returns HTTP 409 if the number's current status differs.
         """
-        self._http.delete(f"{_BASE}/{phone_number_id}")
+        path = f"{_BASE}/{phone_number_id}"
+        if expected_status is None:
+            self._http.delete(path)
+        else:
+            self._http.delete(path, params={"expected_status": expected_status})
 
     def search_transcripts(
         self,

@@ -289,6 +289,7 @@ export {
 export type {
   AreaCodeAvailability,
   PhoneNumber,
+  PhoneNumberActivation,
   PhoneCall,
   PhoneCallConnection,
   PhoneCallForwarding,

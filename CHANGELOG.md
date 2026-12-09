@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.51
+
+### Added
+
+- United Kingdom (`GB`) and Australia (`AU`) mobile numbers. Provision with `country="GB"` or `"AU"`; the number type defaults to `mobile` for these countries (and stays `local` for US/CA). Search availability with a mobile prefix in `area_code` (`7xx` for GB, `4xx` for AU).
+- A GB or AU number starts with `status` `pending` while the carrier reviews the order, then becomes `active`. Phone numbers and identity phone numbers carry `activation` (`PhoneNumberActivation`): `state`, `requirements_status`, `action_url`, `deadline_at`, `review_comment`, `review_updated_at`, `activated_at` and `can_cancel`. It is null for US/CA numbers. `action_url` (the ID-verification link) is always null for API-key requests; the applicant completes verification in the Inkbox console.
+- Releasing a pending number cancels its order. `release` takes an optional `expected_status` (`"pending"` or `"active"`) and returns 409 when the number's status differs: Python `numbers.release(id, expected_status=)`, TypeScript `release(id, { expectedStatus })`, Rust `release_with_expected_status`, CLI `inkbox number release --expected-status pending|active`.
+- CLI: `inkbox number provision --country GB|AU` (with `--type mobile`, the default there) and `inkbox number availability --country GB|AU --area-code <prefix>`.
+
+### Compatibility
+
+- Rust: `PhoneNumber` and `IdentityPhoneNumber` have a new public field `activation`. Struct literals that list every field must add it; JSON deserialization is unchanged.
+- Rust: `IdentityPhoneNumberCreateOptions::default().r#type` is now empty, meaning "the country's default" (`local` for US/CA, `mobile` for GB/AU). Set it explicitly to keep a specific type.
+
 ## 0.7.50
 
 ### Added

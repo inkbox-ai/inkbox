@@ -13,8 +13,7 @@ from uuid import UUID
 
 from inkbox.imessage.types import _compatibility_number_type
 from inkbox.mail.types import FilterMode, FilterModeChangeNotice
-from inkbox.phone.types import SmsStatus
-from inkbox.phone.types import ForwardingTargetType
+from inkbox.phone.types import ForwardingTargetType, PhoneNumberActivation, SmsStatus
 from inkbox.tunnels.types import TLSMode, TunnelSummary
 
 UrlManagement = Literal["agent", "owner_only"]
@@ -86,18 +85,19 @@ class IdentityPhoneNumberCreateOptions:
     Optional phone-number provisioning payload nested under identity creation.
 
     Attributes:
-        type: Type of phone number to provision. Only ``"local"`` is supported; defaults to ``"local"``.
-        state: Optional state or province code for local numbers: a US state
-            by default, or a Canadian province or territory when ``country``
-            is ``"CA"``.
+        type: Type of phone number to provision: ``"local"`` (default for
+            ``"US"``/``"CA"``) or ``"mobile"`` (default for ``"GB"``/``"AU"``).
+        state: Optional state or province code for US/CA local numbers: a US
+            state by default, or a Canadian province or territory when
+            ``country`` is ``"CA"``. Not used for ``"GB"``/``"AU"``.
         incoming_call_action: How to handle inbound calls on the provisioned number.
         client_websocket_url: WebSocket URL for ``"auto_accept"`` call handling.
         incoming_call_webhook_url: Webhook URL for ``"webhook"`` call handling.
-        country: Optional country: ``"US"`` (the default when omitted) or
-            ``"CA"`` for a Canadian local number.
+        country: Optional country: ``"US"`` (default), ``"CA"``, ``"GB"``, or ``"AU"``.
+        area_code: Optional 3-digit area code (US/CA) or mobile prefix (GB ``7xx``, AU ``4xx``).
     """
 
-    type: str = "local"
+    type: str | None = None
     state: str | None = None
     incoming_call_action: str = "auto_reject"
     client_websocket_url: str | None = None
@@ -142,8 +142,14 @@ class IdentityPhoneNumberCreateOptions:
         else:
             raise ValueError("forwarding_target_type must be 'phone' or 'sip'")
 
+        normalized_country = self.country.upper() if self.country else None
+        resolved_type = (
+            self.type
+            if self.type is not None
+            else ("mobile" if normalized_country in ("GB", "AU") else "local")
+        )
         body: dict[str, Any] = {
-            "type": self.type,
+            "type": resolved_type,
             "incoming_call_action": self.incoming_call_action,
         }
         if self.state is not None:
@@ -286,6 +292,7 @@ class IdentityPhoneNumber:
             self.filter_mode = self.inbound_filter_mode
     # ISO 3166-1 alpha-2 country code; older responses default to US.
     country: str = "US"
+    activation: PhoneNumberActivation | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> IdentityPhoneNumber:
@@ -293,6 +300,7 @@ class IdentityPhoneNumber:
         agent_identity_id = d.get("agent_identity_id")
         raw_sms_status = d.get("sms_status")
         raw_sms_ready_at = d.get("sms_ready_at")
+        raw_activation = d.get("activation")
         return cls(
             inbound_filter_mode=d.get("inbound_filter_mode"),
             outbound_filter_mode=d.get("outbound_filter_mode"),
@@ -321,6 +329,11 @@ class IdentityPhoneNumber:
             ),
             state=d.get("state"),
             country=d.get("country", "US"),
+            activation=(
+                PhoneNumberActivation._from_dict(raw_activation)
+                if isinstance(raw_activation, dict)
+                else None
+            ),
             agent_identity_id=UUID(agent_identity_id) if agent_identity_id else None,
             filter_mode_change_notice=(
                 FilterModeChangeNotice._from_dict(notice) if notice else None
