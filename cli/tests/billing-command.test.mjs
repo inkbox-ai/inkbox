@@ -54,6 +54,10 @@ test("line bundle purchase requires explicit confirmation and preserves retry id
   await run(...args, "--confirm");
   assert.deepEqual(calls[0], { path: "/api/v1/billing/line-bundles", body: { code: "voip_line_bundle", quote: "accepted", request_key: key } });
   assert.deepEqual(calls[0], calls[1]);
+  for (const code of ["uk_voip_line_bundle", "au_voip_line_bundle"]) {
+    await run("purchase", code, "--quote", "accepted", "--request-key", key, "--confirm");
+    assert.deepEqual(calls.at(-1), { path: "/api/v1/billing/line-bundles", body: { code, quote: "accepted", request_key: key } });
+  }
 });
 
 test("usage alerts preserve explicit off and use delete to restore defaults", async (t) => {

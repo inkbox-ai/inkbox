@@ -492,13 +492,19 @@ pub struct AreaCodeAvailability {
 /// Async carrier activation details for international (UK/AU) mobile numbers.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhoneNumberActivation {
+    /// `under_review`, `id_verification_required`, `action_required`, `active`,
+    /// `expired` or `canceled`.
     pub state: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requirements_status: Option<String>,
+    /// Always `None` for API-key requests. The applicant completes ID verification
+    /// in the Inkbox Console under Phone → Compliance.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deadline_at: Option<String>,
+    /// Always `None` for API-key requests. Review notes are shown in the Inkbox
+    /// Console under Phone → Compliance; use `state` to track progress.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_comment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

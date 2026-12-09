@@ -219,10 +219,22 @@ export function parseAreaCodeAvailability(
  */
 /** Async carrier activation details for international (UK/AU) mobile numbers. */
 export interface PhoneNumberActivation {
+  /**
+   * `under_review`, `id_verification_required`, `action_required`, `active`,
+   * `expired` or `canceled`.
+   */
   state: string;
   requirementsStatus: string | null;
+  /**
+   * Always null for API-key requests. The applicant completes ID verification
+   * in the Inkbox Console under Phone → Compliance.
+   */
   actionUrl: string | null;
   deadlineAt: Date | null;
+  /**
+   * Always null for API-key requests. Review notes are shown in the Inkbox
+   * Console under Phone → Compliance; use `state` to track progress.
+   */
   reviewComment: string | null;
   reviewUpdatedAt: Date | null;
   activatedAt: Date | null;

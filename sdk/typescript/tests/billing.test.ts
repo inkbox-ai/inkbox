@@ -105,3 +105,24 @@ it("returns line bundle end dates when present and null when there is no confirm
   expect(agreements[1].ends_at).toBeNull();
   expect((await client.billing.quoteLineBundle("voip_line_bundle")).ends_at).toBeNull();
 });
+
+it("reads UK and Australian line bundles, passes unknown codes through, and sends the new codes", async () => {
+  const offer = (code: string, line_kind: string, monthly_amount: string) =>
+    ({ code, name: "Line", line_kind, monthly_amount, voice_seconds: 1800, messages: 300 });
+  const list = { agreements: [], voice_seconds_remaining: 0, messages_remaining: 0, offers: [
+    offer("uk_voip_line_bundle", "uk_voip", "25"), offer("au_voip_line_bundle", "au_voip", "30"),
+    offer("future_line_bundle", "future_kind", "40"),
+  ] };
+  const fetch = vi.fn(async (_url: unknown, init: RequestInit) => Response.json(init.method === "GET" ? list : {}));
+  vi.stubGlobal("fetch", fetch);
+  const client = new Inkbox({ apiKey: "synthetic-test-key" });
+  const { offers } = await client.billing.lineBundles();
+  expect(offers.map((item) => [item.code, item.line_kind])).toEqual([
+    ["uk_voip_line_bundle", "uk_voip"], ["au_voip_line_bundle", "au_voip"], ["future_line_bundle", "future_kind"],
+  ]);
+  await client.billing.quoteLineBundle("uk_voip_line_bundle");
+  const options = { quote: "accepted", requestKey: "a3f22fcb-d805-4811-830c-2c61c3da5316" };
+  await client.billing.purchaseLineBundle("au_voip_line_bundle", options);
+  expect(JSON.parse(String(fetch.mock.calls[1][1].body))).toEqual({ code: "uk_voip_line_bundle" });
+  expect(JSON.parse(String(fetch.mock.calls[2][1].body))).toEqual({ code: "au_voip_line_bundle", quote: options.quote, request_key: options.requestKey });
+});

@@ -239,3 +239,103 @@ fn line_bundle_end_dates_deserialize_when_present_null_or_absent() {
         .unwrap();
     assert_eq!(quote.ends_at, None);
 }
+
+#[test]
+fn uk_and_au_line_bundles_parse_and_are_sent_by_code() {
+    use inkbox::billing::BundleCode;
+    let server = MockServer::start();
+    let client = Inkbox::builder("synthetic")
+        .base_url(server.base_url())
+        .build()
+        .unwrap();
+    let offer = |code: &str, line_kind: &str, amount: &str| {
+        json!({"code":code, "name":"Line", "line_kind":line_kind, "monthly_amount":amount,
+        "voice_seconds":1800, "messages":300})
+    };
+    let list = server.mock(|when, then| {
+        when.method(GET).path("/api/v1/billing/line-bundles");
+        then.status(200).json_body(json!({"offers":[
+            offer("voip_line_bundle", "voip", "10"),
+            offer("uk_voip_line_bundle", "uk_voip", "25"),
+            offer("au_voip_line_bundle", "au_voip", "30"),
+            offer("personal_imessage_line_bundle", "imessage", "150"),
+        ], "agreements":[], "voice_seconds_remaining":0, "messages_remaining":0}));
+    });
+    let bundles = client.billing().line_bundles().unwrap();
+    let codes: Vec<BundleCode> = bundles.offers.iter().map(|offer| offer.code).collect();
+    assert_eq!(
+        codes,
+        [
+            BundleCode::VoipLineBundle,
+            BundleCode::UkVoipLineBundle,
+            BundleCode::AuVoipLineBundle,
+            BundleCode::PersonalImessageLineBundle,
+        ]
+    );
+    assert_eq!(bundles.offers[1].line_kind, "uk_voip");
+    assert_eq!(bundles.offers[2].line_kind, "au_voip");
+    list.assert();
+
+    for (code, wire) in [
+        (BundleCode::VoipLineBundle, "voip_line_bundle"),
+        (BundleCode::UkVoipLineBundle, "uk_voip_line_bundle"),
+        (BundleCode::AuVoipLineBundle, "au_voip_line_bundle"),
+        (
+            BundleCode::PersonalImessageLineBundle,
+            "personal_imessage_line_bundle",
+        ),
+    ] {
+        assert_eq!(code.as_str(), wire);
+        assert_eq!(code.to_string(), wire);
+        assert_eq!(serde_json::to_value(code).unwrap(), json!(wire));
+    }
+
+    let key = Uuid::new_v4();
+    let purchase = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/billing/line-bundles")
+            .json_body(
+                json!({"code":"uk_voip_line_bundle", "quote":"accepted", "request_key":key}),
+            );
+        then.status(202)
+            .json_body(json!({"offers":[], "agreements":[],
+            "voice_seconds_remaining":1800, "messages_remaining":300}));
+    });
+    client
+        .billing()
+        .purchase_line_bundle(BundleCode::UkVoipLineBundle, "accepted", key)
+        .unwrap();
+    purchase.assert();
+}
+
+#[test]
+fn unknown_line_bundle_code_and_line_kind_still_deserialize() {
+    use inkbox::billing::BundleCode;
+    let server = MockServer::start();
+    let client = Inkbox::builder("synthetic")
+        .base_url(server.base_url())
+        .build()
+        .unwrap();
+    let agreement_id = Uuid::new_v4();
+    server.mock(|when, then| {
+        when.method(GET).path("/api/v1/billing/line-bundles");
+        then.status(200).json_body(json!({"offers":[
+            {"code":"future_line_bundle", "name":"Future line", "line_kind":"future_kind",
+             "monthly_amount":"40", "voice_seconds":1800, "messages":300},
+            {"code":"au_voip_line_bundle", "name":"Australian mobile line", "line_kind":"au_voip",
+             "monthly_amount":"30", "voice_seconds":1800, "messages":300},
+        ], "agreements":[
+            {"id":agreement_id, "code":"future_line_bundle", "name":"Future line",
+             "line_kind":"future_kind", "monthly_amount":"40", "status":"active",
+             "paid_through":null, "cancel_at_period_end":false, "change_pending":false},
+        ], "voice_seconds_remaining":0, "messages_remaining":0}));
+    });
+    let bundles = client.billing().line_bundles().unwrap();
+    assert_eq!(bundles.offers[0].code, BundleCode::Unknown);
+    assert_eq!(bundles.offers[0].line_kind, "future_kind");
+    assert_eq!(bundles.offers[1].code, BundleCode::AuVoipLineBundle);
+    assert_eq!(bundles.agreements[0].id, agreement_id);
+    assert_eq!(bundles.agreements[0].code, BundleCode::Unknown);
+    assert_eq!(bundles.agreements[0].line_kind, "future_kind");
+    assert_eq!(BundleCode::Unknown.to_string(), "unknown");
+}

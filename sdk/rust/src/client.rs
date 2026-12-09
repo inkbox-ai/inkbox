@@ -51,6 +51,7 @@ use crate::phone::resources::incoming_call_action::IncomingCallActionResource;
 use crate::phone::resources::numbers::PhoneNumbersResource;
 use crate::phone::resources::sms_opt_ins::SmsOptInsResource;
 use crate::phone::resources::texts::TextsResource;
+use crate::regulatory_profiles::RegulatoryProfilesResource;
 use crate::signing_keys::{SigningKey, SigningKeysResource};
 use crate::slack::SlackResource;
 use crate::tunnels::resources::tunnels::TunnelsResource;
@@ -184,6 +185,7 @@ pub struct Inkbox {
     inbound: crate::inbound::InboundResource,
     notes: NotesResource,
     billing: BillingResource,
+    regulatory_profiles: RegulatoryProfilesResource,
 
     // Org-level
     signing_keys: SigningKeysResource,
@@ -328,6 +330,7 @@ impl Inkbox {
             ),
             notes: NotesResource::new(contacts_http.clone()),
             billing: BillingResource::new(contacts_http.clone()),
+            regulatory_profiles: RegulatoryProfilesResource::new(api_http.clone()),
 
             signing_keys: SigningKeysResource::new(api_http.clone()),
             webhook_subscriptions: WebhookSubscriptionsResource::new(api_http.clone()),
@@ -491,6 +494,10 @@ impl Inkbox {
     }
     pub fn billing(&self) -> &BillingResource {
         &self.billing
+    }
+    /// Read-only status of UK (GB) and Australia (AU) phone regulatory profiles.
+    pub fn regulatory_profiles(&self) -> &RegulatoryProfilesResource {
+        &self.regulatory_profiles
     }
 
     pub fn notes(&self) -> &NotesResource {

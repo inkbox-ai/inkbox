@@ -210,7 +210,17 @@ class AreaCodeAvailability:
 
 @dataclass
 class PhoneNumberActivation:
-    """Async carrier activation status for international (UK/AU) mobile numbers."""
+    """Async carrier activation status for international (UK/AU) mobile numbers.
+
+    Attributes:
+        state: ``under_review``, ``id_verification_required``, ``action_required``,
+            ``active``, ``expired`` or ``canceled``.
+        action_url: Always ``None`` for API-key requests. The applicant completes
+            ID verification in the Inkbox Console under Phone → Compliance.
+        review_comment: Always ``None`` for API-key requests. Review notes are
+            shown in the Inkbox Console under Phone → Compliance; use ``state``
+            to track progress.
+    """
 
     state: str
     requirements_status: str | None = None

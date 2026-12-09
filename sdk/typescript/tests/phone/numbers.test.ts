@@ -238,7 +238,7 @@ describe("PhoneNumbersResource international mobile (GB/AU)", (): void => {
       activation: {
         state: "id_verification_required",
         requirements_status: "pending",
-        action_url: "https://idv.example/session/123",
+        action_url: null,
         deadline_at: "2026-12-10T00:00:00Z",
         review_comment: null,
         review_updated_at: null,
@@ -263,7 +263,8 @@ describe("PhoneNumbersResource international mobile (GB/AU)", (): void => {
     expect(num.type).toBe("mobile");
     expect(num.status).toBe("pending");
     expect(num.activation?.state).toBe("id_verification_required");
-    expect(num.activation?.actionUrl).toBe("https://idv.example/session/123");
+    expect(num.activation?.actionUrl).toBeNull();
+    expect(num.activation?.reviewComment).toBeNull();
     expect(num.activation?.canCancel).toBe(true);
   });
 });

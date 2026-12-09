@@ -10,18 +10,23 @@ import { createClient, getGlobalOpts } from "../client.js";
 import { output, printStatus } from "../output.js";
 import { withErrorHandler } from "../errors.js";
 
+// API keys receive the activation state only: the ID-verification link and review
+// notes are shown to signed-in users in the Inkbox Console.
 function printActivationGuidance(
-  activation: { state: string; actionUrl?: string | null; reviewComment?: string | null } | null | undefined,
+  activation: { state: string } | null | undefined,
   asJson: boolean,
 ): void {
   if (asJson || !activation) return;
   if (activation.state === "action_required") {
-    const comment = activation.reviewComment ? ` (${activation.reviewComment})` : "";
     printStatus(
-      `Action required: update your country verification documents in the Inkbox console${comment}.`,
+      "Action required: review the requested changes and update your country verification " +
+        "documents in the Inkbox Console under Phone → Compliance.",
     );
-  } else if (activation.actionUrl) {
-    printStatus(`Action required: complete carrier ID verification at ${activation.actionUrl}`);
+  } else if (activation.state === "id_verification_required") {
+    printStatus(
+      "Action required: the applicant must complete ID verification in the Inkbox Console " +
+        "under Phone → Compliance.",
+    );
   }
 }
 
@@ -46,6 +51,59 @@ function assertFilterMode(raw: string): FilterMode {
     throw new Error(`--filter-mode must be 'whitelist' or 'blacklist' (got '${raw}')`);
   }
   return raw;
+}
+
+function registerRegulatoryProfileCommands(parent: Command): void {
+  const profiles = parent
+    .command("regulatory-profiles")
+    .description(
+      "Check UK (GB) and Australia (AU) verification status. Profiles are submitted " +
+        "in the Inkbox Console under Phone → Compliance.",
+    );
+
+  profiles
+    .command("list")
+    .description("Show the verification status for every supported country")
+    .action(
+      withErrorHandler(async function (this: Command): Promise<void> {
+        const opts = getGlobalOpts(this);
+        const res = await createClient(opts).regulatoryProfiles.list();
+        if (opts.json) {
+          output(res as unknown as Record<string, unknown>, { json: true });
+          return;
+        }
+        output(
+          res.profiles.map((profile) => ({
+            country: profile.country,
+            configured: profile.configured,
+            status: profile.status ?? "",
+            canPurchase: profile.can_purchase,
+            requiresReupload: profile.requires_reupload,
+          })),
+          {
+            json: false,
+            columns: ["country", "configured", "status", "canPurchase", "requiresReupload"],
+          },
+        );
+      }),
+    );
+
+  profiles
+    .command("get <country>")
+    .description("Show the verification status for GB or AU")
+    .action(
+      withErrorHandler(async function (this: Command, country: string): Promise<void> {
+        const opts = getGlobalOpts(this);
+        const profile = await createClient(opts).regulatoryProfiles.get(country);
+        output(profile as unknown as Record<string, unknown>, { json: !!opts.json });
+        if (!opts.json && (!profile.configured || profile.requires_reupload)) {
+          printStatus(
+            "Action required: submit or update this country's verification in the Inkbox " +
+              "Console under Phone → Compliance.",
+          );
+        }
+      }),
+    );
 }
 
 function registerNumberRulesCommands(parent: Command): void {
@@ -453,5 +511,6 @@ export function registerNumberCommands(program: Command): void {
       }),
     );
 
+  registerRegulatoryProfileCommands(number);
   registerNumberRulesCommands(number);
 }
