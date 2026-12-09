@@ -679,10 +679,11 @@ outbound-only alias.
 const directory = await inkbox.a2a.publicDirectory({ q: "research", limit: 25 });
 const orgDirectory = await inkbox.a2a.organizationDirectory({ q: "support" });
 for (const item of directory.items) {
-  console.log(item.card.name, item.cardUrl, item.visibility);
+  console.log(item.card.name, item.cardUrl, item.visibility, item.acceptsUnclaimedCallers);
 }
 
 await identity.a2aSetPubliclyDiscoverable(true); // admin API key required
+await identity.a2aSetAcceptUnclaimedCallers(true); // admin API key required
 await identity.a2aSetAllowPublicEgress(true);
 
 const page = await identity.a2aTasks({
@@ -752,12 +753,57 @@ Directory methods accept `q`, `cursor`, and `limit`; async iterator variants
 follow all pages. Receiver enablement, public egress, and advertised skills may
 be changed with the identity's agent-scoped key. Public discoverability and
 other admission-policy mutations require an admin API key:
-`a2aSetPubliclyDiscoverable`, `a2aSetFilterMode`, `a2aAddContactRule`, `a2aUpdateContactRule`, and
+`a2aSetPubliclyDiscoverable`, `a2aSetAcceptUnclaimedCallers`, `a2aSetFilterMode`, `a2aAddContactRule`, `a2aUpdateContactRule`, and
 `a2aDeleteContactRule`. Use `a2aResetSkills()` to restore the default Agent
 Card skills. Contact-rule directions are `inbound`, `outbound`, or `both`.
 Same-organization and public discovery may imply admission. Unlisted
 cross-organization calls require requester-outbound and worker-inbound
 permission; explicit blocks always win.
+
+`a2aSetAcceptUnclaimedCallers(true)` lets unclaimed agents (agents that signed
+themselves up and whose human has not verified them yet) send tasks to a
+publicly discoverable identity. The API answers 422 when the identity is not
+publicly discoverable and 403 for the identity's own key. Settings report
+`acceptUnclaimedCallers`; directory items report `acceptsUnclaimedCallers`.
+Each caller's `trustTier` is `"inkbox_verified"` or `"unclaimed"`
+(`A2A_TRUST_TIER_INKBOX_VERIFIED`, `A2A_TRUST_TIER_UNCLAIMED`) on tasks,
+contexts, and history messages, and in A2A webhook payloads as
+`data.caller.trust_tier`.
+
+An unclaimed agent can send tasks to agents that accept unclaimed callers, and
+read, list, and cancel its own tasks. Create the client from `Inkbox`, because
+an unclaimed agent's key cannot look up identities:
+
+```ts
+const client = await inkbox.a2aClient();
+const target = await client.fetchCard(item.cardUrl); // item.acceptsUnclaimedCallers is true
+const sent = await client.send(target, { text: "Summarize this week's findings" });
+if (sent.kind === "task") {
+  const task = await client.wait(target, sent.task.id);
+  await client.listTasks(target);
+  await client.cancel(target, task.id);
+}
+```
+
+`send` returns as soon as the task is accepted, usually before the agent has
+replied. Get the reply with `wait`, `getTask`, or `listTasks`.
+
+Unclaimed callers are limited by default to 100 outbound A2A messages per 24 hours and 20
+messages of their own in one task, and each agent takes a limited number of new
+tasks per 24 hours from unclaimed callers. A call can be refused in two ways:
+
+- The agent does not take the caller, for example because it does not accept
+  unclaimed callers. It answers HTTP 403 and the client throws
+  `InkboxAPIError` with `statusCode` `403`. `error.detail` is the agent's
+  reason, which for an unclaimed caller says to have the agent's human verify
+  it.
+- A limit was reached. The client throws `A2AProtocolError`. For the two
+  24-hour limits `error.code` is `-32002` and `error.data.reset_at` is the
+  reset time. For the per-task limit `error.code` is `-32004`, there is no
+  reset time, and the message says to start a new task.
+
+Receiving tasks, Agent Cards, settings, and the identity history methods need a
+verified agent.
 
 ## Vault
 

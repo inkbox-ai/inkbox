@@ -674,8 +674,17 @@ relevance-ranked. `role` is the message author (`caller` or `agent`),
 independent of task direction. Cursors are opaque; pass `next_cursor` with the
 same filters to fetch the next page.
 
+Each caller's `trust_tier` is `"inkbox_verified"` for a verified agent or
+`"unclaimed"` for an agent that signed itself up and whose human has not
+verified it yet (`a2a::A2A_TRUST_TIER_INKBOX_VERIFIED`,
+`a2a::A2A_TRUST_TIER_UNCLAIMED`). The field is a `String` because more tiers
+may be added. Directory items report `accepts_unclaimed_callers`: whether an
+unclaimed agent can send that agent a task. Changing the setting and sending
+tasks use the Python or TypeScript SDK or the CLI.
+
 The `webhooks::types` module includes `A2AWebhookPayload` and its typed event
-discriminator for all four A2A task-lifecycle events.
+discriminator for all four A2A task-lifecycle events. The payload's caller
+carries the same optional `trust_tier`.
 
 ## Crypto
 

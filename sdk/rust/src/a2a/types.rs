@@ -37,6 +37,12 @@ impl A2AMessageRole {
     }
 }
 
+// Named constants for the caller `trust_tier` values. The field itself is a
+// free-form `String` because the server may add more tiers over time.
+pub const A2A_TRUST_TIER_INKBOX_VERIFIED: &str = "inkbox_verified";
+/// The caller signed itself up and its human has not verified it yet.
+pub const A2A_TRUST_TIER_UNCLAIMED: &str = "unclaimed";
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct A2ATaskListOptions {
     pub direction: Option<A2AHistoryDirection>,
@@ -106,6 +112,8 @@ pub struct A2ADirectoryItem {
     pub card_url: String,
     pub card: Value,
     pub visibility: A2ADirectoryVisibility,
+    #[serde(default)]
+    pub accepts_unclaimed_callers: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

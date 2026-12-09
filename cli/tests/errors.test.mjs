@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
-import { InkboxAPIError, StorageLimitExceededError } from "@inkbox/sdk";
+import { A2AProtocolError, InkboxAPIError, StorageLimitExceededError } from "@inkbox/sdk";
 import { withErrorHandler } from "../dist/errors.js";
 
 const BILLING_URL = "https://inkbox.ai/console/billing";
@@ -109,6 +109,81 @@ for (const code of [
     ]);
   });
 }
+
+for (const [name, message, data] of [
+  [
+    "an agent's limit on tasks from unclaimed callers",
+    "This agent is not accepting more tasks from unclaimed agents right now.",
+    {
+      quota_type: "a2a.unclaimed_tasks_per_worker_per_24h",
+      reset_at: "2026-07-25T00:00:00+00:00",
+      retry_after_seconds: 3600,
+    },
+  ],
+  [
+    "the caller's outbound message limit",
+    "The outbound A2A message quota has been reached. Verifying the agent raises this limit.",
+    {
+      quota_type: "outbound_a2a_messages_per_identity_per_24hours",
+      limit: 100,
+      reset_at: "2026-07-25T00:00:00+00:00",
+    },
+  ],
+]) {
+  test(`withErrorHandler shows when ${name} resets`, async () => {
+    const error = new A2AProtocolError(-32002, message, data);
+
+    const text = await runAndCapture(error);
+    const json = await runAndCapture(error, true);
+
+    assert.equal(text.exitCode, 1);
+    assert.deepEqual(text.lines, [
+      `Error: A2A error -32002: ${message}`,
+      "Hint: The limit resets at 2026-07-25T00:00:00.000Z.",
+    ]);
+    assert.deepEqual(JSON.parse(json.lines[0]).error, {
+      type: "A2AProtocolError",
+      message: `A2A error -32002: ${message}`,
+      code: -32002,
+      data,
+    });
+  });
+}
+
+test("withErrorHandler renders an A2A task message limit without a reset hint", async () => {
+  const message = "This task has reached its message limit for unclaimed agents. Start a new task.";
+
+  const { lines, exitCode } = await runAndCapture(new A2AProtocolError(-32004, message));
+
+  assert.equal(exitCode, 1);
+  assert.deepEqual(lines, [`Error: A2A error -32004: ${message}`]);
+});
+
+test("withErrorHandler renders the reason an A2A agent refused a call", async () => {
+  const detail =
+    "A2A request is not authorized. This agent may not accept tasks from " +
+    "unclaimed agents. Have the human who oversees your agent verify it.";
+  const error = new InkboxAPIError(403, detail);
+
+  const text = await runAndCapture(error);
+  const json = await runAndCapture(error, true);
+
+  assert.equal(text.exitCode, 1);
+  assert.deepEqual(text.lines, [`Error: HTTP 403: ${detail}`]);
+  const rendered = JSON.parse(json.lines[0]).error;
+  assert.equal(rendered.type, "InkboxAPIError");
+  assert.equal(rendered.statusCode, 403);
+  assert.equal(rendered.message, detail);
+  assert.equal(rendered.detail, detail);
+});
+
+test("withErrorHandler ignores an A2A reset time that is not a date", async () => {
+  const { lines } = await runAndCapture(
+    new A2AProtocolError(-32002, "Limit reached", { reset_at: "soon" }),
+  );
+
+  assert.deepEqual(lines, ["Error: A2A error -32002: Limit reached"]);
+});
 
 test("withErrorHandler shows the code when the message only restates it", async () => {
   const { lines, exitCode } = await runAndCapture(

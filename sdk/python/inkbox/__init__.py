@@ -107,6 +107,8 @@ from inkbox.response_metadata import APIResponse, ResponseMetadata, ResponseNoti
 from inkbox.agent_identity import AgentIdentity
 from inkbox.credentials import Credentials
 from inkbox.a2a import (
+    A2A_TRUST_TIER_INKBOX_VERIFIED,
+    A2A_TRUST_TIER_UNCLAIMED,
     A2ACard,
     A2ACaller,
     A2AClient,
@@ -696,6 +698,8 @@ __all__ = [
     "SlackUserProfile",
     "SlackWebhookPayload",
     # A2A
+    "A2A_TRUST_TIER_INKBOX_VERIFIED",
+    "A2A_TRUST_TIER_UNCLAIMED",
     "A2ACard",
     "A2ACaller",
     "A2AClient",

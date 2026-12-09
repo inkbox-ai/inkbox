@@ -1,7 +1,11 @@
 /** Stateless A2A 1.0 client with strict credential-origin pinning. */
 
-import { InkboxError } from "../_http.js";
+import { InkboxAPIError, InkboxError, readErrorEnvelope } from "../_http.js";
 import { observeResponse, type ResponseObserver } from "../response_metadata.js";
+import {
+  AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_CLAIMED,
+  AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_UNCLAIMED,
+} from "../whoami/types.js";
 import type {
   A2ACard,
   A2AResolvedTarget,
@@ -14,6 +18,16 @@ import type {
 const DEFAULT_REQUEST_TIMEOUT_MS = 30_000;
 const MAX_REQUEST_TIMEOUT_MS = 2_147_483_647;
 
+/** An agent key can call A2A agents before and after its human verifies it. */
+export function isA2ACallerAuthSubtype(authSubtype: string | null): boolean {
+  return authSubtype === AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_CLAIMED
+    || authSubtype === AUTH_SUBTYPE_API_KEY_AGENT_SCOPED_UNCLAIMED;
+}
+
+/**
+ * A JSON-RPC error returned by the remote agent, such as a limit that was
+ * reached. An HTTP error response throws `InkboxAPIError` instead.
+ */
 export class A2AProtocolError extends InkboxError {
   constructor(
     readonly code: number,
@@ -370,8 +384,13 @@ export class A2AClient {
           throw new InkboxError("A2A RPC redirects are refused");
         }
         if (!response.ok) {
-          throw new InkboxError(
-            `A2A RPC request failed with HTTP ${response.status}`,
+          // An agent that will not take the call answers with an HTTP error
+          // whose `detail` says why.
+          const { detail } = await readErrorEnvelope(response);
+          throw new InkboxAPIError(
+            response.status,
+            detail,
+            response.headers.get("Retry-After"),
           );
         }
         return await response.json() as {
