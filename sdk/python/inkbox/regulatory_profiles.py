@@ -1,6 +1,6 @@
 """Read-only status of UK (GB) and Australia (AU) phone regulatory profiles."""
 
-from typing import TYPE_CHECKING, Literal, TypedDict, cast
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast
 
 if TYPE_CHECKING:
     from inkbox._http import HttpTransport
@@ -30,14 +30,21 @@ class RegulatoryProfile(TypedDict):
     submitted_at: str | None
     approved_at: str | None
     expires_at: str | None
-    review_comments: list[str] | None
-    """Always None for API keys; the Inkbox Console shows them under Phone → Compliance."""
+    review_comments: list[str]
+    """Always empty for API keys; the Inkbox Console shows them under Phone → Compliance."""
     requirements: list[RegulatoryRequirementStatus]
     updated_at: str | None
 
 
 class RegulatoryProfilesResponse(TypedDict):
     profiles: list[RegulatoryProfile]
+
+
+def _parse_profile(data: Any) -> RegulatoryProfile:
+    profile = cast(RegulatoryProfile, data)
+    if profile.get("review_comments") is None:
+        profile["review_comments"] = []
+    return profile
 
 
 class RegulatoryProfilesResource:
@@ -53,11 +60,12 @@ class RegulatoryProfilesResource:
 
     def list(self) -> RegulatoryProfilesResponse:
         """Return one entry per supported country, submitted or not."""
-        return cast(RegulatoryProfilesResponse, self._http.get("/compliance/regulatory-profiles"))
+        data = self._http.get("/compliance/regulatory-profiles")
+        return {"profiles": [_parse_profile(item) for item in data["profiles"]]}
 
     def get(self, country: str) -> RegulatoryProfile:
         """Return the profile status for ``GB`` or ``AU`` (case-insensitive)."""
         code = country.strip().upper()
         if code not in ("GB", "AU"):
             raise ValueError("country must be 'GB' or 'AU'")
-        return cast(RegulatoryProfile, self._http.get(f"/compliance/regulatory-profiles/{code}"))
+        return _parse_profile(self._http.get(f"/compliance/regulatory-profiles/{code}"))

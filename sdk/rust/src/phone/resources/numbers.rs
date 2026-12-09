@@ -148,11 +148,11 @@ impl PhoneNumbersResource {
     /// Provision a new US phone number and link it to an agent identity.
     ///
     /// Use [`provision_with_country`](Self::provision_with_country) to
-    /// request a Canadian number.
+    /// request a Canadian, UK (`GB`), or Australian (`AU`) number.
     ///
     /// # Arguments
     /// * `agent_handle` - Handle of the agent identity to assign this number to.
-    /// * `type_` - Number type to provision. Only `"local"` is supported.
+    /// * `type_` - Number type to provision. US numbers are `"local"`.
     /// * `state` - US state abbreviation (e.g. `"NY"`) to request a number in
     ///   that state.
     ///
@@ -197,7 +197,7 @@ impl PhoneNumbersResource {
     ///   (e.g. `"NY"`) by default, or a Canadian province or territory
     ///   (e.g. `"ON"`) when `country` is `"CA"`. Pass `None` for `"GB"`/`"AU"`.
     /// * `country` - `"US"` (default when `None`), `"CA"`, `"GB"`, or `"AU"`.
-    ///   UK and Australian mobile numbers require completed country verification
+    ///   UK and Australian mobile numbers require submitted country verification
     ///   in the console and may return `status = "pending"` with `activation`
     ///   details until carrier review completes. `None` omits the field.
     ///

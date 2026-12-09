@@ -140,7 +140,7 @@ test("number regulatory-profiles reads status and points to the Console", async 
   const profile = (overrides = {}) => ({
     country: "GB", configured: true, status: "approved", can_purchase: true, requires_reupload: false,
     submitted_at: "2026-12-01T00:00:00Z", approved_at: "2026-12-02T00:00:00Z", expires_at: null,
-    review_comments: null, requirements: [], updated_at: "2026-12-02T00:00:00Z", ...overrides,
+    review_comments: [], requirements: [], updated_at: "2026-12-02T00:00:00Z", ...overrides,
   });
   const australia = profile({
     country: "AU", configured: false, status: null, can_purchase: false, submitted_at: null,

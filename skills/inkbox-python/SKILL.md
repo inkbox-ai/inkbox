@@ -95,7 +95,7 @@ print(identity.email_address)            # e.g. "sales-agent@inkboxmail.com"
 print(identity.tunnel.public_host)       # e.g. "sales-agent.inkboxwire.com"
 
 # Phone numbers are still opt-in
-phone = identity.provision_phone_number(type="local", state="NY")  # local only; toll_free is rejected (422)
+phone = identity.provision_phone_number(type="local", state="NY")  # local is the US/CA default; toll_free is rejected (422)
 # Canadian local number: country="CA" and a province or territory code
 # phone = identity.provision_phone_number(state="ON", country="CA")
 # Specific 3-digit area code (mutually exclusive with state):
@@ -1069,9 +1069,15 @@ inkbox.create_identity("sales-bot-2", sending_domain=None)
 ```python
 numbers = inkbox.phone_numbers.list()
 number  = inkbox.phone_numbers.get("phone-number-uuid")
-number  = inkbox.phone_numbers.provision(agent_handle="my-agent", type="local", state="NY")  # local only; toll_free is rejected (422)
+number  = inkbox.phone_numbers.provision(agent_handle="my-agent", type="local", state="NY")  # local is the US/CA default; toll_free is rejected (422)
 # Canadian local number instead (an identity holds one number); country defaults to "US":
 # number = inkbox.phone_numbers.provision(agent_handle="my-agent", state="ON", country="CA")
+# UK (GB) or Australian (AU) mobile number. Needs a submitted verification profile, done by a
+# signed-in user in the Inkbox Console under Phone → Compliance. The number starts with
+# status "pending" and becomes "active" once review completes:
+# number = inkbox.phone_numbers.provision(agent_handle="my-agent", country="GB")
+# Read-only verification status (review_comments is always empty for API keys):
+# profile = inkbox.regulatory_profiles.get("GB")   # profile["status"], profile["can_purchase"]
 
 inkbox.phone_numbers.update(
     number.id,

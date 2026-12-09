@@ -14,7 +14,7 @@ PROFILE = {
     "submitted_at": "2026-12-01T00:00:00Z",
     "approved_at": None,
     "expires_at": None,
-    "review_comments": None,
+    "review_comments": [],
     "requirements": [{
         "requirement_id": "proof-of-address", "label": "Proof of address", "field_type": "document",
         "status": "declined", "rejection_reason": None,
@@ -26,7 +26,7 @@ PROFILE = {
 }
 UNCONFIGURED = {
     "country": "AU", "configured": False, "status": None, "can_purchase": False, "requires_reupload": False,
-    "submitted_at": None, "approved_at": None, "expires_at": None, "review_comments": None,
+    "submitted_at": None, "approved_at": None, "expires_at": None, "review_comments": [],
     "requirements": [], "updated_at": None,
 }
 
@@ -39,7 +39,7 @@ def test_list_returns_status_for_every_supported_country():
     assert [(item["country"], item["configured"], item["can_purchase"]) for item in profiles] == [
         ("GB", True, False), ("AU", False, False),
     ]
-    assert profiles[0]["review_comments"] is None
+    assert profiles[0]["review_comments"] == []
     assert profiles[0]["requirements"][0]["rejection_reason"] is None
 
 

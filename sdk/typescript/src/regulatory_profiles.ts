@@ -16,8 +16,8 @@ export interface RegulatoryProfile {
   /** True when documents must be submitted again in the Inkbox Console. */
   requires_reupload: boolean;
   submitted_at: string | null; approved_at: string | null; expires_at: string | null;
-  /** Always null for API keys; the Inkbox Console shows them under Phone → Compliance. */
-  review_comments: string[] | null;
+  /** Always empty for API keys; the Inkbox Console shows them under Phone → Compliance. */
+  review_comments: string[];
   requirements: RegulatoryRequirementStatus[];
   updated_at: string | null;
 }

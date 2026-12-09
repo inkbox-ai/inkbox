@@ -384,10 +384,10 @@ impl AgentIdentity {
     /// Provision a new US phone number and link it to this identity.
     ///
     /// Use [`provision_phone_number_with_country`](Self::provision_phone_number_with_country)
-    /// to request a Canadian number.
+    /// to request a Canadian, UK (`GB`), or Australian (`AU`) number.
     ///
     /// # Arguments
-    /// * `r#type` - Number type to provision. Only `"local"` is supported.
+    /// * `r#type` - Number type to provision. US numbers are `"local"`.
     /// * `state` - US state abbreviation (e.g. `"NY"`) to request a number in
     ///   that state.
     ///

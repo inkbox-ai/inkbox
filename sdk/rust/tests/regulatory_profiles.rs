@@ -7,7 +7,7 @@ fn profile() -> serde_json::Value {
         "country": "GB", "configured": true, "status": "action_required",
         "can_purchase": false, "requires_reupload": true,
         "submitted_at": "2026-12-01T00:00:00Z", "approved_at": null, "expires_at": null,
-        "review_comments": null,
+        "review_comments": [],
         "requirements": [{"requirement_id": "proof-of-address", "label": "Proof of address",
             "field_type": "document", "status": "declined", "rejection_reason": null}],
         "proof_of_address_document": null, "identity_document": null, "form": null,
@@ -36,7 +36,7 @@ fn list_returns_status_for_every_supported_country() {
     assert_eq!(profiles[0].country, "GB");
     assert_eq!(profiles[0].status.as_deref(), Some("action_required"));
     assert!(profiles[0].requires_reupload);
-    assert_eq!(profiles[0].review_comments, None);
+    assert!(profiles[0].review_comments.is_empty());
     assert_eq!(profiles[0].requirements[0].status, "declined");
     assert_eq!(profiles[0].requirements[0].rejection_reason, None);
     assert_eq!(profiles[1].country, "AU");

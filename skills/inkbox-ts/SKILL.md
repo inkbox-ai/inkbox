@@ -94,7 +94,7 @@ console.log(identity.emailAddress);            // e.g. "sales-agent@inkboxmail.c
 console.log(identity.tunnel?.publicHost);      // e.g. "sales-agent.inkboxwire.com"
 
 // Phone numbers are still opt-in
-const phone = await identity.provisionPhoneNumber({ type: "local", state: "NY" });  // local only; toll_free is rejected (422)
+const phone = await identity.provisionPhoneNumber({ type: "local", state: "NY" });  // local is the US/CA default; toll_free is rejected (422)
 // Canadian local number: country "CA" and a province or territory code
 // const phone = await identity.provisionPhoneNumber({ state: "ON", country: "CA" });
 // Specific 3-digit area code (mutually exclusive with state):
@@ -1058,9 +1058,15 @@ await inkbox.createIdentity("sales-bot-2", { sendingDomain: null });
 ```typescript
 const numbers = await inkbox.phoneNumbers.list();
 const number  = await inkbox.phoneNumbers.get("phone-number-uuid");
-const num     = await inkbox.phoneNumbers.provision({ agentHandle: "my-agent", type: "local", state: "NY" });  // local only; toll_free is rejected (422)
+const num     = await inkbox.phoneNumbers.provision({ agentHandle: "my-agent", type: "local", state: "NY" });  // local is the US/CA default; toll_free is rejected (422)
 // Canadian local number instead (an identity holds one number); country defaults to "US":
 // const num  = await inkbox.phoneNumbers.provision({ agentHandle: "my-agent", state: "ON", country: "CA" });
+// UK (GB) or Australian (AU) mobile number. Needs a submitted verification profile, done by a
+// signed-in user in the Inkbox Console under Phone → Compliance. The number starts with
+// status "pending" and becomes "active" once review completes:
+// const num  = await inkbox.phoneNumbers.provision({ agentHandle: "my-agent", country: "GB" });
+// Read-only verification status (review_comments is always empty for API keys):
+// const profile = await inkbox.regulatoryProfiles.get("GB");   // profile.status, profile.can_purchase
 
 await inkbox.phoneNumbers.update(num.id, {
   incomingCallAction: "webhook",               // also auto_accept, auto_reject, hosted_agent, or forward

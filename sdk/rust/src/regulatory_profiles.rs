@@ -40,9 +40,9 @@ pub struct RegulatoryProfile {
     pub approved_at: Option<String>,
     #[serde(default)]
     pub expires_at: Option<String>,
-    /// Always `None` for API keys; the Inkbox Console shows them under Phone → Compliance.
+    /// Always empty for API keys; the Inkbox Console shows them under Phone → Compliance.
     #[serde(default)]
-    pub review_comments: Option<Vec<String>>,
+    pub review_comments: Vec<String>,
     #[serde(default)]
     pub requirements: Vec<RegulatoryRequirementStatus>,
     #[serde(default)]

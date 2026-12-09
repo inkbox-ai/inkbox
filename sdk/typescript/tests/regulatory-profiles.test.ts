@@ -5,14 +5,14 @@ afterEach(() => vi.unstubAllGlobals());
 
 const profile = {
   country: "GB", configured: true, status: "action_required", can_purchase: false, requires_reupload: true,
-  submitted_at: "2026-12-01T00:00:00Z", approved_at: null, expires_at: null, review_comments: null,
+  submitted_at: "2026-12-01T00:00:00Z", approved_at: null, expires_at: null, review_comments: [],
   requirements: [{ requirement_id: "proof-of-address", label: "Proof of address", field_type: "document",
     status: "declined", rejection_reason: null }],
   proof_of_address_document: null, identity_document: null, form: null, updated_at: "2026-12-02T00:00:00Z",
 };
 const unconfigured = {
   country: "AU", configured: false, status: null, can_purchase: false, requires_reupload: false,
-  submitted_at: null, approved_at: null, expires_at: null, review_comments: null, requirements: [], updated_at: null,
+  submitted_at: null, approved_at: null, expires_at: null, review_comments: [], requirements: [], updated_at: null,
 };
 
 it("lists the status of every supported country", async () => {
@@ -26,7 +26,7 @@ it("lists the status of every supported country", async () => {
   expect(profiles.map((item) => [item.country, item.configured, item.can_purchase])).toEqual([
     ["GB", true, false], ["AU", false, false],
   ]);
-  expect(profiles[0].review_comments).toBeNull();
+  expect(profiles[0].review_comments).toEqual([]);
   expect(profiles[0].requirements[0].rejection_reason).toBeNull();
 });
 

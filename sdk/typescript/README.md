@@ -1503,12 +1503,13 @@ const num = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot" }); /
 // const num = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot", state: "NY" });
 // Canadian local number: state takes a province or territory code
 // const num = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot", state: "ON", country: "CA" });
-// UK or Australian mobile number: needs an approved verification profile for the country
+// UK or Australian mobile number: needs a submitted verification profile for the country
+// (can_purchase is true); the number stays pending until review completes
 // const num = await inkbox.phoneNumbers.provision({ agentHandle: "sales-bot", country: "GB" });
 
 // Check UK (GB) / Australia (AU) verification status. Profiles are submitted in the
 // Inkbox Console under Phone → Compliance; API keys read status only, so
-// review_comments and rejection_reason are null.
+// review_comments is always empty and rejection_reason is null.
 const profile = await inkbox.regulatoryProfiles.get("GB");
 console.log(profile.status, profile.can_purchase);
 
