@@ -216,9 +216,10 @@ class PhoneNumberActivation:
         state: ``under_review``, ``id_verification_required``, ``action_required``,
             ``active``, ``expired`` or ``canceled``.
         action_url: Always ``None`` for API-key requests. The applicant completes
-            ID verification in the Inkbox Console under Phone → Compliance.
+            ID verification from the pending number in the Inkbox Console
+            (Phone → Numbers, or the number's Calls or SMS screen).
         review_comment: Always ``None`` for API-key requests. Review notes are
-            shown in the Inkbox Console under Phone → Compliance; use ``state``
+            shown on the pending number in the Inkbox Console; use ``state``
             to track progress.
     """
 

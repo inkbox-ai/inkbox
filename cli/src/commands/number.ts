@@ -24,8 +24,8 @@ function printActivationGuidance(
     );
   } else if (activation.state === "id_verification_required") {
     printStatus(
-      "Action required: the applicant must complete ID verification in the Inkbox Console " +
-        "under Phone → Compliance.",
+      "Action required: the applicant must complete ID verification. Open the pending number " +
+        "in the Inkbox Console (Phone → Numbers, or the number's Calls or SMS screen).",
     );
   }
 }

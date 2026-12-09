@@ -115,7 +115,7 @@ test("pending numbers point the applicant to the Console for verification", asyn
   }, async (url) => {
     const provisioned = await run(url, ["number", "provision", "--handle", "uk-agent", "--country", "GB"]);
     assert.ifError(provisioned.error);
-    assert.match(provisioned.stdout, /complete ID verification in the Inkbox Console under Phone → Compliance/);
+    assert.match(provisioned.stdout, /complete ID verification\. Open the pending number in the Inkbox Console \(Phone → Numbers, or the number's Calls or SMS screen\)/);
     assert.doesNotMatch(provisioned.stdout, /https?:\/\//);
 
     activationState = "action_required";

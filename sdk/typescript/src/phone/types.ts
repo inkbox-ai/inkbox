@@ -227,13 +227,14 @@ export interface PhoneNumberActivation {
   requirementsStatus: string | null;
   /**
    * Always null for API-key requests. The applicant completes ID verification
-   * in the Inkbox Console under Phone → Compliance.
+   * from the pending number in the Inkbox Console (Phone → Numbers, or the
+   * number's Calls or SMS screen).
    */
   actionUrl: string | null;
   deadlineAt: Date | null;
   /**
-   * Always null for API-key requests. Review notes are shown in the Inkbox
-   * Console under Phone → Compliance; use `state` to track progress.
+   * Always null for API-key requests. Review notes are shown on the pending
+   * number in the Inkbox Console; use `state` to track progress.
    */
   reviewComment: string | null;
   reviewUpdatedAt: Date | null;

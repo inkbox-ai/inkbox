@@ -498,13 +498,14 @@ pub struct PhoneNumberActivation {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub requirements_status: Option<String>,
     /// Always `None` for API-key requests. The applicant completes ID verification
-    /// in the Inkbox Console under Phone → Compliance.
+    /// from the pending number in the Inkbox Console (Phone → Numbers, or the
+    /// number's Calls or SMS screen).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub action_url: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deadline_at: Option<String>,
-    /// Always `None` for API-key requests. Review notes are shown in the Inkbox
-    /// Console under Phone → Compliance; use `state` to track progress.
+    /// Always `None` for API-key requests. Review notes are shown on the pending
+    /// number in the Inkbox Console; use `state` to track progress.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub review_comment: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
