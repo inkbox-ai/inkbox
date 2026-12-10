@@ -166,6 +166,12 @@ export class HostedAgentConfigResource {
       body["instructions"] = options.instructions;
     }
     if (options?.answerDelaySeconds !== undefined) {
+      if (
+        options.answerDelaySeconds !== null &&
+        !Number.isFinite(options.answerDelaySeconds)
+      ) {
+        throw new RangeError("answerDelaySeconds must be finite");
+      }
       body["answer_delay_seconds"] = options.answerDelaySeconds;
     }
     const data = await this.http.put<RawHostedAgentConfig>(

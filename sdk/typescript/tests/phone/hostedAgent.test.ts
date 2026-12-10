@@ -331,6 +331,19 @@ describe("HostedAgentConfigResource.setConfig", () => {
     });
     expect(config.answerDelaySeconds).toBeNull();
   });
+
+  it.each([NaN, Infinity, -Infinity])(
+    "rejects a non-finite answer delay of %s before HTTP",
+    async (seconds) => {
+      const http = mockHttp();
+      const res = new HostedAgentConfigResource(http);
+
+      await expect(
+        res.setConfig({ voice: "warm-voice", answerDelaySeconds: seconds }),
+      ).rejects.toThrow(RangeError);
+      expect(http.put).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("HostedAgentConfigResource.setAuthorityMode", () => {

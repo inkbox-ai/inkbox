@@ -795,7 +795,8 @@ line that rings at the same time can pick up first. Set
 `answer_delay_seconds` (Python/Rust), `answerDelaySeconds` (TypeScript), or
 `--answer-delay-seconds` (CLI) on the hosted-agent config to a whole number
 from 1 to 20. The call rings at least that long; if the caller hangs up or the
-call is taken elsewhere first, Voice AI does not answer. Read it back from the
+call is taken elsewhere first, Voice AI does not answer. Calls to an iMessage
+line are answered immediately. Read it back from the
 same config, where `null` means Voice AI answers immediately.
 
 | Client | Set 15 seconds | Answer immediately again |

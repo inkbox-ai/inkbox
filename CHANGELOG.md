@@ -4,11 +4,12 @@
 
 ### Added
 
-- Let an incoming call ring before Inkbox Voice AI answers, so a person on a line that rings at the same time can pick up first. The hosted agent config has a new `answer_delay_seconds`: a whole number from 1 to 20, or null to answer immediately (the default). The call rings at least that long. If the caller hangs up or the call is taken elsewhere first, Voice AI does not answer.
+- Let an incoming call ring before Inkbox Voice AI answers, so a person on a line that rings at the same time can pick up first. The hosted agent config has a new `answer_delay_seconds`: a whole number from 1 to 20, or null to answer immediately (the default). The call rings at least that long, except on an iMessage line, where Voice AI answers immediately. If the caller hangs up or the call is taken elsewhere first, Voice AI does not answer.
 - Python: `HostedAgentConfig.answer_delay_seconds`, and `answer_delay_seconds=` on `identity.set_hosted_agent_config(...)` and `inkbox.hosted_agent.set_config(...)`. Pass a number to set it, `None` to answer immediately, or leave it out to keep the saved value.
 - TypeScript: `HostedAgentConfig.answerDelaySeconds`, and `answerDelaySeconds` on `identity.setHostedAgentConfig(...)` and `inkbox.hostedAgent.setConfig(...)`. Pass a number to set it, `null` to answer immediately, or leave it out to keep the saved value.
+- TypeScript: `setConfig` and `setHostedAgentConfig` throw `RangeError` before sending when `answerDelaySeconds` is `NaN` or infinite, instead of sending `null` and clearing the saved delay.
 - Rust: `HostedAgentConfig::answer_delay_seconds`, and the new `hosted_agent().set_config_with_options(HostedAgentConfigSetOptions { .. })` and `identity.set_hosted_agent_config_with_options(..)`. In `answer_delay_seconds`, `Some(Some(15))` sets it, `Some(None)` answers immediately and `None` keeps the saved value.
-- CLI: `inkbox phone hosted-agent set -i <handle> --answer-delay-seconds <seconds>` sets it and `--clear-answer-delay` goes back to answering immediately. `hosted-agent get` and `hosted-agent set` show `answerDelaySeconds`.
+- CLI: `inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --answer-delay-seconds <seconds>` sets it and `--clear-answer-delay` goes back to answering immediately. `set` replaces the voice and instructions, so keep passing them. `hosted-agent get` and `hosted-agent set` show `answerDelaySeconds`.
 
 ### Compatibility
 
