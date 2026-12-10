@@ -489,6 +489,33 @@ pub struct AreaCodeAvailability {
     pub available: bool,
 }
 
+/// Async carrier activation details for international (UK/AU) mobile numbers.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct PhoneNumberActivation {
+    /// `under_review`, `id_verification_required`, `action_required`, `active`,
+    /// `expired` or `canceled`.
+    pub state: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requirements_status: Option<String>,
+    /// Always `None` for API-key requests. The applicant completes ID verification
+    /// from the pending number in the Inkbox Console (Phone → Numbers, or the
+    /// number's Calls or SMS screen).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub action_url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub deadline_at: Option<String>,
+    /// Always `None` for API-key requests. Review notes are shown on the pending
+    /// number in the Inkbox Console; use `state` to track progress.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_comment: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review_updated_at: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activated_at: Option<String>,
+    #[serde(default)]
+    pub can_cancel: bool,
+}
+
 /// A phone number owned by your organisation.
 ///
 /// `agent_identity_id` is the UUID of the owning agent identity, or `None` only
@@ -533,6 +560,8 @@ pub struct PhoneNumber {
     /// ISO 3166-1 alpha-2 code; defaults to US for older responses.
     #[serde(default = "default_phone_country")]
     pub country: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activation: Option<PhoneNumberActivation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_identity_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -289,6 +289,7 @@ export {
 export type {
   AreaCodeAvailability,
   PhoneNumber,
+  PhoneNumberActivation,
   PhoneCall,
   PhoneCallConnection,
   PhoneCallForwarding,
@@ -584,7 +585,9 @@ export type {
 } from "./slack-cache.js";
 
 export { BillingResource } from "./billing.js";
-export type { CatalogRate, PricingResponse, CountryAgreement, CallingCountry, CallingCountriesResponse, CountryQuote, BundleCode, BundleOffer, BundleAgreement, LineBundlesResponse, BundleQuote } from "./billing.js";
+export { RegulatoryProfilesResource } from "./regulatory_profiles.js";
+export type { RegulatoryProfileCountry, RegulatoryRequirementStatus, RegulatoryProfile, RegulatoryProfilesResponse } from "./regulatory_profiles.js";
+export type { CatalogRate, PricingResponse, CountryAgreement, CallingCountry, CallingCountriesResponse, CountryQuote, BundleCode, BundleLineKind, BundleOffer, BundleAgreement, LineBundlesResponse, BundleQuote } from "./billing.js";
 export type { IdentityPackStatus, IdentityPackOffer, IdentityPackAgreement, IdentityPackCapacity, IdentityPacksResponse, IdentityPackQuote, IdentityPackMutationResponse } from "./billing.js";
 
 export * from "./whatsapp.js";

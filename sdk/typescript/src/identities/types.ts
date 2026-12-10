@@ -11,7 +11,13 @@ import {
   FilterMode as FilterModeEnum,
   parseFilterModeChangeNotice,
 } from "../mail/types.js";
-import { ForwardingTargetType, SmsStatus } from "../phone/types.js";
+import {
+  ForwardingTargetType,
+  SmsStatus,
+  parsePhoneNumberActivation,
+  type PhoneNumberActivation,
+  type RawPhoneNumberActivation,
+} from "../phone/types.js";
 import type { RawTunnelSummary, TLSMode, TunnelSummary } from "../tunnels/types.js";
 import { parseTunnelSummary } from "../tunnels/types.js";
 import type {
@@ -32,16 +38,18 @@ export interface IdentityMailboxCreateOptions {
 }
 
 export interface IdentityPhoneNumberCreateOptions {
+  /** `"local"` (US/CA default) or `"mobile"` (GB/AU default). */
   type?: string;
   /**
-   * State or province code: a US state by default, or a Canadian province or
-   * territory when `country` is `"CA"`.
+   * State or province code for US/CA local numbers: a US state by default, or
+   * a Canadian province or territory when `country` is `"CA"`. Not used for GB/AU.
    */
   state?: string;
-  /** `"US"` (the default when omitted) or `"CA"` for a Canadian local number. */
+  /** `"US"` (default), `"CA"`, `"GB"`, or `"AU"`. */
   country?: string;
   /**
-   * Optional 3-digit area code (e.g. `"415"` or `"416"`). Cannot be combined with `state`.
+   * Optional 3-digit area code (US/CA, e.g. `"415"` / `"416"`) or 3-digit
+   * mobile prefix (`7xx` for GB, `4xx` for AU). Cannot be combined with `state`.
    */
   areaCode?: string;
   incomingCallAction?: string;
@@ -159,9 +167,9 @@ export interface IdentityPhoneNumber {
   outboundFilterMode?: FilterMode;
   id: string;
   number: string;
-  /** Number type. Always `"local"`. */
+  /** Number type: `"local"` (US/CA) or `"mobile"` (GB/AU). */
   type: string;
-  /** "active" | "paused" | "released" */
+  /** `"active"` | `"pending"` | `"paused"` | `"released"` */
   status: string;
   /** Outbound SMS readiness — gate `sendText` on `ready`. */
   smsStatus: SmsStatus;
@@ -177,11 +185,13 @@ export interface IdentityPhoneNumber {
   forwardingSipUri: string | null;
   filterMode: FilterMode;
   /**
-   * US state abbreviation when known; `null` when not applicable.
+   * US state / CA province abbreviation when known; `null` for GB/AU or when not applicable.
    */
   state: string | null;
   /** ISO 3166-1 alpha-2 code. Parsers default older responses to `"US"`. */
   country?: string;
+  /** Async carrier activation details for international (GB/AU) mobile numbers. */
+  activation?: PhoneNumberActivation | null;
   /**
    * UUID of the owning agent identity. On the embedded variant this
    * always equals the owning identity's ID.
@@ -305,6 +315,7 @@ export interface RawIdentityPhoneNumber {
   filter_mode?: string;
   state?: string | null;
   country?: string;
+  activation?: RawPhoneNumberActivation | null;
   agent_identity_id?: string | null;
   filter_mode_change_notice?: RawFilterModeChangeNotice | null;
   created_at: string;
@@ -394,6 +405,7 @@ export function parseIdentityPhoneNumber(r: RawIdentityPhoneNumber): IdentityPho
     filterMode: (r.filter_mode as FilterMode) ?? FilterModeEnum.BLACKLIST,
     state: r.state ?? null,
     country: r.country ?? "US",
+    activation: r.activation ? parsePhoneNumberActivation(r.activation) : null,
     agentIdentityId: r.agent_identity_id ?? null,
     createdAt: new Date(r.created_at),
     updatedAt: new Date(r.updated_at),

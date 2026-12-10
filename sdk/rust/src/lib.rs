@@ -110,6 +110,8 @@ pub use slack_rules::*;
 
 pub mod billing;
 
+pub mod regulatory_profiles;
+
 pub mod whatsapp;
 pub use whatsapp::*;
 

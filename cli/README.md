@@ -918,15 +918,19 @@ inkbox number list                           # List all phone numbers
 inkbox number get <id>                       # Get phone number details
 inkbox number provision                      # Provision a new number
   --handle <handle>                          #   Agent handle (required)
-  --type <type>                              #   local (default); toll_free is no longer offered (422)
-  --state <state>                            #   State or province code (e.g. NY, or ON with --country CA)
-  --country <country>                        #   US (default) or CA
+  --type <type>                              #   local (US/CA default) or mobile (GB/AU default);
+                                             #     toll_free is no longer offered (422)
+  --state <state>                            #   State or province code, US/CA only (e.g. NY, or ON with --country CA)
+  --country <country>                        #   US (default), CA, GB or AU
+inkbox number regulatory-profiles list       # UK/AU verification status (read-only)
+inkbox number regulatory-profiles get <country>  # GB or AU; submit in the Console under Phone → Compliance
 inkbox number update <id>                    # Update phone number config
   --incoming-call-action <action>            #   auto_accept, auto_reject, webhook,
                                              #     or hosted_agent (needs no URL)
   --client-websocket-url <url>               #   WebSocket URL for audio bridging
   --incoming-call-webhook-url <url>          #   Webhook URL for incoming calls
-inkbox number release <number-id>             # Release a phone number
+inkbox number release <number-id>             # Release a phone number, or cancel a pending GB/AU order
+  --expected-status <status>                 #   Require this status first: pending or active (409 otherwise)
 # To attach a text-webhook receiver, use `inkbox webhook subscription
 # create --agent-identity-id <id> --url <url> --event-type text.received ...`.
 ```

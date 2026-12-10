@@ -36,12 +36,13 @@ export interface CountryQuote {
   items?: CountryQuoteLine[];
 }
 
-export type BundleCode = "voip_line_bundle" | "personal_imessage_line_bundle";
+export type BundleCode = "voip_line_bundle" | "uk_voip_line_bundle" | "au_voip_line_bundle" | "personal_imessage_line_bundle";
+export type BundleLineKind = "voip" | "uk_voip" | "au_voip" | "imessage";
 export interface BundleOffer {
-  code: BundleCode; name: string; line_kind: "voip" | "imessage"; monthly_amount: string; voice_seconds: number; messages: number;
+  code: BundleCode; name: string; line_kind: BundleLineKind; monthly_amount: string; voice_seconds: number; messages: number;
 }
 export interface BundleAgreement {
-  id: string; code: BundleCode; name: string; line_kind: "voip" | "imessage"; monthly_amount: string;
+  id: string; code: BundleCode; name: string; line_kind: BundleLineKind; monthly_amount: string;
   status: string; paid_through: string | null; cancel_at_period_end: boolean; change_pending: boolean;
   /** ISO-8601 time the line stops instead of renewing. Null or omitted means no confirmed end date. */
   ends_at?: string | null;

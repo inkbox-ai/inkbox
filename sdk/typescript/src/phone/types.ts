@@ -217,12 +217,62 @@ export function parseAreaCodeAvailability(
  *
  * @see {@link WebhookSubscriptionsResource} on `inkbox.webhooks.subscriptions` for text events
  */
+/** Async carrier activation details for international (UK/AU) mobile numbers. */
+export interface PhoneNumberActivation {
+  /**
+   * `under_review`, `id_verification_required`, `action_required`, `active`,
+   * `expired` or `canceled`.
+   */
+  state: string;
+  requirementsStatus: string | null;
+  /**
+   * Always null for API-key requests. The applicant completes ID verification
+   * from the pending number in the Inkbox Console (Phone → Numbers, or the
+   * number's Calls or SMS screen).
+   */
+  actionUrl: string | null;
+  deadlineAt: Date | null;
+  /**
+   * Always null for API-key requests. Review notes are shown on the pending
+   * number in the Inkbox Console; use `state` to track progress.
+   */
+  reviewComment: string | null;
+  reviewUpdatedAt: Date | null;
+  activatedAt: Date | null;
+  canCancel: boolean;
+}
+
+export interface RawPhoneNumberActivation {
+  state: string;
+  requirements_status?: string | null;
+  action_url?: string | null;
+  deadline_at?: string | null;
+  review_comment?: string | null;
+  review_updated_at?: string | null;
+  activated_at?: string | null;
+  can_cancel?: boolean;
+}
+
+export function parsePhoneNumberActivation(
+  r: RawPhoneNumberActivation,
+): PhoneNumberActivation {
+  return {
+    state: r.state,
+    requirementsStatus: r.requirements_status ?? null,
+    actionUrl: r.action_url ?? null,
+    deadlineAt: r.deadline_at ? new Date(r.deadline_at) : null,
+    reviewComment: r.review_comment ?? null,
+    reviewUpdatedAt: r.review_updated_at ? new Date(r.review_updated_at) : null,
+    activatedAt: r.activated_at ? new Date(r.activated_at) : null,
+    canCancel: Boolean(r.can_cancel ?? false),
+  };
+}
 export interface PhoneNumber {
   id: string;
   number: string;
-  /** Number type. Always `"local"`. */
+  /** Number type: `"local"` (US/CA) or `"mobile"` (GB/AU). */
   type: string;
-  /** "active" | "paused" | "released" */
+  /** "active" | "pending" | "paused" | "released" */
   status: string;
   /** Outbound SMS readiness — gate `sendText` on `ready`. */
   smsStatus: SmsStatus;
@@ -247,6 +297,8 @@ export interface PhoneNumber {
   state: string | null;
   /** ISO 3166-1 alpha-2 code. Parsers default older responses to `"US"`. */
   country?: string;
+  /** Async carrier activation status for pending or recently activated international numbers. */
+  activation?: PhoneNumberActivation | null;
   /**
    * UUID of the owning agent identity. `null` only for pool / released
    * states — active org-owned numbers are always bound to an identity.
@@ -644,6 +696,7 @@ export interface RawPhoneNumber {
   outbound_filter_mode?: string;
   state?: string | null;
   country?: string;
+  activation?: RawPhoneNumberActivation | null;
   agent_identity_id?: string | null;
   filter_mode_change_notice?: RawFilterModeChangeNotice | null;
   created_at: string;
@@ -929,6 +982,7 @@ export function parsePhoneNumber(r: RawPhoneNumber): PhoneNumber {
     outboundFilterMode: (r.outbound_filter_mode ?? r.filter_mode ?? FilterModeEnum.BLACKLIST) as FilterMode,
     state: r.state ?? null,
     country: r.country ?? "US",
+    activation: r.activation ? parsePhoneNumberActivation(r.activation) : null,
     agentIdentityId: r.agent_identity_id ?? null,
     createdAt: new Date(r.created_at),
     updatedAt: new Date(r.updated_at),

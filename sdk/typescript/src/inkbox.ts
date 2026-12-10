@@ -43,6 +43,7 @@ import { ComputersResource } from "./computers.js";
 import { CompanionResource } from "./companion.js";
 import { NotesResource } from "./notes/resources/notes.js";
 import { BillingResource } from "./billing.js";
+import { RegulatoryProfilesResource } from "./regulatory_profiles.js";
 import { TunnelsResource } from "./tunnels/resources/tunnels.js";
 import { ApiKeysResource } from "./api_keys/resources/apiKeys.js";
 import { AgentIdentity } from "./agent_identity.js";
@@ -198,6 +199,8 @@ export class Inkbox {
   readonly _contacts: ContactsResource;
   readonly _notes: NotesResource;
   readonly billing: BillingResource;
+  /** Read-only status of UK (GB) and Australia (AU) phone regulatory profiles. */
+  readonly regulatoryProfiles: RegulatoryProfilesResource;
   readonly _tunnels: TunnelsResource;
   readonly _apiKeys: ApiKeysResource;
   readonly _rootApiHttp: HttpTransport;
@@ -299,6 +302,7 @@ export class Inkbox {
     this.computers = new ComputersResource(apiHttp);
     this._notes = new NotesResource(apiHttp);
     this.billing = new BillingResource(apiHttp);
+    this.regulatoryProfiles = new RegulatoryProfilesResource(apiHttp);
     this._tunnels = new TunnelsResource(apiHttp);
     this._apiKeys = new ApiKeysResource(apiHttp);
     this.slack = new SlackResource(apiHttp);

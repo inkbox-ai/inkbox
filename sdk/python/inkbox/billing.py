@@ -84,13 +84,16 @@ class CountryQuote(TypedDict):
     items: NotRequired[list[CountryQuoteLine]]
 
 
-BundleCode = Literal["voip_line_bundle", "personal_imessage_line_bundle"]
+BundleCode = Literal[
+    "voip_line_bundle", "uk_voip_line_bundle", "au_voip_line_bundle", "personal_imessage_line_bundle",
+]
+BundleLineKind = Literal["voip", "uk_voip", "au_voip", "imessage"]
 
 
 class BundleOffer(TypedDict):
     code: BundleCode
     name: str
-    line_kind: Literal["voip", "imessage"]
+    line_kind: BundleLineKind
     monthly_amount: str
     voice_seconds: int
     messages: int
@@ -100,7 +103,7 @@ class BundleAgreement(TypedDict):
     id: str
     code: BundleCode
     name: str
-    line_kind: Literal["voip", "imessage"]
+    line_kind: BundleLineKind
     monthly_amount: str
     status: str
     paid_through: str | None

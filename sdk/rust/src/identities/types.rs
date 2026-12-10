@@ -137,13 +137,15 @@ impl IdentityTunnelCreateOptions {
 /// Optional phone-number provisioning payload nested under identity creation.
 ///
 /// # Fields
-/// * `r#type` (`String`) - Type of phone number to provision. Only `"local"`
-///   is supported; defaults to `"local"`.
-/// * `state` (`Option<String>`) - Optional state or province code for local
-///   numbers: a US state by default, or a Canadian province or territory when
-///   `country` is `"CA"`.
-/// * `country` (`Option<String>`) - Optional country: `"US"` (the default when
-///   `None`) or `"CA"` for a Canadian local number. `None` omits the field.
+/// * `r#type` (`String`) - Type of phone number to provision: `"local"`
+///   (default for `"US"`/`"CA"`) or `"mobile"` (default for `"GB"`/`"AU"`).
+///   When empty (as in [`Default::default`]), `to_wire()` automatically selects
+///   `"mobile"` for `"GB"`/`"AU"` and `"local"` otherwise.
+/// * `state` (`Option<String>`) - Optional state or province code for US/CA
+///   local numbers: a US state by default, or a Canadian province or territory
+///   when `country` is `"CA"`. Not used for `"GB"`/`"AU"`.
+/// * `country` (`Option<String>`) - Optional country: `"US"` (default),
+///   `"CA"`, `"GB"`, or `"AU"`. `None` omits the field.
 /// * `incoming_call_action` (`String`) - How to handle inbound calls. Defaults
 ///   to `"auto_reject"`.
 /// * `client_websocket_url` (`Option<String>`) - WebSocket URL for
@@ -167,7 +169,7 @@ pub struct IdentityPhoneNumberCreateOptions {
 impl Default for IdentityPhoneNumberCreateOptions {
     fn default() -> Self {
         Self {
-            r#type: "local".to_string(),
+            r#type: String::new(),
             state: None,
             incoming_call_action: "auto_reject".to_string(),
             client_websocket_url: None,
@@ -233,8 +235,21 @@ impl IdentityPhoneNumberCreateOptions {
             }
         }
 
+        let resolved_type = if self.r#type.is_empty() {
+            match self
+                .country
+                .as_deref()
+                .map(str::to_ascii_uppercase)
+                .as_deref()
+            {
+                Some("GB") | Some("AU") => "mobile",
+                _ => "local",
+            }
+        } else {
+            self.r#type.as_str()
+        };
         let mut body = Map::new();
-        body.insert("type".into(), Value::String(self.r#type.clone()));
+        body.insert("type".into(), Value::String(resolved_type.to_string()));
         body.insert(
             "incoming_call_action".into(),
             Value::String(self.incoming_call_action.clone()),
@@ -427,6 +442,8 @@ pub struct IdentityPhoneNumber {
     /// ISO 3166-1 alpha-2 code; defaults to US for older responses.
     #[serde(default = "default_phone_country")]
     pub country: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub activation: Option<crate::phone::types::PhoneNumberActivation>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_identity_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -669,6 +686,21 @@ mod tests {
                 "incoming_call_action": "auto_reject",
                 "country": "US",
                 "area_code": "415",
+            })
+        );
+
+        let uk = IdentityPhoneNumberCreateOptions {
+            country: Some("GB".into()),
+            area_code: Some("740".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            uk.to_wire().unwrap(),
+            json!({
+                "type": "mobile",
+                "incoming_call_action": "auto_reject",
+                "country": "GB",
+                "area_code": "740",
             })
         );
     }

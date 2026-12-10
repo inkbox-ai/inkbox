@@ -98,3 +98,86 @@ test("number availability checks area code availability", async () => {
     });
   });
 });
+
+test("pending numbers point the applicant to the Console for verification", async () => {
+  const pending = (state) => phoneNumber({
+    number: "+447412345678", type: "mobile", status: "pending", state: null, country: "GB",
+    activation: {
+      state, requirements_status: "pending", action_url: null, deadline_at: "2026-12-10T00:00:00Z",
+      review_comment: null, review_updated_at: null, activated_at: null, can_cancel: true,
+    },
+  });
+  let activationState = "id_verification_required";
+  await serve(async (req, res) => {
+    for await (const _ of req) { /* drain */ }
+    res.writeHead(req.method === "POST" ? 201 : 200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(pending(activationState)));
+  }, async (url) => {
+    const provisioned = await run(url, ["number", "provision", "--handle", "uk-agent", "--country", "GB"]);
+    assert.ifError(provisioned.error);
+    assert.match(provisioned.stdout, /complete ID verification\. Open the pending number in the Inkbox Console \(Phone → Numbers, or the number's Calls or SMS screen\)/);
+    assert.doesNotMatch(provisioned.stdout, /https?:\/\//);
+
+    activationState = "action_required";
+    const rejected = await run(url, ["number", "get", "aaaa1111-0000-0000-0000-000000000001"]);
+    assert.ifError(rejected.error);
+    assert.match(rejected.stdout, /update your country verification documents in the Inkbox Console under Phone → Compliance/);
+
+    activationState = "under_review";
+    const reviewing = await run(url, ["number", "get", "aaaa1111-0000-0000-0000-000000000001"]);
+    assert.ifError(reviewing.error);
+    assert.doesNotMatch(reviewing.stdout, /Action required/);
+
+    activationState = "id_verification_required";
+    const json = await run(url, ["--json", "number", "get", "aaaa1111-0000-0000-0000-000000000001"]);
+    assert.ifError(json.error);
+    assert.equal(JSON.parse(json.stdout).activation.actionUrl, null);
+    assert.equal(JSON.parse(json.stdout).activation.reviewComment, null);
+  });
+});
+
+test("number regulatory-profiles reads status and points to the Console", async () => {
+  const profile = (overrides = {}) => ({
+    country: "GB", configured: true, status: "approved", can_purchase: true, requires_reupload: false,
+    submitted_at: "2026-12-01T00:00:00Z", approved_at: "2026-12-02T00:00:00Z", expires_at: null,
+    review_comments: [], requirements: [], updated_at: "2026-12-02T00:00:00Z", ...overrides,
+  });
+  const australia = profile({
+    country: "AU", configured: false, status: null, can_purchase: false, submitted_at: null,
+    approved_at: null, updated_at: null,
+  });
+  const requests = [];
+  await serve(async (req, res) => {
+    requests.push({ method: req.method, url: req.url });
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(req.url.endsWith("/AU") ? australia
+      : req.url.endsWith("/GB") ? profile() : { profiles: [profile(), australia] }));
+  }, async (url) => {
+    const listed = await run(url, ["--json", "number", "regulatory-profiles", "list"]);
+    assert.ifError(listed.error);
+    assert.deepEqual(requests.at(-1), { method: "GET", url: "/api/v1/compliance/regulatory-profiles" });
+    assert.deepEqual(JSON.parse(listed.stdout).profiles.map((item) => [item.country, item.can_purchase]), [
+      ["GB", true], ["AU", false],
+    ]);
+
+    const table = await run(url, ["number", "regulatory-profiles", "list"]);
+    assert.ifError(table.error);
+    assert.match(table.stdout, /GB/);
+    assert.match(table.stdout, /AU/);
+
+    const approved = await run(url, ["number", "regulatory-profiles", "get", "gb"]);
+    assert.ifError(approved.error);
+    assert.equal(requests.at(-1).url, "/api/v1/compliance/regulatory-profiles/GB");
+    assert.doesNotMatch(approved.stdout, /Action required/);
+
+    const missing = await run(url, ["number", "regulatory-profiles", "get", "AU"]);
+    assert.ifError(missing.error);
+    assert.equal(requests.at(-1).url, "/api/v1/compliance/regulatory-profiles/AU");
+    assert.match(missing.stdout, /Inkbox Console under Phone → Compliance/);
+
+    const count = requests.length;
+    const unsupported = await run(url, ["number", "regulatory-profiles", "get", "US"]);
+    assert.ok(unsupported.error);
+    assert.equal(requests.length, count);
+  });
+});

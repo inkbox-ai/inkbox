@@ -6,7 +6,7 @@ import type { Command } from "commander";
 import { observeResponse } from "./response-metadata.js";
 
 // Keep in sync with package.json "version".
-export const CLI_VERSION = "0.7.50";
+export const CLI_VERSION = "0.7.51";
 
 export interface GlobalOpts {
   apiKey?: string;

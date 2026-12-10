@@ -91,16 +91,44 @@ pub struct CountryQuote {
     pub items: Vec<CountryQuoteLine>,
 }
 
-#[derive(Debug, Clone, Copy, Deserialize, Serialize)]
+/// Line bundle catalog code.
+///
+/// A code this SDK version does not know deserializes as [`BundleCode::Unknown`], so
+/// reading bundles keeps working when new codes are added. `Unknown` is read-only: it
+/// serializes as `"unknown"`, which quote and purchase requests reject.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum BundleCode {
     VoipLineBundle,
+    UkVoipLineBundle,
+    AuVoipLineBundle,
     PersonalImessageLineBundle,
+    #[serde(other)]
+    Unknown,
+}
+impl BundleCode {
+    /// The wire value sent in quote and purchase requests.
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            Self::VoipLineBundle => "voip_line_bundle",
+            Self::UkVoipLineBundle => "uk_voip_line_bundle",
+            Self::AuVoipLineBundle => "au_voip_line_bundle",
+            Self::PersonalImessageLineBundle => "personal_imessage_line_bundle",
+            Self::Unknown => "unknown",
+        }
+    }
+}
+impl std::fmt::Display for BundleCode {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.as_str())
+    }
 }
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct BundleOffer {
     pub code: BundleCode,
     pub name: String,
+    /// `voip`, `uk_voip`, `au_voip` or `imessage`; newer kinds pass through as-is.
     pub line_kind: String,
     pub monthly_amount: String,
     pub voice_seconds: i64,
@@ -111,6 +139,7 @@ pub struct BundleAgreement {
     pub id: Uuid,
     pub code: BundleCode,
     pub name: String,
+    /// `voip`, `uk_voip`, `au_voip` or `imessage`; newer kinds pass through as-is.
     pub line_kind: String,
     pub monthly_amount: String,
     pub status: String,

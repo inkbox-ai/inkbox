@@ -821,15 +821,20 @@ inkbox mailbox rules delete <rule-id> --mailbox <email>                         
 ```bash
 inkbox number list
 inkbox number get <id>
-inkbox number provision --handle <handle> [--type local] [--state NY]   # local only; toll_free is rejected (422)
+inkbox number provision --handle <handle> [--type local] [--state NY]   # local is the US/CA default; toll_free is rejected (422)
 inkbox number provision --handle <handle> --country CA --state ON       # Canadian local number
 inkbox number availability --area-code 415 [--country US]               # check area-code availability
 inkbox number provision --handle <handle> --area-code 415 [--country US] # specific 3-digit area code (mutually exclusive with --state)
+inkbox number provision --handle <handle> --country GB|AU [--type mobile] [--area-code <prefix>]  # UK/AU mobile number; mobile is the default type there
+inkbox number availability --country GB|AU --area-code <prefix>          # 3-digit mobile prefix: 7xx for GB, 4xx for AU
 inkbox number update <id> [--incoming-call-action auto_accept|auto_reject|webhook|hosted_agent|forward] [--forward-to-phone <number> | --forward-to-sip <uri>] [--filter-mode whitelist|blacklist] ...
-inkbox number release <number-id>
+inkbox number release <number-id> [--expected-status pending|active]     # releasing a pending UK/AU number cancels its order; 409 if the status differs
+inkbox number regulatory-profiles list | get <GB|AU>                     # UK/AU verification status (read-only)
 ```
 
-Use `--state` only when provisioning a local number. `--country` is `US` (default) or `CA`; with `CA`, `--state` takes a province or territory code. Canadian numbers can send and receive texts as soon as they are provisioned. Phone-number rows also carry `filterMode` / `agentIdentityId`; `number update --filter-mode` is the **deprecated** channel path (admin-only; prints a stderr note when the value changes). Prefer `inkbox identity update <handle> --phone-filter-mode whitelist|blacklist`.
+UK (`GB`) and Australia (`AU`) numbers need a submitted verification profile (`can_purchase: true` in `number regulatory-profiles get <country>`); approval is not required first. Profiles are submitted by a signed-in user in the Inkbox Console under Phone → Compliance. A new GB or AU number starts with status `pending` and becomes `active` once review completes. API keys read status only: the ID-verification link, the number's review comment and rejection reasons are always null, and a profile's `review_comments` is always empty.
+
+Use `--state` only when provisioning a US or Canadian local number. `--country` is `US` (default), `CA`, `GB` or `AU`; with `CA`, `--state` takes a province or territory code. `--type` is `local` (US/CA default) or `mobile` (GB/AU default). `--area-code` takes a 3-digit area code for US/CA or a 3-digit mobile prefix for GB (`7xx`) / AU (`4xx`). Canadian numbers can send and receive texts as soon as they are provisioned. Phone-number rows also carry `filterMode` / `agentIdentityId`; `number update --filter-mode` is the **deprecated** channel path (admin-only; prints a stderr note when the value changes). Prefer `inkbox identity update <handle> --phone-filter-mode whitelist|blacklist`.
 
 ### Number Contact Rules (`inkbox number rules …`) — DEPRECATED
 

@@ -395,14 +395,14 @@ export class AgentIdentity {
   /**
    * Provision a new phone number and link it to this identity.
    *
-   * @param options.type - Number type to provision. Only `"local"` is supported. Defaults to `"local"`.
-   * @param options.state - State or province code to request a number in: a US state
-   *   (e.g. `"NY"`) by default, or a Canadian province or territory (e.g. `"ON"`)
-   *   when `country` is `"CA"`.
-   * @param options.country - `"US"` (the default when omitted) or `"CA"` for a
-   *   Canadian local number.
-   * @param options.areaCode - Optional 3-digit area code (e.g. `"415"` or `"416"`).
-   *   Cannot be combined with `state`.
+   * @param options.type - Number type to provision: `"local"` (default for `US`/`CA`)
+   *   or `"mobile"` (default for `GB`/`AU`). Omit to use the country default.
+   * @param options.state - State or province code to request a number in (`US`/`CA` only):
+   *   a US state (e.g. `"NY"`) by default, or a Canadian province or territory (e.g. `"ON"`)
+   *   when `country` is `"CA"`. Cannot be used with `GB`/`AU` or combined with `areaCode`.
+   * @param options.country - `"US"` (the default when omitted), `"CA"`, `"GB"`, or `"AU"`.
+   * @param options.areaCode - Optional 3-digit area code (`US`/`CA`) or 3-digit mobile
+   *   prefix (`7xx` for `GB`, `4xx` for `AU`). Cannot be combined with `state`.
    * @returns The newly provisioned and linked {@link IdentityPhoneNumber}.
    */
   async provisionPhoneNumber(

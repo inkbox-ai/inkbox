@@ -89,7 +89,7 @@ export function registerBillingCommands(program: Command): void {
     .action(withErrorHandler(async function (this: Command, code: BundleCode) {
       output(await createClient(getGlobalOpts(this)).billing.quoteLineBundle(code) as unknown as Record<string, unknown>, { json: true });
     }));
-  bundles.command("purchase <code>").description("Pay for voip_line_bundle or personal_imessage_line_bundle")
+  bundles.command("purchase <code>").description("Pay for voip_line_bundle, uk_voip_line_bundle, au_voip_line_bundle or personal_imessage_line_bundle")
     .requiredOption("--quote <quote>", "Signed quote from line-bundles quote")
     .requiredOption("--request-key <uuid>", "Stable UUID for this purchase and every retry")
     .requiredOption("--confirm", "Confirm the displayed invoice charge")

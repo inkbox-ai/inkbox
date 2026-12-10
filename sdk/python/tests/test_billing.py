@@ -99,3 +99,31 @@ def test_overage_spend_alert_saves_cents():
     http.put.assert_called_once_with(f"/billing/usage-alerts/{rule_id}", json={
         "metric": "overage_spend", "threshold": 5_000, "enabled": True, "mailbox_id": None,
     })
+
+
+def test_uk_and_au_line_bundles_are_read_and_sent_and_unknown_codes_pass_through():
+    http = MagicMock()
+    resource = BillingResource(http)
+
+    def offer(code, line_kind, monthly_amount):
+        return {
+            "code": code, "name": "Line", "line_kind": line_kind, "monthly_amount": monthly_amount,
+            "voice_seconds": 1800, "messages": 300,
+        }
+
+    http.get.return_value = {"agreements": [], "voice_seconds_remaining": 0, "messages_remaining": 0, "offers": [
+        offer("uk_voip_line_bundle", "uk_voip", "25"),
+        offer("au_voip_line_bundle", "au_voip", "30"),
+        offer("future_line_bundle", "future_kind", "40"),
+    ]}
+    offers = resource.line_bundles()["offers"]
+    assert [(item["code"], item["line_kind"]) for item in offers] == [
+        ("uk_voip_line_bundle", "uk_voip"), ("au_voip_line_bundle", "au_voip"), ("future_line_bundle", "future_kind"),
+    ]
+    resource.quote_line_bundle("uk_voip_line_bundle")
+    http.post.assert_called_with("/billing/line-bundles/quote", json={"code": "uk_voip_line_bundle"})
+    key = UUID("a3f22fcb-d805-4811-830c-2c61c3da5316")
+    resource.purchase_line_bundle("au_voip_line_bundle", quote="accepted", request_key=key)
+    assert http.post.call_args.kwargs["json"] == {
+        "code": "au_voip_line_bundle", "quote": "accepted", "request_key": str(key),
+    }

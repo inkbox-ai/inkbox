@@ -1389,6 +1389,15 @@ number = inkbox.phone_numbers.provision(agent_handle="sales-bot")  # local by de
 # number = inkbox.phone_numbers.provision(agent_handle="sales-bot", state="NY")
 # Canadian local number: state takes a province or territory code
 # number = inkbox.phone_numbers.provision(agent_handle="sales-bot", state="ON", country="CA")
+# UK or Australian mobile number: needs a submitted verification profile for the country
+# (can_purchase is True); the number stays pending until review completes
+# number = inkbox.phone_numbers.provision(agent_handle="sales-bot", country="GB")
+
+# Check UK (GB) / Australia (AU) verification status. Profiles are submitted in the
+# Inkbox Console under Phone → Compliance; API keys read status only, so
+# review_comments is always empty and rejection_reason is None.
+profile = inkbox.regulatory_profiles.get("GB")
+print(profile["status"], profile["can_purchase"])
 
 # Update incoming call behaviour
 inkbox.phone_numbers.update(
