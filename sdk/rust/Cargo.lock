@@ -1187,7 +1187,7 @@ dependencies = [
 
 [[package]]
 name = "inkbox"
-version = "0.7.51"
+version = "0.7.52"
 dependencies = [
  "aes-gcm",
  "argon2",

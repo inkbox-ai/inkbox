@@ -218,7 +218,8 @@ TypeScript and CLI JSON). Each voice has `id`, `name`, `description`,
 remain in the catalog; choose an entry with `available: true` and pass its
 string ID to the existing hosted-agent config setter. Setters replace the
 voice and instructions, so preserve the saved instructions when changing only
-the voice. Discovery requires an API that supports the catalog endpoint;
+the voice; the answer delay is kept unless you pass a new value or clear it.
+Discovery requires an API that supports the catalog endpoint;
 existing string-based voice selection does not require this new method.
 
 ### A2A discovery and history
@@ -786,6 +787,29 @@ Set `outbound_greeting_wait_seconds` (Python/Rust),
 `--outbound-greeting-wait-seconds` (CLI) when placing a hosted call.
 Use 0–60 seconds; omission preserves the 1.5-second default. Zero requests an
 immediate opening. This setting does not change incoming-call greetings.
+
+### Voice AI answer delay
+
+Let an incoming call ring before Inkbox Voice AI answers, so a person on a
+line that rings at the same time can pick up first. Set
+`answer_delay_seconds` (Python/Rust), `answerDelaySeconds` (TypeScript), or
+`--answer-delay-seconds` (CLI) on the hosted-agent config to a whole number
+from 1 to 20. The call rings at least that long; if the caller hangs up or the
+call is taken elsewhere first, Voice AI does not answer. Calls to an iMessage
+line are answered immediately. Read it back from the
+same config, where `null` means Voice AI answers immediately.
+
+| Client | Set 15 seconds | Answer immediately again |
+|---|---|---|
+| Python | `identity.set_hosted_agent_config(voice=..., instructions=..., answer_delay_seconds=15)` | `answer_delay_seconds=None` |
+| TypeScript | `await identity.setHostedAgentConfig({ voice, instructions, answerDelaySeconds: 15 })` | `answerDelaySeconds: null` |
+| Rust | `identity.set_hosted_agent_config_with_options(HostedAgentConfigSetOptions { voice, instructions, answer_delay_seconds: Some(Some(15)), ..Default::default() })?` | `answer_delay_seconds: Some(None)` |
+| CLI | `inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --answer-delay-seconds 15` | `--clear-answer-delay` |
+
+Saving the config still replaces the voice and instructions, so keep passing
+them. The answer delay is the exception: leave it out and the saved value
+stays. It applies only to incoming calls answered by Inkbox Voice AI, and does
+not affect outbound calls or other incoming-call actions.
 
 ## License
 

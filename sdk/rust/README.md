@@ -239,6 +239,27 @@ unavailable voices; choose an entry with `available: true` and pass its `id` to
 absent. Setting the config replaces both voice and instructions, so include
 the current instructions when changing only the voice.
 
+To let an incoming call ring before Voice AI answers, so a person can pick up
+first, use `set_config_with_options` (or the identity's
+`set_hosted_agent_config_with_options`) with `HostedAgentConfigSetOptions`:
+
+```rust
+use inkbox::phone::HostedAgentConfigSetOptions;
+
+let saved = identity.hosted_agent_config()?;
+identity.set_hosted_agent_config_with_options(HostedAgentConfigSetOptions {
+    voice: saved.voice,
+    instructions: saved.instructions,
+    answer_delay_seconds: Some(Some(15)), // 1–20 seconds
+    ..Default::default()
+})?;
+```
+
+Unlike voice and instructions, the delay is kept when `answer_delay_seconds` is
+`None`; `Some(None)` goes back to answering immediately. The positional
+`set_config` and `set_hosted_agent_config` never change it. It applies only to
+incoming calls answered by Inkbox Voice AI.
+
 ### Advanced construction
 
 ```rust

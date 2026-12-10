@@ -133,6 +133,48 @@ export function buildPlaceCallOptions(
   return { callOptions };
 }
 
+interface HostedAgentSetCommandOptions {
+  voice?: string;
+  model?: string;
+  instructions?: string;
+  answerDelaySeconds?: string;
+  clearAnswerDelay?: boolean;
+}
+
+interface HostedAgentSetOptions {
+  voice?: string;
+  model?: string;
+  instructions?: string;
+  answerDelaySeconds?: number | null;
+}
+
+export function buildHostedAgentSetOptions(
+  cmdOpts: HostedAgentSetCommandOptions,
+): { configOptions: HostedAgentSetOptions } | { error: string } {
+  if (cmdOpts.answerDelaySeconds !== undefined && cmdOpts.clearAnswerDelay) {
+    return { error: "--answer-delay-seconds and --clear-answer-delay are mutually exclusive." };
+  }
+  // Plain decimal digits only: Number() would also take 1e1, 0x0A and 15.0.
+  const raw = cmdOpts.answerDelaySeconds;
+  const delay = raw === undefined ? undefined : Number(raw);
+  if (raw !== undefined && delay !== undefined
+      && (!/^\d{1,2}$/.test(raw) || delay < 1 || delay > 20)) {
+    return { error: "--answer-delay-seconds must be a whole number from 1 to 20." };
+  }
+  const configOptions: HostedAgentSetOptions = {
+    voice: cmdOpts.voice,
+    model: cmdOpts.model,
+    instructions: cmdOpts.instructions,
+  };
+  // Left off entirely when neither flag is given, so the saved delay is kept.
+  if (delay !== undefined) {
+    configOptions.answerDelaySeconds = delay;
+  } else if (cmdOpts.clearAnswerDelay) {
+    configOptions.answerDelaySeconds = null;
+  }
+  return { configOptions };
+}
+
 export function registerPhoneCommands(program: Command): void {
   const phone = program
     .command("phone")
@@ -490,6 +532,7 @@ export function registerPhoneCommands(program: Command): void {
             effectiveModel: config.effectiveModel,
             instructions: config.instructions,
             authorityMode: config.authorityMode,
+            answerDelaySeconds: config.answerDelaySeconds,
           },
           { json: !!opts.json },
         );
@@ -499,31 +542,33 @@ export function registerPhoneCommands(program: Command): void {
   hostedAgent
     .command("set")
     .description(
-      "Set this identity's Inkbox Voice AI config. Full replace: an " +
-        "omitted flag resets that field to the server default",
+      "Set this identity's Inkbox Voice AI config. An omitted --voice or " +
+        "--instructions resets that field to the server default; the " +
+        "answer delay is kept unless you set or clear it",
     )
     .requiredOption("-i, --identity <handle>", "Agent identity handle")
     .option("--voice <voice>", "Voice override")
     .option("--model <model>", "Deprecated; accepted but ignored")
     .option("--instructions <text>", "Per-identity steering prompt")
+    .option(
+      "--answer-delay-seconds <seconds>",
+      "Let an incoming call ring 1–20 seconds before Voice AI answers; omit to keep the saved value",
+    )
+    .option("--clear-answer-delay", "Answer incoming calls immediately")
     .action(
       withErrorHandler(async function (
         this: Command,
-        cmdOpts: {
-          identity: string;
-          voice?: string;
-          model?: string;
-          instructions?: string;
-        },
+        cmdOpts: HostedAgentSetCommandOptions & { identity: string },
       ) {
+        const built = buildHostedAgentSetOptions(cmdOpts);
+        if ("error" in built) {
+          console.error(built.error);
+          process.exit(1);
+        }
         const opts = getGlobalOpts(this);
         const inkbox = createClient(opts);
         const identity = await inkbox.getIdentity(cmdOpts.identity);
-        const config = await identity.setHostedAgentConfig({
-          voice: cmdOpts.voice,
-          model: cmdOpts.model,
-          instructions: cmdOpts.instructions,
-        });
+        const config = await identity.setHostedAgentConfig(built.configOptions);
         output(
           {
             agentIdentityId: config.agentIdentityId,
@@ -533,6 +578,7 @@ export function registerPhoneCommands(program: Command): void {
             effectiveModel: config.effectiveModel,
             instructions: config.instructions,
             authorityMode: config.authorityMode,
+            answerDelaySeconds: config.answerDelaySeconds,
           },
           { json: !!opts.json },
         );

@@ -882,6 +882,8 @@ class HostedAgentConfig:
 
     ``voice`` and ``instructions`` are nullable overrides. ``model`` is a
     deprecated compatibility field; ``effective_model`` is server-selected.
+    ``answer_delay_seconds`` is how long an incoming call rings before Voice
+    AI answers; ``None`` answers immediately.
     """
 
     agent_identity_id: UUID
@@ -891,6 +893,7 @@ class HostedAgentConfig:
     effective_model: str
     instructions: str | None
     authority_mode: HostedAgentAuthorityMode = HostedAgentAuthorityMode.CONTACT_SCOPED
+    answer_delay_seconds: int | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> HostedAgentConfig:
@@ -904,6 +907,7 @@ class HostedAgentConfig:
             authority_mode=HostedAgentAuthorityMode(
                 d.get("authority_mode") or "contact_scoped"
             ),
+            answer_delay_seconds=d.get("answer_delay_seconds"),
         )
 
 

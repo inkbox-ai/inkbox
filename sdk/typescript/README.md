@@ -589,12 +589,22 @@ for (const voice of catalog.voices) {
 const selectedVoice = catalog.voices.find((voice) => voice.available);
 if (selectedVoice) {
   const config = await identity.getHostedAgentConfig();
-  // Full replacement: preserve instructions when changing only the voice.
+  // Voice and instructions are replaced: preserve instructions when changing only the voice.
   await identity.setHostedAgentConfig({
     voice: selectedVoice.id,
     instructions: config.instructions ?? undefined,
   });
 }
+
+// Let an incoming call ring 15 seconds before Voice AI answers, so a person can
+// pick up first (1–20). Unlike voice and instructions, the delay is kept when
+// omitted; pass answerDelaySeconds: null to answer immediately again.
+const saved = await identity.getHostedAgentConfig();
+await identity.setHostedAgentConfig({
+  voice: saved.voice ?? undefined,
+  instructions: saved.instructions ?? undefined,
+  answerDelaySeconds: 15,
+});
 
 // List calls (paginated)
 const calls = await identity.listCalls({ limit: 10, offset: 0 });

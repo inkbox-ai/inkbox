@@ -556,6 +556,8 @@ export interface PhoneCallForwarding {
  *
  * `voice` and `instructions` are nullable overrides. `model` is a deprecated
  * compatibility field; `effectiveModel` is server-selected.
+ * `answerDelaySeconds` is how long an incoming call rings before Voice AI
+ * answers; `null` answers immediately.
  */
 export interface HostedAgentConfig {
   agentIdentityId: string;
@@ -566,6 +568,7 @@ export interface HostedAgentConfig {
   effectiveModel: string;
   instructions: string | null;
   authorityMode: HostedAgentAuthorityMode;
+  answerDelaySeconds: number | null;
 }
 
 /** A Voice AI voice and its current selection availability. */
@@ -935,6 +938,7 @@ export interface RawHostedAgentConfig {
   effective_model: string;
   instructions?: string | null;
   authority_mode?: HostedAgentAuthorityMode | string | null;
+  answer_delay_seconds?: number | null;
 }
 
 export interface RawHostedAgentVoiceCatalog {
@@ -1213,6 +1217,7 @@ export function parseHostedAgentConfig(r: RawHostedAgentConfig): HostedAgentConf
     authorityMode:
       (r.authority_mode as HostedAgentAuthorityMode | null | undefined)
       ?? HostedAgentAuthorityMode.CONTACT_SCOPED,
+    answerDelaySeconds: r.answer_delay_seconds ?? null,
   };
 }
 

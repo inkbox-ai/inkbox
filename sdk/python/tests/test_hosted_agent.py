@@ -116,6 +116,24 @@ class TestHostedAgentGetConfig:
         assert cfg.model is None
         assert cfg.instructions is None
 
+    def test_get_parses_answer_delay(self, client, transport):
+        transport.get.return_value = {
+            **HOSTED_AGENT_CONFIG_DICT,
+            "answer_delay_seconds": 15,
+        }
+
+        assert client._hosted_agent.get_config().answer_delay_seconds == 15
+
+    def test_missing_answer_delay_parses_as_none(self):
+        """A response without the key reads as answering immediately."""
+        legacy = {
+            k: v
+            for k, v in HOSTED_AGENT_CONFIG_DICT.items()
+            if k != "answer_delay_seconds"
+        }
+
+        assert HostedAgentConfig._from_dict(legacy).answer_delay_seconds is None
+
 
 class TestHostedAgentSetConfig:
     def test_set_accepts_but_omits_deprecated_model(self, client, transport):
@@ -139,7 +157,7 @@ class TestHostedAgentSetConfig:
         assert cfg.voice == "warm-voice"
 
     def test_set_minimal_body_resets_to_server_defaults(self, client, transport):
-        """None optionals are omitted — the full-replace PUT nulls them server-side."""
+        """None voice and instructions are omitted — the PUT replaces them, so the server resets both."""
         transport.put.return_value = {
             "agent_identity_id": IDENTITY_ID,
             "voice": None,
@@ -192,6 +210,58 @@ class TestHostedAgentSetConfig:
         got_cfg = client._hosted_agent.get_config()
 
         assert set_cfg == got_cfg
+
+    @pytest.mark.parametrize("seconds", [1, 15, 20])
+    def test_set_answer_delay_sends_exact_body(self, client, transport, seconds):
+        transport.put.return_value = {
+            **HOSTED_AGENT_CONFIG_DICT,
+            "answer_delay_seconds": seconds,
+        }
+
+        cfg = client._hosted_agent.set_config(
+            voice="warm-voice",
+            agent_identity_id=IDENTITY_ID,
+            answer_delay_seconds=seconds,
+        )
+
+        transport.put.assert_called_once_with(
+            "/hosted-agent-config",
+            json={
+                "agent_identity_id": IDENTITY_ID,
+                "voice": "warm-voice",
+                "answer_delay_seconds": seconds,
+            },
+        )
+        assert cfg.answer_delay_seconds == seconds
+
+    def test_set_omitted_answer_delay_keeps_saved_value(self, client, transport):
+        """An omitted delay stays off the wire, so the server keeps it."""
+        transport.put.return_value = {
+            **HOSTED_AGENT_CONFIG_DICT,
+            "answer_delay_seconds": 15,
+        }
+
+        cfg = client._hosted_agent.set_config(voice="warm-voice")
+
+        transport.put.assert_called_once_with(
+            "/hosted-agent-config",
+            json={"voice": "warm-voice"},
+        )
+        assert cfg.answer_delay_seconds == 15
+
+    def test_set_none_answer_delay_sends_explicit_null(self, client, transport):
+        transport.put.return_value = HOSTED_AGENT_CONFIG_DICT
+
+        cfg = client._hosted_agent.set_config(
+            voice="warm-voice",
+            answer_delay_seconds=None,
+        )
+
+        transport.put.assert_called_once_with(
+            "/hosted-agent-config",
+            json={"voice": "warm-voice", "answer_delay_seconds": None},
+        )
+        assert cfg.answer_delay_seconds is None
 
 
 class TestCallModeEnum:
@@ -259,6 +329,23 @@ class TestAgentIdentityHostedAgentDelegation:
             model=None,
             instructions="Be brief.",
             agent_identity_id=identity.id,
+        )
+
+    @pytest.mark.parametrize("seconds", [15, None])
+    def test_set_hosted_agent_config_forwards_answer_delay(self, seconds):
+        identity, inkbox = _identity()
+
+        identity.set_hosted_agent_config(
+            voice="warm-voice",
+            answer_delay_seconds=seconds,
+        )
+
+        inkbox._hosted_agent.set_config.assert_called_once_with(
+            voice="warm-voice",
+            model=None,
+            instructions=None,
+            agent_identity_id=identity.id,
+            answer_delay_seconds=seconds,
         )
 
     def test_set_authority_mode_delegates_with_own_id(self):

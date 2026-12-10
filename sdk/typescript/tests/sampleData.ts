@@ -176,6 +176,7 @@ export const RAW_HOSTED_AGENT_CONFIG = {
   effective_model: "fast-model",
   instructions: "Always offer to text a summary after the call.",
   authority_mode: "contact_scoped",
+  answer_delay_seconds: null,
 };
 
 // Slim, open-only rows as surfaced inline on the call resource.

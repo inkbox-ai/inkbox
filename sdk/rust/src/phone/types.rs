@@ -750,6 +750,8 @@ pub struct HostedAgentVoiceCatalog {
 ///
 /// `voice` and `instructions` are nullable overrides. `model` is a deprecated
 /// compatibility field; `effective_model` is server-selected.
+/// `answer_delay_seconds` is how long an incoming call rings before Voice AI
+/// answers; `None` answers immediately.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostedAgentConfig {
     pub agent_identity_id: Uuid,
@@ -763,6 +765,8 @@ pub struct HostedAgentConfig {
     pub instructions: Option<String>,
     #[serde(default, deserialize_with = "deserialize_authority_mode_null_default")]
     pub authority_mode: HostedAgentAuthorityMode,
+    #[serde(default)]
+    pub answer_delay_seconds: Option<u32>,
 }
 
 /// An action item Inkbox Voice AI recorded during a call.

@@ -180,6 +180,28 @@ describe("HostedAgentConfigResource.getConfig", () => {
     expect(config.model).toBeNull();
     expect(config.instructions).toBeNull();
   });
+
+  it("parses the answer delay", async () => {
+    const http = mockHttp();
+    vi.mocked(http.get).mockResolvedValue({
+      ...RAW_HOSTED_AGENT_CONFIG,
+      answer_delay_seconds: 15,
+    });
+
+    const config = await new HostedAgentConfigResource(http).getConfig();
+
+    expect(config.answerDelaySeconds).toBe(15);
+  });
+
+  it("reads a response without the answer delay as null", async () => {
+    const http = mockHttp();
+    const { answer_delay_seconds: _omitted, ...legacy } = RAW_HOSTED_AGENT_CONFIG;
+    vi.mocked(http.get).mockResolvedValue(legacy);
+
+    const config = await new HostedAgentConfigResource(http).getConfig();
+
+    expect(config.answerDelaySeconds).toBeNull();
+  });
 });
 
 describe("HostedAgentConfigResource.setConfig", () => {
@@ -215,12 +237,12 @@ describe("HostedAgentConfigResource.setConfig", () => {
 
     const config = await res.setConfig();
 
-    // Full-replace PUT: omitted fields reset to server defaults.
+    // Voice and instructions are replaced: omitted ones reset to server defaults.
     expect(http.put).toHaveBeenCalledWith("/hosted-agent-config", {});
     expect(config.voice).toBeNull();
   });
 
-  it("sends only the set field on a partial call (full-replace semantics)", async () => {
+  it("sends only the set field on a partial call (voice and instructions are replaced)", async () => {
     const http = mockHttp();
     vi.mocked(http.put).mockResolvedValue({
       ...RAW_HOSTED_AGENT_CONFIG,
@@ -251,6 +273,77 @@ describe("HostedAgentConfigResource.setConfig", () => {
 
     expect(setResult).toEqual(getResult);
   });
+
+  it.each([1, 15, 20])("sends an answer delay of %s seconds", async (seconds) => {
+    const http = mockHttp();
+    vi.mocked(http.put).mockResolvedValue({
+      ...RAW_HOSTED_AGENT_CONFIG,
+      answer_delay_seconds: seconds,
+    });
+    const res = new HostedAgentConfigResource(http);
+
+    const config = await res.setConfig({
+      voice: "warm-voice",
+      agentIdentityId: IDENTITY_ID,
+      answerDelaySeconds: seconds,
+    });
+
+    expect(vi.mocked(http.put).mock.calls[0]).toStrictEqual([
+      "/hosted-agent-config",
+      {
+        agent_identity_id: IDENTITY_ID,
+        voice: "warm-voice",
+        answer_delay_seconds: seconds,
+      },
+    ]);
+    expect(config.answerDelaySeconds).toBe(seconds);
+  });
+
+  it("keeps an omitted answer delay off the wire", async () => {
+    const http = mockHttp();
+    vi.mocked(http.put).mockResolvedValue({
+      ...RAW_HOSTED_AGENT_CONFIG,
+      answer_delay_seconds: 15,
+    });
+    const res = new HostedAgentConfigResource(http);
+
+    const config = await res.setConfig({ voice: "warm-voice" });
+
+    expect(vi.mocked(http.put).mock.calls[0][1]).toStrictEqual({
+      voice: "warm-voice",
+    });
+    expect(config.answerDelaySeconds).toBe(15);
+  });
+
+  it("sends an explicit null to clear the answer delay", async () => {
+    const http = mockHttp();
+    vi.mocked(http.put).mockResolvedValue(RAW_HOSTED_AGENT_CONFIG);
+    const res = new HostedAgentConfigResource(http);
+
+    const config = await res.setConfig({
+      voice: "warm-voice",
+      answerDelaySeconds: null,
+    });
+
+    expect(vi.mocked(http.put).mock.calls[0][1]).toStrictEqual({
+      voice: "warm-voice",
+      answer_delay_seconds: null,
+    });
+    expect(config.answerDelaySeconds).toBeNull();
+  });
+
+  it.each([NaN, Infinity, -Infinity])(
+    "rejects a non-finite answer delay of %s before HTTP",
+    async (seconds) => {
+      const http = mockHttp();
+      const res = new HostedAgentConfigResource(http);
+
+      await expect(
+        res.setConfig({ voice: "warm-voice", answerDelaySeconds: seconds }),
+      ).rejects.toThrow(RangeError);
+      expect(http.put).not.toHaveBeenCalled();
+    },
+  );
 });
 
 describe("HostedAgentConfigResource.setAuthorityMode", () => {

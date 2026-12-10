@@ -133,8 +133,9 @@ export class HostedAgentConfigResource {
   /**
    * Set the Inkbox Voice AI config.
    *
-   * Full-replace PUT: every call replaces voice and instructions. The
-   * deprecated `model` option remains accepted but is ignored.
+   * Every call replaces voice and instructions. The answer delay is kept
+   * unless you pass a new value or `null`. The deprecated `model` option
+   * remains accepted but is ignored.
    *
    * @param options.voice - Voice override; omit for the server default.
    * @param options.model - Deprecated compatibility option; accepted but ignored.
@@ -142,6 +143,9 @@ export class HostedAgentConfigResource {
    *   Voice AI's system prompt; omit for none.
    * @param options.agentIdentityId - UUID of the agent identity. Optional
    *   for agent-scoped keys; required under admin/JWT.
+   * @param options.answerDelaySeconds - Seconds (1-20) an incoming call rings
+   *   before Voice AI answers, so a person can pick up first. Pass `null` to
+   *   answer immediately or omit to keep the saved value.
    */
   async setConfig(options?: {
     voice?: string;
@@ -149,16 +153,26 @@ export class HostedAgentConfigResource {
     model?: string;
     instructions?: string;
     agentIdentityId?: string;
+    answerDelaySeconds?: number | null;
   }): Promise<HostedAgentConfig> {
     const body: Record<string, unknown> = {};
     if (options?.agentIdentityId !== undefined) {
       body["agent_identity_id"] = options.agentIdentityId;
     }
-    // Omitted fields are equivalent to explicit nulls on this full-replace
-    // PUT: the server resets them to its defaults.
+    // Omitted voice and instructions are equivalent to explicit nulls on
+    // this PUT: the server resets them to its defaults.
     if (options?.voice !== undefined) body["voice"] = options.voice;
     if (options?.instructions !== undefined) {
       body["instructions"] = options.instructions;
+    }
+    if (options?.answerDelaySeconds !== undefined) {
+      if (
+        options.answerDelaySeconds !== null &&
+        !Number.isFinite(options.answerDelaySeconds)
+      ) {
+        throw new RangeError("answerDelaySeconds must be finite");
+      }
+      body["answer_delay_seconds"] = options.answerDelaySeconds;
     }
     const data = await this.http.put<RawHostedAgentConfig>(
       "/hosted-agent-config",

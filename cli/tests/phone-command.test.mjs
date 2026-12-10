@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { mkdtemp, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { buildPlaceCallOptions } from "../dist/commands/phone.js";
+import { buildHostedAgentSetOptions, buildPlaceCallOptions } from "../dist/commands/phone.js";
 
 const cli = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
@@ -191,6 +191,8 @@ test("phone help exposes authority controls", () => {
     help("phone", "hosted-agent", "set"),
     /--model <model>\s+Deprecated; accepted but ignored/,
   );
+  assert.match(help("phone", "hosted-agent", "set"), /--answer-delay-seconds <seconds>/);
+  assert.match(help("phone", "hosted-agent", "set"), /--clear-answer-delay\s+Answer incoming calls immediately/);
   const authorityHelp = help("phone", "hosted-agent", "authority-mode");
   assert.match(authorityHelp, /admin API key/);
   const incomingHelp = help("phone", "incoming-action");
@@ -1119,4 +1121,127 @@ test("outbound greeting wait rejects invalid values and non-hosted calls", () =>
   }
   assert.match(buildPlaceCallOptions({ identity: "support-bot", to: "+15551234567",
     outboundGreetingWaitSeconds: "0" }).error, /requires --hosted/);
+});
+
+
+test("hosted-agent answer delay accepts whole seconds from 1 to 20", () => {
+  for (const value of ["1", "15", "20"]) {
+    const result = buildHostedAgentSetOptions({ voice: "warm-voice", answerDelaySeconds: value });
+    assert.equal(result.configOptions.answerDelaySeconds, Number(value));
+  }
+  const omitted = buildHostedAgentSetOptions({ voice: "warm-voice" });
+  assert.equal(Object.hasOwn(omitted.configOptions, "answerDelaySeconds"), false);
+  const cleared = buildHostedAgentSetOptions({ voice: "warm-voice", clearAnswerDelay: true });
+  assert.equal(cleared.configOptions.answerDelaySeconds, null);
+});
+
+test("hosted-agent answer delay rejects invalid values and conflicting flags", () => {
+  for (const value of ["0", "21", "1.5", "-1", "NaN", "Infinity", "", " ", "hello",
+    "1e1", "0x0A", "15.0", "+5", " 15 ", "015"]) {
+    assert.match(buildHostedAgentSetOptions({ answerDelaySeconds: value }).error, /1 to 20/);
+  }
+  assert.match(buildHostedAgentSetOptions({ answerDelaySeconds: "5", clearAnswerDelay: true }).error,
+    /mutually exclusive/);
+});
+
+for (const [name, flags, sent, saved] of [
+  ["sets", ["--answer-delay-seconds", "15"], { answer_delay_seconds: 15 }, 15],
+  ["clears", ["--clear-answer-delay"], { answer_delay_seconds: null }, null],
+  ["keeps", [], {}, 15],
+]) {
+  test(`hosted-agent set ${name} the answer delay and prints the saved config`, async () => {
+    const requests = [];
+    const mock = await listen(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      requests.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (req.url === "/api/v1/identities/support-bot") {
+        res.end(JSON.stringify(IDENTITY));
+        return;
+      }
+      res.end(JSON.stringify({
+        agent_identity_id: IDENTITY.id,
+        voice: "warm-voice",
+        model: null,
+        effective_voice: "warm-voice",
+        effective_model: "model-default",
+        instructions: null,
+        authority_mode: "contact_scoped",
+        answer_delay_seconds: saved,
+      }));
+    });
+    try {
+      const result = await runCli([
+        "--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+        "--json", "phone", "hosted-agent", "set", "-i", "support-bot",
+        "--voice", "warm-voice", ...flags,
+      ]);
+      assert.ifError(result.error);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(requests, [
+        { method: "GET", url: "/api/v1/identities/support-bot", body: null },
+        {
+          method: "PUT",
+          url: "/api/v1/phone/hosted-agent-config",
+          body: { agent_identity_id: IDENTITY.id, voice: "warm-voice", ...sent },
+        },
+      ]);
+      assert.equal(JSON.parse(result.stdout).answerDelaySeconds, saved);
+    } finally {
+      mock.server.close();
+    }
+  });
+}
+
+test("hosted-agent get shows the answer delay and reads a missing one as null", async () => {
+  for (const [fields, expected] of [[{ answer_delay_seconds: 15 }, 15], [{}, null]]) {
+    const mock = await listen((req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (req.url === "/api/v1/identities/support-bot") {
+        res.end(JSON.stringify(IDENTITY));
+        return;
+      }
+      res.end(JSON.stringify({
+        agent_identity_id: IDENTITY.id,
+        voice: null,
+        model: null,
+        effective_voice: "voice-default",
+        effective_model: "model-default",
+        instructions: null,
+        authority_mode: "contact_scoped",
+        ...fields,
+      }));
+    });
+    try {
+      const result = await runCli([
+        "--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+        "--json", "phone", "hosted-agent", "get", "-i", "support-bot",
+      ]);
+      assert.ifError(result.error);
+      assert.equal(JSON.parse(result.stdout).answerDelaySeconds, expected);
+    } finally {
+      mock.server.close();
+    }
+  }
+});
+
+test("hosted-agent set rejects an out-of-range answer delay before any request", async () => {
+  let hits = 0;
+  const mock = await listen((_req, res) => {
+    hits += 1;
+    res.writeHead(500);
+    res.end();
+  });
+  try {
+    const result = await runCli([
+      "--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+      "phone", "hosted-agent", "set", "-i", "support-bot", "--answer-delay-seconds", "21",
+    ]);
+    assert.equal(result.error?.code, 1);
+    assert.match(result.stderr, /must be a whole number from 1 to 20/);
+    assert.equal(hits, 0);
+  } finally {
+    mock.server.close();
+  }
 });

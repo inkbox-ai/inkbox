@@ -813,27 +813,42 @@ export class AgentIdentity {
   }
 
   /**
-   * Set this identity's Inkbox Voice AI config (full replace).
+   * Set this identity's Inkbox Voice AI config.
    *
    * Voice and instructions left undefined reset to their defaults. The
+   * answer delay is kept unless you pass a new value or `null`. The
    * deprecated `model` option remains accepted but is ignored.
    *
    * @param options.voice - Voice override; omit for the server default.
    * @param options.model - Deprecated compatibility option; accepted but ignored.
    * @param options.instructions - Per-identity steering prompt; omit for none.
+   * @param options.answerDelaySeconds - Seconds (1-20) an incoming call rings
+   *   before Voice AI answers, so a person can pick up first. Pass `null` to
+   *   answer immediately or omit to keep the saved value.
    */
   async setHostedAgentConfig(options?: {
     voice?: string;
     /** @deprecated Accepted for compatibility but ignored. */
     model?: string;
     instructions?: string;
+    answerDelaySeconds?: number | null;
   }): Promise<HostedAgentConfig> {
-    return this._inkbox._hostedAgent.setConfig({
+    const request: {
+      voice?: string;
+      model?: string;
+      instructions?: string;
+      agentIdentityId: string;
+      answerDelaySeconds?: number | null;
+    } = {
       voice: options?.voice,
       model: options?.model,
       instructions: options?.instructions,
       agentIdentityId: this.id,
-    });
+    };
+    if (options?.answerDelaySeconds !== undefined) {
+      request.answerDelaySeconds = options.answerDelaySeconds;
+    }
+    return this._inkbox._hostedAgent.setConfig(request);
   }
 
   /**

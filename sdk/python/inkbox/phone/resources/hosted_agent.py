@@ -22,6 +22,8 @@ from inkbox.phone.types import (
 if TYPE_CHECKING:
     from inkbox._http import HttpTransport
 
+_UNSET = object()
+
 
 class HostedAgentConfigResource:
 
@@ -123,11 +125,13 @@ class HostedAgentConfigResource:
         model: str | None = None,
         instructions: str | None = None,
         agent_identity_id: UUID | str | None = None,
+        answer_delay_seconds: int | None = _UNSET,  # type: ignore[assignment]
     ) -> HostedAgentConfig:
         """Set the Inkbox Voice AI config for an identity.
 
-        Full-replace PUT: every call replaces voice and instructions. The
-        deprecated ``model`` argument remains accepted but is ignored.
+        Every call replaces voice and instructions. The answer delay is kept
+        unless you pass a new value or ``None``. The deprecated ``model``
+        argument remains accepted but is ignored.
 
         Args:
             voice: Voice override, or ``None`` for the server default.
@@ -136,16 +140,22 @@ class HostedAgentConfigResource:
                 Voice AI's system prompt, or ``None`` for none.
             agent_identity_id: UUID of the agent identity, or ``None`` for
                 an agent-scoped key.
+            answer_delay_seconds: Seconds (1-20) an incoming call rings
+                before Voice AI answers, so a person can pick up first.
+                Pass ``None`` to answer immediately or omit to keep the
+                saved value.
         """
         body: dict[str, Any] = {}
         if agent_identity_id is not None:
             body["agent_identity_id"] = str(agent_identity_id)
-        # Omitted (None) fields are equivalent to explicit nulls on this
-        # full-replace PUT: the server resets them to its defaults.
+        # Omitted (None) voice and instructions are equivalent to explicit
+        # nulls on this PUT: the server resets them to its defaults.
         if voice is not None:
             body["voice"] = voice
         if instructions is not None:
             body["instructions"] = instructions
+        if answer_delay_seconds is not _UNSET:
+            body["answer_delay_seconds"] = answer_delay_seconds
         data = self._http.put("/hosted-agent-config", json=body)
         return HostedAgentConfig._from_dict(data)
 

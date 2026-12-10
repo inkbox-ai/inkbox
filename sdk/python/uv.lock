@@ -407,7 +407,7 @@ wheels = [
 
 [[package]]
 name = "inkbox"
-version = "0.7.51"
+version = "0.7.52"
 source = { editable = "." }
 dependencies = [
     { name = "argon2-cffi" },

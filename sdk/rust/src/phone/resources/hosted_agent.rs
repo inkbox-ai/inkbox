@@ -2,13 +2,26 @@
 
 use std::sync::Arc;
 
-use serde_json::Map;
+use serde_json::{Map, Value};
 
 use crate::error::Result;
 use crate::http::HttpTransport;
 use crate::phone::hosted_mcp::*;
 use crate::phone::types::{HostedAgentAuthorityMode, HostedAgentConfig, HostedAgentVoiceCatalog};
 use uuid::Uuid;
+
+/// Optional values for a Voice AI config update.
+#[derive(Debug, Clone, Default)]
+pub struct HostedAgentConfigSetOptions {
+    pub agent_identity_id: Option<String>,
+    /// `None` resets the voice to the server default.
+    pub voice: Option<String>,
+    /// `None` removes the steering prompt.
+    pub instructions: Option<String>,
+    /// Seconds (1-20) an incoming call rings before Voice AI answers. Outer
+    /// `None` keeps the saved value; `Some(None)` answers immediately.
+    pub answer_delay_seconds: Option<Option<u32>>,
+}
 
 pub struct HostedAgentConfigResource {
     http: Arc<HttpTransport>,
@@ -213,7 +226,8 @@ impl HostedAgentConfigResource {
 
     /// Set the Inkbox Voice AI config.
     ///
-    /// Full-replace PUT: every call replaces voice and instructions. The
+    /// Every call replaces voice and instructions and keeps the saved answer
+    /// delay; change the delay with [`Self::set_config_with_options`]. The
     /// deprecated `model` argument remains accepted but is ignored.
     ///
     /// # Arguments
@@ -230,18 +244,43 @@ impl HostedAgentConfigResource {
         model: Option<&str>,
         instructions: Option<&str>,
     ) -> Result<HostedAgentConfig> {
-        // Omitted (None) fields are equivalent to explicit nulls on this
-        // full-replace PUT: the server resets them to its defaults.
+        let _ = model;
+        self.set_config_with_options(HostedAgentConfigSetOptions {
+            agent_identity_id: agent_identity_id.map(str::to_owned),
+            voice: voice.map(str::to_owned),
+            instructions: instructions.map(str::to_owned),
+            ..Default::default()
+        })
+    }
+
+    /// Set the Inkbox Voice AI config, including the answer delay.
+    ///
+    /// Every call replaces voice and instructions. In
+    /// `options.answer_delay_seconds`, outer `None` omits the field and keeps
+    /// its saved value, `Some(Some(n))` lets an incoming call ring `n` seconds
+    /// before Voice AI answers so a person can pick up first, and `Some(None)`
+    /// sends JSON `null` to answer immediately.
+    pub fn set_config_with_options(
+        &self,
+        options: HostedAgentConfigSetOptions,
+    ) -> Result<HostedAgentConfig> {
+        // Omitted (None) voice and instructions are equivalent to explicit
+        // nulls on this PUT: the server resets them to its defaults.
         let mut body = Map::new();
-        if let Some(id) = agent_identity_id {
+        if let Some(id) = options.agent_identity_id {
             body.insert("agent_identity_id".into(), id.into());
         }
-        if let Some(v) = voice {
+        if let Some(v) = options.voice {
             body.insert("voice".into(), v.into());
         }
-        let _ = model;
-        if let Some(i) = instructions {
+        if let Some(i) = options.instructions {
             body.insert("instructions".into(), i.into());
+        }
+        if let Some(value) = options.answer_delay_seconds {
+            body.insert(
+                "answer_delay_seconds".into(),
+                value.map(Value::from).unwrap_or(Value::Null),
+            );
         }
         let data = self.http.put("/hosted-agent-config", &body)?;
         Ok(serde_json::from_value(data)?)
@@ -272,6 +311,7 @@ mod tests {
     use httpmock::prelude::*;
     use serde_json::json;
 
+    use super::HostedAgentConfigSetOptions;
     use crate::client::Inkbox;
     use crate::phone::types::HostedAgentAuthorityMode;
 
@@ -526,7 +566,7 @@ mod tests {
     #[test]
     fn set_config_empty_body_resets_to_server_defaults() {
         let server = MockServer::start();
-        // Full-replace PUT: omitting everything nulls the columns server-side.
+        // Voice and instructions are replaced: omitting both resets them server-side.
         let mock = server.mock(|when, then| {
             when.method(PUT)
                 .path("/api/v1/phone/hosted-agent-config")
@@ -571,6 +611,97 @@ mod tests {
         mock.assert();
         assert_eq!(config.voice.as_deref(), Some("warm-voice"));
         assert_eq!(config.model, None);
+        // A response without the key reads as answering immediately.
+        assert_eq!(config.answer_delay_seconds, None);
+    }
+
+    #[test]
+    fn get_config_parses_answer_delay() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(GET).path("/api/v1/phone/hosted-agent-config");
+            let mut body = config_json();
+            body["answer_delay_seconds"] = json!(15);
+            then.status(200).json_body(body);
+        });
+        let config = client(&server).hosted_agent().get_config(None).unwrap();
+        mock.assert();
+        assert_eq!(config.answer_delay_seconds, Some(15));
+    }
+
+    #[test]
+    fn set_config_with_options_sends_answer_delay() {
+        for seconds in [1, 15, 20] {
+            let server = MockServer::start();
+            let mock = server.mock(|when, then| {
+                when.method(PUT)
+                    .path("/api/v1/phone/hosted-agent-config")
+                    .json_body(json!({
+                        "agent_identity_id": "33333333-3333-3333-3333-333333333333",
+                        "voice": "warm-voice",
+                        "answer_delay_seconds": seconds
+                    }));
+                let mut body = config_json();
+                body["answer_delay_seconds"] = json!(seconds);
+                then.status(200).json_body(body);
+            });
+            let config = client(&server)
+                .hosted_agent()
+                .set_config_with_options(HostedAgentConfigSetOptions {
+                    agent_identity_id: Some("33333333-3333-3333-3333-333333333333".into()),
+                    voice: Some("warm-voice".into()),
+                    answer_delay_seconds: Some(Some(seconds)),
+                    ..Default::default()
+                })
+                .unwrap();
+            mock.assert();
+            assert_eq!(config.answer_delay_seconds, Some(seconds));
+        }
+    }
+
+    #[test]
+    fn set_config_with_options_omits_unset_answer_delay() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(PUT)
+                .path("/api/v1/phone/hosted-agent-config")
+                .json_body(json!({"voice": "warm-voice"}));
+            let mut body = config_json();
+            body["answer_delay_seconds"] = json!(15);
+            then.status(200).json_body(body);
+        });
+        let config = client(&server)
+            .hosted_agent()
+            .set_config_with_options(HostedAgentConfigSetOptions {
+                voice: Some("warm-voice".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        mock.assert();
+        assert_eq!(config.answer_delay_seconds, Some(15));
+    }
+
+    #[test]
+    fn set_config_with_options_clears_answer_delay_with_null() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(PUT)
+                .path("/api/v1/phone/hosted-agent-config")
+                .json_body(json!({"voice": "warm-voice", "answer_delay_seconds": null}));
+            let mut body = config_json();
+            body["answer_delay_seconds"] = json!(null);
+            then.status(200).json_body(body);
+        });
+        let config = client(&server)
+            .hosted_agent()
+            .set_config_with_options(HostedAgentConfigSetOptions {
+                voice: Some("warm-voice".into()),
+                answer_delay_seconds: Some(None),
+                ..Default::default()
+            })
+            .unwrap();
+        mock.assert();
+        assert_eq!(config.answer_delay_seconds, None);
     }
 
     #[test]

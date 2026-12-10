@@ -1,5 +1,25 @@
 # Changelog
 
+## 0.7.52
+
+### Added
+
+- Let an incoming call ring before Inkbox Voice AI answers, so a person on a line that rings at the same time can pick up first. The hosted agent config has a new `answer_delay_seconds`: a whole number from 1 to 20, or null to answer immediately (the default). The call rings at least that long, except on an iMessage line, where Voice AI answers immediately. If the caller hangs up or the call is taken elsewhere first, Voice AI does not answer.
+- Python: `HostedAgentConfig.answer_delay_seconds`, and `answer_delay_seconds=` on `identity.set_hosted_agent_config(...)` and `inkbox.hosted_agent.set_config(...)`. Pass a number to set it, `None` to answer immediately, or leave it out to keep the saved value.
+- TypeScript: `HostedAgentConfig.answerDelaySeconds`, and `answerDelaySeconds` on `identity.setHostedAgentConfig(...)` and `inkbox.hostedAgent.setConfig(...)`. Pass a number to set it, `null` to answer immediately, or leave it out to keep the saved value.
+- TypeScript: `setConfig` and `setHostedAgentConfig` throw `RangeError` before sending when `answerDelaySeconds` is `NaN` or infinite, instead of sending `null` and clearing the saved delay.
+- Rust: `HostedAgentConfig::answer_delay_seconds`, and the new `hosted_agent().set_config_with_options(HostedAgentConfigSetOptions { .. })` and `identity.set_hosted_agent_config_with_options(..)`. In `answer_delay_seconds`, `Some(Some(15))` sets it, `Some(None)` answers immediately and `None` keeps the saved value.
+- CLI: `inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --answer-delay-seconds <seconds>` sets it and `--clear-answer-delay` goes back to answering immediately. `set` replaces the voice and instructions, so keep passing them. `hosted-agent get` and `hosted-agent set` show `answerDelaySeconds`.
+
+### Compatibility
+
+- Saving the hosted agent config still replaces the voice and instructions. The answer delay is the exception: it is kept unless you pass a new value or clear it, so existing code and earlier SDK and CLI versions that save the config do not reset it.
+- The SDKs send the value as given and the API answers 422 for one outside 1 to 20. The CLI rejects such a value before sending anything.
+- The delay applies only to incoming calls answered by Inkbox Voice AI. Outbound calls and the other incoming-call actions are unchanged.
+- A response from an API version without this field reads as no delay (`None` / `null`). Such a version rejects a save that includes the field, so leave it out until the API supports it.
+- TypeScript code that builds `HostedAgentConfig` object literals must add `answerDelaySeconds`. Python's new field has a default, so existing constructors are unchanged.
+- Rust: `HostedAgentConfig` adds a public `answer_delay_seconds: Option<u32>` field. JSON deserialization stays backward-compatible (a missing field becomes `None`), but struct literals and exhaustive patterns for it must now include the field. The positional `set_config` and `set_hosted_agent_config` signatures are unchanged and never change the delay.
+
 ## 0.7.51
 
 ### Added
