@@ -1935,7 +1935,7 @@ text the router number (`get_triage_number` / `getTriageNumber` / `inkbox whatsa
 Read fresh WhatsApp channel status;
 do not attempt self-service enablement or substitute SMS/iMessage. If unavailable,
 point the user to Request Access in the console. Direct conversations, existing groups, native quotes, and whole-message reactions are
-supported; groups work only on dedicated numbers. Use the SDK's WhatsApp resource or `inkbox whatsapp` CLI commands.
+supported; groups work on dedicated numbers and, through a group connection, on shared numbers. Use the SDK's WhatsApp resource or `inkbox whatsapp` CLI commands.
 Send to one E.164 string or an existing conversation ID. Recipient
 arrays, including singleton arrays, and comma-separated lists are rejected.
 For groups, use the conversation ID, never its display name. The agent must be added
@@ -1952,6 +1952,26 @@ emphasize/question/eyes or exclusive custom emoji and an explicit stable key.
 Keep pending/uncertain receipts separate from live applied reactions. Remove only
 the selected receipt version. Reaction notifications are not new text-reply turns.
 Typing and read receipts are supported for eligible direct conversations. WhatsApp calls are not supported.
+
+Groups on shared numbers: an agent without a dedicated number joins a group through
+a group connection. Only a person in the console or an admin-scoped API key can
+create, change, or delete one; an agent cannot create or remove its own group
+connections, so with an agent-scoped key ask a human admin instead of trying.
+`create_group_connection` / `createGroupConnection` / `inkbox whatsapp group-connect`
+takes the agent and a sponsor (one E.164 number or a saved contact ID), sends
+nothing, and returns a shared `number` with a 10-minute `expires_at` / `expiresAt`.
+A person adds that number to the group and the sponsor posts a message there. Poll
+`get_group_connection` / `getGroupConnection` / `inkbox whatsapp get-group-connection`
+until `status` is `active`, then use its conversation ID like any other group.
+After the deadline the connection is `released` (`expired`): request a new one and
+have the sponsor post again. `change_group_connection_number` /
+`changeGroupConnectionNumber` / `inkbox whatsapp change-group-number` offers a
+different number while pending, for a number already in that group as another agent.
+`delete_group_connection` / `deleteGroupConnection` /
+`inkbox whatsapp delete-group-connection` disconnects the agent; the shared number
+stays in the WhatsApp group. One group per agent by default
+(`409 whatsapp_group_quota_exceeded`). Rust names the sponsor with
+`WhatsAppGroupSponsor::Number` or `WhatsAppGroupSponsor::ContactId`.
 
 All group participants must have known phone numbers (`unresolved_participant_count`
 / `unresolvedParticipantCount` must be zero). Incoming content checks inbound

@@ -2511,7 +2511,7 @@ organization's shared numbers. Connecting reserves a number for that recipient
 and sends nothing; the agent can reply after the recipient messages the returned
 number. Connect and disconnect require an admin-scoped API key and an
 idempotency key. Use a new key for each new connect or disconnect; reuse a key only to retry that same request. People can also text the router number to connect with an agent.
-Groups work only on dedicated numbers.
+Groups are also available on shared numbers; see [Groups on shared numbers](#groups-on-shared-numbers).
 
 ```typescript
 const result = await client.whatsapp.connect({
@@ -2542,6 +2542,53 @@ also return `409 whatsapp_identity_has_dedicated_line`, `409 whatsapp_pool_unava
 different request); `409 idempotency_in_progress` (the original request is still
 running; retry with the same key); and `409 result_unavailable` (the stored result
 expired; check `assignments` before acting again with a new key).
+
+### Groups on shared numbers
+
+An agent without a dedicated number can join a WhatsApp group through a shared
+number. Request a group connection for the agent and a sponsor: the person who
+will post in the group, given as a phone number or a saved contact ID. You get
+back a shared `number` and a deadline 10 minutes away (`expiresAt`).
+Nothing is sent. Add that number to the group in WhatsApp, then have the sponsor
+post a message there. Poll the connection until `status` is `active`; its
+`conversationId` and `groupName` are then set and the group
+works like any other group conversation for that agent.
+
+Only a message with content from the sponsor links the group; adding the number
+is not enough. Requesting again for the same agent and sponsor while the
+connection is pending returns the same connection. After the deadline it becomes
+`released` with `releaseReason` `expired`: request a new one and
+have the sponsor post again. If the number is already in that group as another
+agent, ask for a different number, which also restarts the 10 minutes.
+
+Deleting a group connection disconnects the agent: it no longer receives or sends
+in that group. The shared number itself stays a member of the WhatsApp group. Each agent can have one group on shared numbers by default.
+Every group connection method needs an admin-scoped API key, so an agent cannot
+create or remove its own group connections.
+
+```typescript
+let connection = await client.whatsapp.createGroupConnection({
+  agentIdentityId: identity.id, sponsorNumber: "+15555550101", // or contactId
+});
+console.log(connection.number, connection.expiresAt); // add the number to the group
+while (connection.status === "pending") {
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+  connection = await client.whatsapp.getGroupConnection(connection.id);
+}
+if (connection.status === "active") console.log(connection.conversationId, connection.groupName);
+
+await client.whatsapp.changeGroupConnectionNumber(connection.id); // only while pending
+await client.whatsapp.listGroupConnections({ agentIdentityId: identity.id });
+await client.whatsapp.deleteGroupConnection(connection.id);
+```
+
+Group connection errors: `409 whatsapp_group_quota_exceeded` (the agent is at its
+group limit; the response carries `limit`), `409 whatsapp_identity_has_dedicated_line`
+(add the agent's own number to the group instead), `409 whatsapp_pool_unavailable`
+(no shared number, or no other number, is available), `409 whatsapp_connection_busy`
+(retry), `403 recipient_blocked` (contact rules block the sponsor), and
+`409 whatsapp_group_connection_not_pending` when changing the number of a
+connection that is no longer pending. A disabled agent returns `400`.
 
 ## Conversation participant filters
 
