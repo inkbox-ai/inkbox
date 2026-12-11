@@ -260,6 +260,45 @@ pub struct WhatsAppDisconnectResult {
     pub assignment_id: Option<Uuid>,
     pub disconnected: bool,
 }
+/// A request to bring an agent into a WhatsApp group through a shared number.
+///
+/// Add `number` to the group and have `sponsor_number` post a message in it before
+/// `expires_at`. `status` is `pending` until that message arrives, then `active`;
+/// `released` carries a `release_reason` of `expired`, `disconnected`,
+/// `agent_disabled` or `account_unavailable`. `conversation_id` and `group_name`
+/// are set once active.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WhatsAppGroupConnection {
+    pub id: Uuid,
+    pub agent_identity_id: Uuid,
+    pub organization_id: String,
+    pub sponsor_number: String,
+    pub number: String,
+    pub status: String,
+    #[serde(default)]
+    pub release_reason: Option<String>,
+    pub expires_at: String,
+    #[serde(default)]
+    pub conversation_id: Option<Uuid>,
+    #[serde(default)]
+    pub group_name: Option<String>,
+    #[serde(default)]
+    pub linked_at: Option<String>,
+    #[serde(default)]
+    pub released_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+/// The person whose message links a group to the agent.
+///
+/// The variants make the two ways of naming the sponsor mutually exclusive.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum WhatsAppGroupSponsor {
+    /// One E.164 phone number.
+    Number(String),
+    /// A saved contact that resolves to one phone number.
+    ContactId(Uuid),
+}
 /// The triage number and a connect draft link and QR code.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WhatsAppTriageNumber {
@@ -850,6 +889,79 @@ impl WhatsAppResource {
     /// Release an assignment without deleting its conversation history.
     pub fn delete_assignment(&self, id: &Uuid) -> Result<()> {
         self.http.delete(&format!("/assignments/{id}"))
+    }
+    /// Request a shared number that brings an agent into a WhatsApp group.
+    ///
+    /// Nothing is sent. Add the returned `number` to the group and have the sponsor
+    /// post a message there before `expires_at` (10 minutes); poll
+    /// [`Self::get_group_connection`] until `status` is `active`. Asking again for the
+    /// same agent and sponsor while pending returns the same connection. Requires an
+    /// admin-scoped API key.
+    ///
+    /// Errors include 409 `whatsapp_identity_has_dedicated_line`,
+    /// `whatsapp_group_quota_exceeded`, `whatsapp_pool_unavailable` or
+    /// `whatsapp_connection_busy` (retry), 403 `recipient_blocked`, 404 for an
+    /// unknown agent or contact, and 400 when WhatsApp is disabled or the contact
+    /// has no usable phone number.
+    pub fn create_group_connection(
+        &self,
+        agent_identity_id: &Uuid,
+        sponsor: &WhatsAppGroupSponsor,
+    ) -> Result<WhatsAppGroupConnection> {
+        let body = match sponsor {
+            WhatsAppGroupSponsor::Number(number) => {
+                if !valid_phone(number) {
+                    return Err(InkboxError::InvalidArgument(
+                        "Provide one E.164 sponsor_number".into(),
+                    ));
+                }
+                json!({"agent_identity_id": agent_identity_id, "sponsor_number": number})
+            }
+            WhatsAppGroupSponsor::ContactId(contact_id) => {
+                json!({"agent_identity_id": agent_identity_id, "contact_id": contact_id})
+            }
+        };
+        Ok(serde_json::from_value(self.http.post(
+            "/group-connections",
+            Some(&body),
+            crate::http::NO_QUERY,
+        )?)?)
+    }
+    /// Read a group connection in any state; requires an admin-scoped API key.
+    pub fn get_group_connection(&self, id: &Uuid) -> Result<WhatsAppGroupConnection> {
+        Ok(serde_json::from_value(self.http.get(
+            &format!("/group-connections/{id}"),
+            crate::http::NO_QUERY,
+        )?)?)
+    }
+    /// List pending and active group connections; requires an admin-scoped API key.
+    pub fn list_group_connections(
+        &self,
+        identity: Option<&Uuid>,
+    ) -> Result<Vec<WhatsAppGroupConnection>> {
+        Ok(serde_json::from_value(
+            self.http.get("/group-connections", &owner(identity))?,
+        )?)
+    }
+    /// Offer a different shared number for a pending group connection.
+    ///
+    /// The connection keeps its ID, gets a number not offered for it before and a new
+    /// 10-minute `expires_at`. Use it when the first number is already in the group as
+    /// another agent. Requires an admin-scoped API key. Errors include 409
+    /// `whatsapp_group_connection_not_pending` and `whatsapp_pool_unavailable`.
+    pub fn change_group_connection_number(&self, id: &Uuid) -> Result<WhatsAppGroupConnection> {
+        Ok(serde_json::from_value(self.http.post(
+            &format!("/group-connections/{id}/change-number"),
+            None::<&serde_json::Value>,
+            crate::http::NO_QUERY,
+        )?)?)
+    }
+    /// Disconnect an agent from a group, or cancel a pending request.
+    ///
+    /// The agent stops receiving and sending in the group; the shared number stays a
+    /// member of the WhatsApp group. Requires an admin-scoped API key.
+    pub fn delete_group_connection(&self, id: &Uuid) -> Result<()> {
+        self.http.delete(&format!("/group-connections/{id}"))
     }
     /// Get the triage number and a connect draft, optionally for a selected agent.
     pub fn get_triage_number(&self, identity: Option<&Uuid>) -> Result<WhatsAppTriageNumber> {

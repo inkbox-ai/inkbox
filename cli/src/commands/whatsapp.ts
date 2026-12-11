@@ -177,6 +177,48 @@ export function registerWhatsAppCommands(program: Command): void {
         columns: ["id", "remoteNumber", "status", "updatedAt"] });
     }));
 
+  const GROUP_CONNECTION_COLUMNS = ["id", "agentIdentityId", "sponsorNumber", "number", "status", "groupName", "expiresAt"];
+  identityCommand("group-connect", "Request a shared number that brings the agent into a group: add the number to the group and have the sponsor post a message there within 10 minutes; sends nothing (admin API key only)")
+    .option("--sponsor <number>", "E.164 number of the person who will post in the group")
+    .option("--contact-id <id>", "Saved contact to use as the sponsor; exclusive with --sponsor")
+    .action(withErrorHandler(async function (this: Command, opts) {
+      if ((opts.sponsor === undefined) === (opts.contactId === undefined)) throw new Error("Pass exactly one of --sponsor or --contact-id.");
+      if (opts.sponsor !== undefined && !/^\+[1-9][0-9]{6,14}$/.test(opts.sponsor)) throw new Error("Provide one E.164 sponsor.");
+      const global = getGlobalOpts(this), client = createClient(global);
+      const identity = await client.getIdentity(opts.identity);
+      output(await client.whatsapp.createGroupConnection({ agentIdentityId: identity.id,
+        ...(opts.sponsor !== undefined ? { sponsorNumber: opts.sponsor } : { contactId: opts.contactId }) }), { json: !!global.json });
+    }));
+  whatsapp.command("group-connections")
+    .description("List pending and active group connections on shared numbers (admin API key only)")
+    .option("-i, --identity <handle>", "Only this agent identity")
+    .action(withErrorHandler(async function (this: Command, opts) {
+      const global = getGlobalOpts(this), client = createClient(global);
+      const identity = opts.identity ? await client.getIdentity(opts.identity) : null;
+      output(await client.whatsapp.listGroupConnections(identity ? { agentIdentityId: identity.id } : {}), { json: !!global.json,
+        columns: GROUP_CONNECTION_COLUMNS });
+    }));
+  whatsapp.command("get-group-connection <connection-id>")
+    .description("Read a group connection; poll until its status is active (admin API key only)")
+    .action(withErrorHandler(async function (this: Command, connectionId: string) {
+      const global = getGlobalOpts(this);
+      output(await createClient(global).whatsapp.getGroupConnection(connectionId), { json: !!global.json });
+    }));
+  whatsapp.command("change-group-number <connection-id>")
+    .description("Offer a different shared number for a pending group connection and restart its 10 minutes (admin API key only)")
+    .action(withErrorHandler(async function (this: Command, connectionId: string) {
+      const global = getGlobalOpts(this);
+      output(await createClient(global).whatsapp.changeGroupConnectionNumber(connectionId), { json: !!global.json });
+    }));
+  whatsapp.command("delete-group-connection <connection-id>")
+    .alias("group-disconnect")
+    .description("Disconnect the agent from a group or cancel a pending request (admin API key only)")
+    .action(withErrorHandler(async function (this: Command, connectionId: string) {
+      const global = getGlobalOpts(this);
+      await createClient(global).whatsapp.deleteGroupConnection(connectionId);
+      output({ released: true }, { json: !!global.json });
+    }));
+
   identityCommand(
     "status",
     "Read fresh channel availability without enabling it",

@@ -363,6 +363,80 @@ test("shared-number connect, connections, disconnect, router, and media recipien
   assert.equal(calls.length, before);
 });
 
+test("group connection commands create, read, list, change number, and disconnect through the real SDK", async (t) => {
+  const group = JSON.parse(readFileSync(new URL("../../tests/fixtures/whatsapp-group-connections.json", import.meta.url), "utf8"));
+  const id = group.pending.id, calls = [];
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    calls.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), method: req.method,
+      body: raw ? JSON.parse(raw) : null, key: req.headers["idempotency-key"] });
+    res.setHeader("content-type", "application/json");
+    if (req.method === "DELETE" && url.pathname === `/api/v1/whatsapp/group-connections/${id}`) { res.writeHead(204).end(); return; }
+    const routes = {
+      "/api/v1/identities/agent": { id: group.identity_id, organization_id: "org_example", agent_handle: "agent",
+        created_at: group.pending.created_at, updated_at: group.pending.created_at },
+      "/api/v1/whatsapp/group-connections": req.method === "POST" ? group.pending : [group.pending, group.active],
+      [`/api/v1/whatsapp/group-connections/${id}`]: group.active,
+      [`/api/v1/whatsapp/group-connections/${id}/change-number`]: group.changed,
+    };
+    if (!(url.pathname in routes)) { res.writeHead(404).end(); return; }
+    res.end(JSON.stringify(routes[url.pathname]));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); });
+  const base = [cli, "--api-key", "test-only", "--base-url", `http://127.0.0.1:${server.address().port}`];
+  const options = { env: { ...process.env, NODE_USE_ENV_PROXY: "0" }, timeout: 10000 };
+  const run = async (...args) => JSON.parse((await exec(process.execPath, [...base, "--json", "whatsapp", ...args], options)).stdout);
+  const pending = await run("group-connect", "--identity", "agent", "--sponsor", group.sponsor_number);
+  assert.equal(pending.number, group.pending.number);
+  assert.equal(pending.status, "pending");
+  assert.equal(pending.expiresAt, "2026-10-01T12:10:00.000Z");
+  assert.equal(calls.at(-1).method, "POST");
+  assert.equal(calls.at(-1).path, "/api/v1/whatsapp/group-connections");
+  assert.deepEqual(calls.at(-1).body, { agent_identity_id: group.identity_id, sponsor_number: group.sponsor_number });
+  assert.equal(calls.at(-1).key, undefined);
+  await run("group-connect", "--identity", "agent", "--contact-id", group.contact_id);
+  assert.deepEqual(calls.at(-1).body, { agent_identity_id: group.identity_id, contact_id: group.contact_id });
+  const active = await run("get-group-connection", id);
+  assert.equal(active.status, "active");
+  assert.equal(active.groupName, "Project garden");
+  assert.equal(active.conversationId, group.active.conversation_id);
+  assert.equal(calls.at(-1).method, "GET");
+  assert.equal(calls.at(-1).path, `/api/v1/whatsapp/group-connections/${id}`);
+  assert.deepEqual((await run("group-connections", "--identity", "agent")).map((row) => row.status), ["pending", "active"]);
+  assert.deepEqual(calls.at(-1).query, { agent_identity_id: group.identity_id });
+  await run("group-connections");
+  assert.equal(calls.at(-1).path, "/api/v1/whatsapp/group-connections");
+  assert.deepEqual(calls.at(-1).query, {});
+  const table = (await exec(process.execPath, [...base, "whatsapp", "group-connections"], options)).stdout;
+  assert.match(table.split("\n")[0], /^id\s+agentIdentityId\s+sponsorNumber\s+number\s+status\s+groupName\s+expiresAt\s*$/);
+  const changed = await run("change-group-number", id);
+  assert.equal(changed.number, group.changed.number);
+  assert.equal(changed.expiresAt, "2026-10-01T12:15:00.000Z");
+  assert.equal(calls.at(-1).method, "POST");
+  assert.equal(calls.at(-1).path, `/api/v1/whatsapp/group-connections/${id}/change-number`);
+  assert.equal(calls.at(-1).body, null);
+  for (const command of ["delete-group-connection", "group-disconnect"]) {
+    assert.deepEqual(await run(command, id), { released: true });
+    assert.equal(calls.at(-1).method, "DELETE");
+    assert.equal(calls.at(-1).path, `/api/v1/whatsapp/group-connections/${id}`);
+  }
+  const before = calls.length;
+  await assert.rejects(() => run("group-connect", "--identity", "agent"));
+  await assert.rejects(() => run("group-connect", "--identity", "agent", "--sponsor", group.sponsor_number, "--contact-id", group.contact_id));
+  await assert.rejects(() => run("group-connect", "--identity", "agent", "--sponsor", "+1555,+1556"));
+  await assert.rejects(() => run("group-connect", "--sponsor", group.sponsor_number));
+  assert.equal(calls.length, before);
+  const help = async (...args) => (await exec(process.execPath, [cli, "whatsapp", ...args, "--help"], options)).stdout.replace(/\s+/g, " ");
+  const commands = await help();
+  for (const command of ["group-connect", "group-connections", "get-group-connection", "change-group-number", "delete-group-connection"]) {
+    assert.match(commands, new RegExp(` ${command}[ |]`), command);
+    assert.ok((await help(command)).includes("(admin API key only)"), command);
+  }
+});
+
 test("management commands preserve router identity, false, clear and pagination", async t => {
   const calls = [];
   const router = { id: f.conversation.id, number: "+15555550100", revision: 2, state: "enabled", profile_display_name: null, accepting_new_connections: false };

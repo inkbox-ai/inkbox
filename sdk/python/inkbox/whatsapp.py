@@ -422,6 +422,42 @@ class WhatsAppDisconnectResult:
 
 
 @dataclass
+class WhatsAppGroupConnection:
+    """A request to bring an agent into a WhatsApp group through a shared number.
+
+    Add ``number`` to the group and have ``sponsor_number`` post a message in it
+    before ``expires_at``. ``status`` is ``pending`` until that message arrives,
+    then ``active``; ``released`` carries a ``release_reason`` of ``expired``,
+    ``disconnected``, ``agent_disabled`` or ``account_unavailable``.
+    ``conversation_id`` and ``group_name`` are set once active.
+    """
+
+    id: UUID
+    agent_identity_id: UUID
+    organization_id: str
+    sponsor_number: str
+    number: str
+    status: str
+    release_reason: str | None
+    expires_at: datetime
+    conversation_id: UUID | None
+    group_name: str | None
+    linked_at: datetime | None
+    released_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> WhatsAppGroupConnection:
+        return cls(UUID(d["id"]), UUID(d["agent_identity_id"]), d["organization_id"],
+                   d["sponsor_number"], d["number"], d["status"], d.get("release_reason"),
+                   datetime.fromisoformat(d["expires_at"]),
+                   UUID(d["conversation_id"]) if d.get("conversation_id") else None,
+                   d.get("group_name"), _dt(d.get("linked_at")), _dt(d.get("released_at")),
+                   datetime.fromisoformat(d["created_at"]), datetime.fromisoformat(d["updated_at"]))
+
+
+@dataclass
 class WhatsAppTriageNumber:
     """The number, connect draft and QR code used to reach agents."""
 
@@ -438,6 +474,12 @@ class WhatsAppTriageNumber:
 def _recipient(value: str) -> str:
     if not isinstance(value, str) or not re.fullmatch(r"\+[1-9][0-9]{6,14}", value):
         raise ValueError("Provide one E.164 recipient_number")
+    return value
+
+
+def _sponsor(value: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"\+[1-9][0-9]{6,14}", value):
+        raise ValueError("Provide one E.164 sponsor_number")
     return value
 
 
@@ -859,6 +901,72 @@ class WhatsAppResource:
     def delete_assignment(self, assignment_id: UUID | str) -> None:
         """Release an assignment without deleting its conversation history."""
         self._http.delete(f"/assignments/{UUID(str(assignment_id))}")
+
+    def create_group_connection(
+        self,
+        *,
+        agent_identity_id: UUID | str,
+        sponsor_number: str | None = None,
+        contact_id: UUID | str | None = None,
+    ) -> WhatsAppGroupConnection:
+        """Request a shared number that brings an agent into a WhatsApp group.
+
+        Pass the sponsor as exactly one of ``sponsor_number`` (E.164) or
+        ``contact_id``. Nothing is sent. Add the returned ``number`` to the group
+        and have the sponsor post a message there before ``expires_at`` (10
+        minutes); poll :meth:`get_group_connection` until ``status`` is
+        ``active``. Asking again for the same agent and sponsor while pending
+        returns the same connection. Requires an admin-scoped API key.
+
+        Raises:
+            InkboxAPIError: 409 ``whatsapp_identity_has_dedicated_line``,
+                ``whatsapp_group_quota_exceeded``, ``whatsapp_pool_unavailable``
+                or ``whatsapp_connection_busy`` (retry); 403 ``recipient_blocked``;
+                404 for an unknown agent or contact; 400 when WhatsApp is
+                disabled or the contact has no usable phone number.
+        """
+        if (sponsor_number is None) == (contact_id is None):
+            raise ValueError("Provide exactly one of sponsor_number or contact_id")
+        body = {"agent_identity_id": str(UUID(str(agent_identity_id)))}
+        if sponsor_number is not None:
+            body["sponsor_number"] = _sponsor(sponsor_number)
+        else:
+            body["contact_id"] = str(UUID(str(contact_id)))
+        return WhatsAppGroupConnection._from_dict(self._http.post("/group-connections", json=body))
+
+    def get_group_connection(self, connection_id: UUID | str) -> WhatsAppGroupConnection:
+        """Read a group connection in any state; requires an admin-scoped API key."""
+        return WhatsAppGroupConnection._from_dict(
+            self._http.get(f"/group-connections/{UUID(str(connection_id))}")
+        )
+
+    def list_group_connections(self, *, agent_identity_id: UUID | str | None = None) -> list[WhatsAppGroupConnection]:
+        """List pending and active group connections; requires an admin-scoped API key."""
+        data = self._http.get("/group-connections", params=_owner(agent_identity_id))
+        return [WhatsAppGroupConnection._from_dict(row) for row in data]
+
+    def change_group_connection_number(self, connection_id: UUID | str) -> WhatsAppGroupConnection:
+        """Offer a different shared number for a pending group connection.
+
+        The connection keeps its ID, gets a number not offered for it before and
+        a new 10-minute ``expires_at``. Use it when the first number is already
+        in the group as another agent. Requires an admin-scoped API key.
+
+        Raises:
+            InkboxAPIError: 409 ``whatsapp_group_connection_not_pending`` or
+                ``whatsapp_pool_unavailable`` (no other number is available).
+        """
+        return WhatsAppGroupConnection._from_dict(
+            self._http.post(f"/group-connections/{UUID(str(connection_id))}/change-number")
+        )
+
+    def delete_group_connection(self, connection_id: UUID | str) -> None:
+        """Disconnect an agent from a group, or cancel a pending request.
+
+        The agent stops receiving and sending in the group. The shared number
+        stays a member of the WhatsApp group. Requires an admin-scoped API key.
+        """
+        self._http.delete(f"/group-connections/{UUID(str(connection_id))}")
 
     def get_triage_number(self, *, agent_identity_id: UUID | str | None = None) -> WhatsAppTriageNumber:
         """Get the triage number and connect link; optionally select an agent."""
