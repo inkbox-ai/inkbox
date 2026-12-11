@@ -171,7 +171,7 @@ class ManagedInbox:
     def claim(self, *, protocol_only: bool = False) -> tuple[str, dict] | None:
         """Claim the oldest pending delivery that is due, or return None."""
         with self.transaction():
-            row = self.db.execute("SELECT d.event_id,d.payload FROM deliveries d WHERE d.activation=? AND d.state='pending' AND (d.not_before IS NULL OR d.not_before<=?) AND json_extract(d.payload, '$.hosted_delivery.starts_agent')=? AND (json_extract(d.payload, '$.hosted_delivery.starts_agent')=0 OR NOT EXISTS(SELECT 1 FROM deliveries busy WHERE busy.activation=d.activation AND busy.state IN ('dispatching','unknown') AND busy.settled_at IS NULL AND json_extract(busy.payload,'$.companion.scope_id')=json_extract(d.payload,'$.companion.scope_id'))) ORDER BY d.received,d.event_id LIMIT 1",
+            row = self.db.execute("SELECT d.event_id,d.payload FROM deliveries d WHERE d.activation=?1 AND d.state='pending' AND (d.not_before IS NULL OR d.not_before<=?2) AND json_extract(d.payload, '$.hosted_delivery.starts_agent')=?3 AND (json_extract(d.payload, '$.hosted_delivery.starts_agent')=0 OR NOT EXISTS(SELECT 1 FROM deliveries busy WHERE busy.activation=d.activation AND busy.settled_at IS NULL AND (busy.state IN ('dispatching','unknown') OR (busy.state='pending' AND busy.not_before>?2)) AND json_extract(busy.payload,'$.companion.scope_id')=json_extract(d.payload,'$.companion.scope_id'))) ORDER BY d.received,d.event_id LIMIT 1",
                                   (self.activation_id, time.time(), not protocol_only)).fetchone()
             if row is None:
                 return None

@@ -562,11 +562,7 @@ class ChatRuntime:
                 expired = result.pop("_dispatch_until", deadline) <= milliseconds()
                 if expired:
                     await self.cancel_turn(identifier)
-                if (
-                    expired
-                    or current["state"] in TERMINAL | {"cancelling"}
-                    or result.get("cancelled")
-                ):
+                if expired or current["state"] in TERMINAL | {"cancelling"}:
                     return {"cancelled": True}
                 current["state"] = "running"
                 self.journal.save(
@@ -580,7 +576,7 @@ class ChatRuntime:
                         },
                     },
                 )
-                return result
+                return {"cancelled": True} if result.get("cancelled") else result
             except TimeoutError:
                 current = self.journal.get(identifier)
                 item = next(

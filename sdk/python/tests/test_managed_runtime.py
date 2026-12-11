@@ -196,6 +196,28 @@ def test_inbox_failed_outcome_does_not_hold_its_conversation(tmp_path):
         inbox.close()
 
 
+def test_inbox_deferred_delivery_holds_its_conversation_until_due(tmp_path, monkeypatch):
+    activation = str(uuid4())
+    now = [1000.0]
+    monkeypatch.setattr("inkbox.managed_inbox.time.time", lambda: now[0])
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        inbox.accept(event(activation, 1, scope="conversation"))
+        inbox.accept(event(activation, 2, scope="conversation"))
+        inbox.accept(event(activation, 3, scope="other"))
+        first = event(activation, 1)["id"]
+        assert inbox.claim()[0] == first
+        inbox.defer(first, delay_seconds=30)
+        assert inbox.claim()[0] == event(activation, 3)["id"]
+        assert inbox.claim() is None
+        now[0] += 30
+        assert inbox.claim()[0] == first
+        assert inbox.finish(first, completed=True)
+        assert inbox.claim()[0] == event(activation, 2)["id"]
+    finally:
+        inbox.close()
+
+
 @pytest.mark.parametrize("outcome", [
     {"completed": False, "failure": "unlisted_code"},
     {"completed": True, "failure": "model_unavailable"},
@@ -457,6 +479,38 @@ def test_late_approval_cannot_revive_uncertain_execution(tmp_path):
         finally:
             await runtime.close()
     asyncio.run(scenario())
+
+
+def test_cancelled_question_answer_resumes_the_running_turn(tmp_path):
+    async def scenario():
+        seen = {}
+        async def run(value, emit, ask):
+            seen["answer"] = await ask({"kind": "question", "fields": [
+                {"id": "0", "label": "Which?", "required": True, "type": "text"}]})
+            seen["state"] = runtime.journal.get("turn")["state"]
+            return {"text": "Example response"}
+        async def cancel(_):
+            pass
+        runtime = ChatRuntime(tmp_path / "chat.sqlite", "owner", run, cancel)
+        try:
+            await runtime.control({"action": "chat_start", "spec": spec()})
+            while not runtime.answers:
+                await asyncio.sleep(0.01)
+            request = runtime.journal.get("turn")["requests"][0]
+            await runtime.control({"action": "chat_respond", "run_id": "turn", "request_id": request["id"],
+                                   "version": request["version"],
+                                   "response": {"kind": "question", "cancelled": True}})
+            await asyncio.gather(*list(runtime.tasks.values()))
+            events = (await runtime.control({"action": "chat_events", "run_id": "turn", "after": 0}))["events"]
+            return seen, runtime.journal.get("turn"), events
+        finally:
+            await runtime.close()
+    seen, receipt, events = asyncio.run(scenario())
+    assert seen == {"answer": {"cancelled": True}, "state": "running"}
+    assert receipt["state"] == "succeeded"
+    kinds = [(e["kind"], e["payload"].get("status")) for e in events]
+    submitted = kinds.index(("interaction.updated", "submitted"))
+    assert kinds[submitted + 1] == ("turn.updated", "running")
 
 
 def run_failing_turn(tmp_path, run):

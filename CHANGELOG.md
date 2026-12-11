@@ -4,12 +4,12 @@
 
 ### Added
 
-- Python: `ManagedInbox.defer(event_id, *, delay_seconds, diagnostics=None)` returns a claimed delivery to pending so it can be retried later. It increments and returns the delivery's attempt count, and `claim()` skips the delivery until `delay_seconds` have passed. Only a claimed delivery can be deferred; anything else raises `InboxError`.
+- Python: `ManagedInbox.defer(event_id, *, delay_seconds, diagnostics=None)` returns a claimed delivery to pending so it can be retried later. It increments and returns the delivery's attempt count, and `claim()` skips the delivery until `delay_seconds` have passed. Until then, later deliveries in the same conversation (`companion.scope_id`) wait too, so they cannot overtake it; other conversations are unaffected. Only a claimed delivery can be deferred; anything else raises `InboxError`.
 - Python: `ManagedInbox.finish(...)` takes an optional `diagnostics=` dict, and `ManagedInbox.diagnostics(event_id)` returns the diagnostics last stored for a delivery, or `None`. Diagnostics must be a JSON object of at most 4096 bytes when encoded (`MAX_DIAGNOSTICS_BYTES`); anything else raises `InboxError`, a `ValueError`. Passing `None` keeps what is already stored.
 - Python: `native_dispatch_failed` in `inkbox.managed_inbox.FAILURE_CODES`, for a delivery the agent never accepted. Like the model failures, a later completed agent turn clears it from `latest_failure()`.
 - Python: `inkbox.managed_chat.TranscriptUnconfirmed`. A run that raises it ends `outcome_unknown` with error code `transcript_unconfirmed` instead of `execution_interrupted`. It does not subclass `TimeoutError`, so a run's own `TimeoutError` is still recorded as before.
 - Python: `inkbox.managed_chat.set_stage(stage)` records what the current run is doing: `tool_running`, `approval_resolving`, `awaiting_model` or `transcript_fence`. Any other value raises `ValueError`. When a run ends `outcome_unknown`, its receipt includes the last stage as `stage`; the field is absent when no stage was set. Outside a run the call has no effect.
-- Python: a managed chat question can be answered with exactly `{"kind": "question", "cancelled": True}`. The waiting run receives a cancelled answer and continues without one.
+- Python: a managed chat question can be answered with exactly `{"kind": "question", "cancelled": True}`. The waiting run receives `{"cancelled": True}` and continues without an answer; the turn returns to `running`, with a `turn.updated` event, as after any other answer.
 
 ### Compatibility
 
