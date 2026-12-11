@@ -47,11 +47,23 @@ describe("model refusals", () => {
     "model key invalid: model_key_invalid",
     "xincluded_credits_unavailable",
     "spending_limit_reached_soon",
+    "credits_exhausted",
+    "customer_credits_exhausted_v2",
+    "payment required: customer_credits",
     "Included credits unavailable",
     "",
   ])("has no reply for %j", (text) => {
     expect(modelRefusalReason(text)).toBeNull();
     expect(modelRefusalReply(text)).toBeNull();
+  });
+
+  it("tells similar reasons apart", () => {
+    const included = 'API Error: 402 {"error":{"code":"payment_required","reason":"included_credits_exhausted"}}';
+    const customer = 'API Error: 402 {"error":{"code":"payment_required","reason":"customer_credits_exhausted","message":"payment required: customer_credits_exhausted"}}';
+    expect(modelRefusalReason(included)).toBe("included_credits_exhausted");
+    expect(modelRefusalReason(customer)).toBe("customer_credits_exhausted");
+    expect(modelRefusalReply(included)).not.toBe(modelRefusalReply(customer));
+    expect(modelRefusalReason("customer_model_key_rejected")).not.toBe(modelRefusalReason("customer_credits_exhausted"));
   });
 
   it("keeps the reply map read-only", () => {

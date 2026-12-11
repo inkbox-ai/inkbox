@@ -14,6 +14,7 @@ MODEL_REFUSAL_REPLIES = MappingProxyType({
     'spending_limit_reached': "This agent can't reply right now. Its Inkbox account reached its spending limit; its owner can raise it or add a model API key.",
     'model_capacity_reserved': "This agent can't reply right now. Its Inkbox account reached its usage limit; its owner can add a model API key or try later.",
     'customer_model_key_rejected': "This agent can't reply right now. Its model API key was rejected; its owner needs to update it in Inkbox.",
+    'customer_credits_exhausted': "This agent can't reply right now. Its model provider account is out of credit; its owner needs to add credit or update its model API key in Inkbox.",
 })
 # A token may follow a JSON escape such as \n or " in a re-encoded error body.
 _PATTERN = re.compile(

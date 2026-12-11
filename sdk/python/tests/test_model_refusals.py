@@ -45,6 +45,9 @@ def test_reason_is_found_in_wrapped_error_text(reason):
     "model key invalid: model_key_invalid",
     "xincluded_credits_unavailable",
     "spending_limit_reached_soon",
+    "credits_exhausted",
+    "customer_credits_exhausted_v2",
+    "payment required: customer_credits",
     "Included credits unavailable",
     "",
     None,
@@ -52,6 +55,15 @@ def test_reason_is_found_in_wrapped_error_text(reason):
 def test_other_errors_have_no_refusal_reply(text):
     assert refusal_reason(text) is None
     assert refusal_reply(text) is None
+
+
+def test_similar_reasons_are_told_apart():
+    included = 'API Error: 402 {"error":{"code":"payment_required","reason":"included_credits_exhausted"}}'
+    customer = 'API Error: 402 {"error":{"code":"payment_required","reason":"customer_credits_exhausted","message":"payment required: customer_credits_exhausted"}}'
+    assert refusal_reason(included) == "included_credits_exhausted"
+    assert refusal_reason(customer) == "customer_credits_exhausted"
+    assert refusal_reply(included) != refusal_reply(customer)
+    assert refusal_reason("customer_model_key_rejected") != refusal_reason("customer_credits_exhausted")
 
 
 def test_reply_map_is_read_only():
