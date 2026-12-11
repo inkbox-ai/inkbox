@@ -5,7 +5,7 @@ import type { WhatsAppGroupConnection } from "../src/index.js";
 import { HttpTransport } from "../src/_http.js";
 
 const g = JSON.parse(readFileSync(new URL("../../../tests/fixtures/whatsapp-group-connections.json", import.meta.url), "utf8"));
-const owner = g.identity_id, sponsor = g.sponsor_number, contact = g.contact_id, id = g.pending.id;
+const owner = g.identity_id, code = g.code, recipient = "+15555550101", id = g.pending.id;
 const ok = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
 const last = () => {
@@ -16,37 +16,30 @@ const resource = () => new WhatsAppResource(new HttpTransport("test-only", "http
 afterEach(() => vi.restoreAllMocks());
 
 describe("WhatsApp group connections on shared numbers", () => {
-  it("creates with exactly one sponsor field and no idempotency key", async () => {
+  it("creates with only the agent and returns the number and code", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(ok(g.pending, 201)).mockResolvedValueOnce(ok(g.pending)));
-    const result: WhatsAppGroupConnection = await resource().createGroupConnection({ agentIdentityId: owner, sponsorNumber: sponsor });
+    const result: WhatsAppGroupConnection = await resource().createGroupConnection({ agentIdentityId: owner });
     expect(last().url.pathname).toBe("/api/v1/whatsapp/group-connections");
     expect(last().init.method).toBe("POST");
-    expect(last().body).toEqual({ agent_identity_id: owner, sponsor_number: sponsor });
+    expect(last().body).toEqual({ agent_identity_id: owner });
     expect(new Headers(last().init.headers).has("Idempotency-Key")).toBe(false);
     expect(result).toEqual({
-      id, agentIdentityId: owner, organizationId: "org_example", sponsorNumber: sponsor, number: "+15555550190",
+      id, agentIdentityId: owner, organizationId: "org_example", number: "+15555550190", code,
       status: "pending", releaseReason: null, expiresAt: new Date("2026-10-01T12:10:00Z"),
       conversationId: null, groupName: null, linkedAt: null, releasedAt: null,
       createdAt: new Date("2026-10-01T12:00:00Z"), updatedAt: new Date("2026-10-01T12:00:00Z"),
     });
-    await resource().createGroupConnection({ agentIdentityId: owner, contactId: contact });
-    expect(last().body).toEqual({ agent_identity_id: owner, contact_id: contact });
+    const again = await resource().createGroupConnection({ agentIdentityId: owner });
+    expect([again.id, again.number, again.code]).toEqual([id, "+15555550190", code]);
   });
 
-  it("rejects a missing, doubled, or malformed sponsor before requesting", async () => {
-    vi.stubGlobal("fetch", vi.fn());
-    for (const o of [
-      { agentIdentityId: owner },
-      { agentIdentityId: owner, sponsorNumber: sponsor, contactId: contact },
-      { agentIdentityId: owner, sponsorNumber: "+15555550101,+15555550102" },
-      { agentIdentityId: owner, sponsorNumber: "5555550101" },
-      { agentIdentityId: owner, contactId: "not-a-uuid" },
-      { agentIdentityId: "agent", sponsorNumber: sponsor },
-    ]) {
-      await expect(resource().createGroupConnection(o)).rejects.toThrow();
-    }
-    await expect(resource().createGroupConnection({ agentIdentityId: owner })).rejects.toThrow(/exactly one of sponsorNumber or contactId/);
+  it("rejects a malformed agent before requesting and sends nothing but the agent", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => ok(g.pending, 201)));
+    await expect(resource().createGroupConnection({ agentIdentityId: "agent" })).rejects.toThrow(/agentIdentityId must be a UUID/);
+    await expect(resource().createGroupConnection({} as never)).rejects.toThrow(/agentIdentityId must be a UUID/);
     expect(fetch).not.toHaveBeenCalled();
+    await resource().createGroupConnection({ agentIdentityId: owner, extra: "ignored" } as never);
+    expect(last().body).toEqual({ agent_identity_id: owner });
   });
 
   it("reads one connection and lists with an optional agent filter", async () => {
@@ -58,9 +51,10 @@ describe("WhatsApp group connections on shared numbers", () => {
     expect(active.status).toBe("active");
     expect(active.groupName).toBe("Project garden");
     expect(active.conversationId).toBe(g.active.conversation_id);
+    expect(active.code).toBeNull();
     expect(active.linkedAt?.toISOString()).toBe("2026-10-01T12:03:00.000Z");
     const expired = await resource().getGroupConnection(id);
-    expect([expired.status, expired.releaseReason]).toEqual(["released", "expired"]);
+    expect([expired.status, expired.releaseReason, expired.code]).toEqual(["released", "expired", null]);
     expect(expired.releasedAt?.toISOString()).toBe("2026-10-01T12:10:00.000Z");
     const rows = await resource().listGroupConnections({ agentIdentityId: owner });
     expect(last().url.pathname).toBe("/api/v1/whatsapp/group-connections");
@@ -76,7 +70,7 @@ describe("WhatsApp group connections on shared numbers", () => {
     expect(last().init.method).toBe("POST");
     expect(last().url.pathname).toBe(`/api/v1/whatsapp/group-connections/${id}/change-number`);
     expect(last().init.body).toBeUndefined();
-    expect([changed.id, changed.number]).toEqual([id, g.changed.number]);
+    expect([changed.id, changed.number, changed.code]).toEqual([id, g.changed.number, code]);
     expect(changed.expiresAt.toISOString()).toBe("2026-10-01T12:15:00.000Z");
     await expect(resource().deleteGroupConnection(id)).resolves.toBeUndefined();
     expect(last().init.method).toBe("DELETE");
@@ -85,7 +79,7 @@ describe("WhatsApp group connections on shared numbers", () => {
 
   it("keeps the structured quota error", async () => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => ok({ detail: g.quota_error }, 409)));
-    const error = await resource().createGroupConnection({ agentIdentityId: owner, sponsorNumber: sponsor }).catch((e) => e);
+    const error = await resource().createGroupConnection({ agentIdentityId: owner }).catch((e) => e);
     expect(error).toBeInstanceOf(InkboxAPIError);
     expect(error.statusCode).toBe(409);
     expect(error.detail).toMatchObject({ error: "whatsapp_group_quota_exceeded", policy_key: "whatsapp.groups_per_agent_identity", limit: 1 });
@@ -96,7 +90,7 @@ describe("WhatsApp group connections on shared numbers", () => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => new Response(JSON.stringify({ detail: g.rate_limit_error }),
       { status: 429, headers: { "content-type": "application/json", "retry-after": "3600" } })));
     for (const call of [
-      () => resource().createGroupConnection({ agentIdentityId: owner, sponsorNumber: sponsor }),
+      () => resource().createGroupConnection({ agentIdentityId: owner }),
       () => resource().changeGroupConnectionNumber(id),
     ]) {
       const error = await call().catch((e) => e);
@@ -119,7 +113,7 @@ describe("WhatsApp group connections on shared numbers", () => {
     await resource().uploadMedia({ content: new Uint8Array([1]), filename: "a.png", agentIdentityId: owner });
     expect(last().url.searchParams.has("conversation_id")).toBe(false);
     await expect(resource().uploadMedia({ content: new Uint8Array([1]), filename: "a.png", conversationId: "nope" })).rejects.toThrow(/UUID/);
-    await expect(resource().uploadMedia({ content: new Uint8Array([1]), filename: "a.png", conversationId: conversation, recipientNumber: sponsor }))
+    await expect(resource().uploadMedia({ content: new Uint8Array([1]), filename: "a.png", conversationId: conversation, recipientNumber: recipient }))
       .rejects.toThrow(/at most one/);
     expect(fetch).toHaveBeenCalledTimes(2);
   });

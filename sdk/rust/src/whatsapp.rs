@@ -262,18 +262,19 @@ pub struct WhatsAppDisconnectResult {
 }
 /// A request to bring an agent into a WhatsApp group through a shared number.
 ///
-/// Add `number` to the group and have `sponsor_number` post a message in it before
-/// `expires_at`. `status` is `pending` until that message arrives, then `active`;
-/// `released` carries a `release_reason` of `expired`, `disconnected`,
-/// `agent_disabled` or `account_unavailable`. `conversation_id` and `group_name`
-/// are set once active.
+/// Add `number` to the group and send `code` (6 digits) there before `expires_at`. Anyone in
+/// the group can send it, so treat it like a one-time secret. `status` is `pending`
+/// until the code arrives, then `active`; `released` carries a `release_reason` of
+/// `expired`, `disconnected`, `agent_disabled` or `account_unavailable`. `code` is
+/// set only while pending. `conversation_id` and `group_name` are set once active.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WhatsAppGroupConnection {
     pub id: Uuid,
     pub agent_identity_id: Uuid,
     pub organization_id: String,
-    pub sponsor_number: String,
     pub number: String,
+    #[serde(default)]
+    pub code: Option<String>,
     pub status: String,
     #[serde(default)]
     pub release_reason: Option<String>,
@@ -288,16 +289,6 @@ pub struct WhatsAppGroupConnection {
     pub released_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
-}
-/// The person whose message links a group to the agent.
-///
-/// The variants make the two ways of naming the sponsor mutually exclusive.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum WhatsAppGroupSponsor {
-    /// One E.164 phone number.
-    Number(String),
-    /// A saved contact that resolves to one phone number.
-    ContactId(Uuid),
 }
 /// The triage number and a connect draft link and QR code.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -916,40 +907,29 @@ impl WhatsAppResource {
     pub fn delete_assignment(&self, id: &Uuid) -> Result<()> {
         self.http.delete(&format!("/assignments/{id}"))
     }
-    /// Request a shared number that brings an agent into a WhatsApp group.
+    /// Request a shared number and a one-time code that bring an agent into a
+    /// WhatsApp group.
     ///
-    /// Nothing is sent. Add the returned `number` to the group and have the sponsor
-    /// post a message there before `expires_at` (10 minutes); poll
-    /// [`Self::get_group_connection`] until `status` is `active`. Asking again for the
-    /// same agent and sponsor while pending returns the same connection. Requires an
+    /// Nothing is sent. Add the returned `number` to the group and send the returned
+    /// 6-digit `code` there as a text message before `expires_at` (10 minutes). Anyone
+    /// in the group can send it. The number then posts `@handle is now in this group.`,
+    /// a blank line and `Powered by Inkbox.` in the group; poll [`Self::get_group_connection`] until `status` is `active`. An
+    /// agent has one open request at a time: asking again while it is pending returns
+    /// the same connection, with the same number, code and deadline. Requires an
     /// admin-scoped API key.
     ///
     /// Errors include 409 `whatsapp_identity_has_dedicated_line`,
     /// `whatsapp_group_quota_exceeded`, `whatsapp_pool_unavailable` or
-    /// `whatsapp_connection_busy` (retry), 403 `recipient_blocked`, 404 for an
-    /// unknown agent or contact, 400 when WhatsApp is disabled or the contact
-    /// has no usable phone number, and 429 `whatsapp_group_connection_rate_limited`
-    /// when the agent has used its group connection requests for the last 24 hours
-    /// (10 by default; new connections and number changes count). Wait
-    /// [`InkboxError::retry_after_seconds`].
+    /// `whatsapp_connection_busy` (retry), 404 for an unknown agent, 400 when
+    /// WhatsApp is disabled for the agent, and 429
+    /// `whatsapp_group_connection_rate_limited` when the agent has used its group
+    /// connection requests for the last 24 hours (10 by default; new connections and
+    /// number changes count). Wait [`InkboxError::retry_after_seconds`].
     pub fn create_group_connection(
         &self,
         agent_identity_id: &Uuid,
-        sponsor: &WhatsAppGroupSponsor,
     ) -> Result<WhatsAppGroupConnection> {
-        let body = match sponsor {
-            WhatsAppGroupSponsor::Number(number) => {
-                if !valid_phone(number) {
-                    return Err(InkboxError::InvalidArgument(
-                        "Provide one E.164 sponsor_number".into(),
-                    ));
-                }
-                json!({"agent_identity_id": agent_identity_id, "sponsor_number": number})
-            }
-            WhatsAppGroupSponsor::ContactId(contact_id) => {
-                json!({"agent_identity_id": agent_identity_id, "contact_id": contact_id})
-            }
-        };
+        let body = json!({"agent_identity_id": agent_identity_id});
         Ok(serde_json::from_value(self.http.post(
             "/group-connections",
             Some(&body),
@@ -974,9 +954,9 @@ impl WhatsAppResource {
     }
     /// Offer a different shared number for a pending group connection.
     ///
-    /// The connection keeps its ID, gets a number not offered for it before and a new
-    /// 10-minute `expires_at`. Use it when the first number is already in the group as
-    /// another agent. Requires an admin-scoped API key.
+    /// The connection keeps its ID and its `code`, gets a number not offered for it
+    /// before and a new 10-minute `expires_at`. Use it when the first number is already
+    /// in the group as another agent. Requires an admin-scoped API key.
     ///
     /// Errors include 409 `whatsapp_group_connection_not_pending`,
     /// `whatsapp_pool_unavailable`, `whatsapp_connection_busy` (retry after
@@ -997,8 +977,7 @@ impl WhatsAppResource {
     /// The agent stops receiving and sending in the group; the shared number stays a
     /// member of the WhatsApp group. Requires an admin-scoped API key.
     ///
-    /// Errors include 404 for an unknown connection or one that already ended
-    /// (released, or pending past its `expires_at`).
+    /// Errors include 404 for an unknown connection or one that already ended.
     pub fn delete_group_connection(&self, id: &Uuid) -> Result<()> {
         self.http.delete(&format!("/group-connections/{id}"))
     }

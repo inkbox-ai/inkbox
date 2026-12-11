@@ -177,17 +177,17 @@ export function registerWhatsAppCommands(program: Command): void {
         columns: ["id", "remoteNumber", "status", "updatedAt"] });
     }));
 
-  const GROUP_CONNECTION_COLUMNS = ["id", "agentIdentityId", "sponsorNumber", "number", "status", "groupName", "expiresAt"];
-  identityCommand("group-connect", "Request a shared number that brings the agent into a group: add the number to the group and have the sponsor post a message there within 10 minutes; sends nothing (admin API key only)")
-    .option("--sponsor <number>", "E.164 number of the person who will post in the group")
-    .option("--contact-id <id>", "Saved contact to use as the sponsor; exclusive with --sponsor")
+  const GROUP_CONNECTION_COLUMNS = ["id", "agentIdentityId", "number", "code", "status", "groupName", "expiresAt"];
+  identityCommand("group-connect", "Request a shared number and a one-time code that bring the agent into a group: add the number to the group and send the code there within 10 minutes; sends nothing (admin API key only)")
     .action(withErrorHandler(async function (this: Command, opts) {
-      if ((opts.sponsor === undefined) === (opts.contactId === undefined)) throw new Error("Pass exactly one of --sponsor or --contact-id.");
-      if (opts.sponsor !== undefined && !/^\+[1-9][0-9]{6,14}$/.test(opts.sponsor)) throw new Error("Provide one E.164 sponsor.");
       const global = getGlobalOpts(this), client = createClient(global);
       const identity = await client.getIdentity(opts.identity);
-      output(await client.whatsapp.createGroupConnection({ agentIdentityId: identity.id,
-        ...(opts.sponsor !== undefined ? { sponsorNumber: opts.sponsor } : { contactId: opts.contactId }) }), { json: !!global.json });
+      const connection = await client.whatsapp.createGroupConnection({ agentIdentityId: identity.id });
+      if (global.json) { output(connection, { json: true }); return; }
+      console.log(`Number: ${connection.number}`);
+      console.log(`Code: ${connection.code ?? "-"}`);
+      console.log(`Add the number to the WhatsApp group, then send the code there before ${connection.expiresAt.toISOString()}.`);
+      console.log(`Connection: ${connection.id} (${connection.status})`);
     }));
   whatsapp.command("group-connections")
     .description("List pending and active group connections on shared numbers (admin API key only)")

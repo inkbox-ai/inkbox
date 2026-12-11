@@ -373,15 +373,21 @@ a group connection. Group connections can be created, changed and removed only
 with an admin-scoped API key or from the Console; agent-scoped keys are rejected,
 so with an agent-scoped key ask a human admin instead of trying.
 `create_group_connection` / `createGroupConnection` / `inkbox whatsapp group-connect`
-takes the agent and a sponsor (one E.164 number or a saved contact ID), sends
-nothing, and returns a shared `number` with a 10-minute `expires_at` / `expiresAt`.
-A person adds that number to the group and the sponsor posts a message there. Poll
+takes only the agent, sends nothing, and returns a shared `number`, a one-time
+6-digit `code` and a 10-minute `expires_at` / `expiresAt`. A person adds that
+number to the group and sends the code there as a text message; anyone in the
+group can send it, so treat the code like a one-time secret and give it only to
+the person linking the group. The number then posts
+`@handle is now in this group.`, a blank line and `Powered by Inkbox.` there. Poll
 `get_group_connection` / `getGroupConnection` / `inkbox whatsapp get-group-connection`
 until `status` is `active`, then use its conversation ID like any other group.
-After the deadline the connection is `released` (`expired`): request a new one and
-have the sponsor post again. `change_group_connection_number` /
+Ordinary messages never link a group, and the code message is not delivered to
+the agent. `code` is null once the connection is no longer pending. Asking again
+while a request is pending returns the same connection, number and code.
+After the deadline the connection is `released` (`expired`): request a new one
+for a new code. `change_group_connection_number` /
 `changeGroupConnectionNumber` / `inkbox whatsapp change-group-number` offers a
-different number while pending, for a number already in that group as another agent.
+different number while pending and keeps the code, for a number already in that group as another agent.
 `delete_group_connection` / `deleteGroupConnection` /
 `inkbox whatsapp delete-group-connection` disconnects the agent; the shared number
 stays in the WhatsApp group. Deleting a connection that already ended returns `404`.
@@ -393,8 +399,7 @@ number. One group per agent by default
 (`409 whatsapp_group_quota_exceeded`). Each agent can be given 10 shared numbers
 per 24 hours by default: new connections and number changes both count, and past
 that both return `429 whatsapp_group_connection_rate_limited` with `Retry-After`.
-Rust names the sponsor with
-`WhatsAppGroupSponsor::Number` or `WhatsAppGroupSponsor::ContactId`.
+Rust: `client.whatsapp().create_group_connection(&agent_identity_id)`.
 
 All group participants must have known phone numbers (`unresolved_participant_count`
 / `unresolvedParticipantCount` must be zero). Incoming content checks inbound

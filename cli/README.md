@@ -1608,20 +1608,33 @@ expired; check `assignments` before acting again with a new key).
 ### Groups on shared numbers
 
 An agent without a dedicated number can join a WhatsApp group through a shared
-number. Request a group connection for the agent and a sponsor: the person who
-will post in the group, given as a phone number or a saved contact ID. You get
-back a shared `number` and a deadline 10 minutes away (`expiresAt`).
-Nothing is sent. Add that number to the group in WhatsApp, then have the sponsor
-post a message there. Poll the connection until `status` is `active`; its
+number. Request a group connection for the agent. You get back a shared `number`,
+a one-time 6-digit `code` and a deadline 10 minutes away (`expiresAt`).
+Nothing is sent. Add that number to the group in WhatsApp, then send the code
+there as a text message. The number confirms in the group:
+
+```text
+@my-agent is now in this group.
+
+Powered by Inkbox.
+```
+
+Poll the connection until `status` is `active`; its
 `conversationId` and `groupName` are then set and the group
 works like any other group conversation for that agent.
 
-Only a message with content from the sponsor links the group; adding the number
-is not enough. Requesting again for the same agent and sponsor while the
-connection is pending returns the same connection. After the deadline it becomes
-`released` with `releaseReason` `expired`: request a new one and
-have the sponsor post again. If the number is already in that group as another
-agent, ask for a different number, which also restarts the 10 minutes.
+Only the code links the group: a text message that contains it as its own word,
+sent by anyone in the group before the deadline. Adding the number is not enough,
+and ordinary messages never link a group. The code message itself is not
+delivered to the agent. Anyone in the group who has the code can link it, so
+treat the code like a one-time secret. `code` is null once the connection is no
+longer pending. An agent has one open request at a time: requesting again while
+the connection is pending returns the same connection, with the same number,
+code and deadline. A connection can stay `pending` for up to two minutes after
+the deadline while a message sent in time is processed; then it becomes
+`released` with `releaseReason` `expired`: request a new one to get a new code.
+If the number is already in that group as another agent, ask for a different
+number, which keeps the code and restarts the 10 minutes.
 
 Deleting a group connection disconnects the agent: it no longer receives or sends
 in that group. The shared number itself stays a member of the WhatsApp group. Each agent can have one group on shared numbers by default.
@@ -1631,7 +1644,7 @@ To send an attachment to the group, upload it with
 `inkbox whatsapp upload-media <file> --identity my-agent --conversation-id <conversation-id>`.
 
 ```bash
-inkbox whatsapp group-connect --identity my-agent --sponsor +15555550101   # or --contact-id <id>; prints the number to add
+inkbox whatsapp group-connect --identity my-agent         # prints the number to add and the code to send
 inkbox whatsapp get-group-connection <connection-id>      # repeat until status is active
 inkbox whatsapp change-group-number <connection-id>       # only while pending
 inkbox whatsapp group-connections --identity my-agent
@@ -1646,14 +1659,13 @@ group limit; the response carries `limit`), `409 whatsapp_identity_has_dedicated
 `429 whatsapp_group_connection_rate_limited` (the agent has used its group connection
 requests for the last 24 hours, 10 by default; new connections and number changes
 both count, asking again for a pending connection does not; retry after the
-`Retry-After` header),
-`403 recipient_blocked` (contact rules block the sponsor), and
+`Retry-After` header), and
 `409 whatsapp_group_connection_not_pending` when changing the number of a
 connection that is no longer pending. Changing the number can also return
 `409 whatsapp_connection_busy`, `409 whatsapp_identity_has_dedicated_line`, and
 `404` when the connection or its agent no longer exists. A disabled agent returns
-`400`. Deleting a connection that already ended (released, or pending past its
-deadline) returns `404`.
+`400`, and an unknown agent `404`. Deleting a connection that already ended
+returns `404`.
 
 ### WhatsApp history filters
 

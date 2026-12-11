@@ -95,42 +95,37 @@ function connectionBody(o: WhatsAppConnectOptions): Record<string, string> {
 }
 /**
  * A request to bring an agent into a WhatsApp group through a shared number.
- * Add `number` to the group and have `sponsorNumber` post a message in it before
- * `expiresAt`. `conversationId` and `groupName` are set once `status` is `active`.
+ * Add `number` to the group and send `code` (6 digits) there before `expiresAt`. Anyone in the
+ * group can send it, so treat it like a one-time secret. `code` is set only while
+ * `status` is `pending`; `conversationId` and `groupName` are set once it is `active`.
  */
 export interface WhatsAppGroupConnection {
-  id: string; agentIdentityId: string; organizationId: string; sponsorNumber: string; number: string;
+  id: string; agentIdentityId: string; organizationId: string; number: string; code: string | null;
   status: "pending" | "active" | "released" | (string & {});
   releaseReason: "expired" | "disconnected" | "agent_disabled" | "account_unavailable" | (string & {}) | null;
   expiresAt: Date; conversationId: string | null; groupName: string | null;
   linkedAt: Date | null; releasedAt: Date | null; createdAt: Date; updatedAt: Date;
 }
 export interface RawWhatsAppGroupConnection {
-  id: string; agent_identity_id: string; organization_id: string; sponsor_number: string; number: string;
+  id: string; agent_identity_id: string; organization_id: string; number: string; code?: string | null;
   status: string; release_reason?: string | null; expires_at: string;
   conversation_id?: string | null; group_name?: string | null;
   linked_at?: string | null; released_at?: string | null; created_at: string; updated_at: string;
 }
 export function parseWhatsAppGroupConnection(r: RawWhatsAppGroupConnection): WhatsAppGroupConnection {
   return { id: r.id, agentIdentityId: r.agent_identity_id, organizationId: r.organization_id,
-    sponsorNumber: r.sponsor_number, number: r.number, status: r.status,
+    number: r.number, code: r.code ?? null, status: r.status,
     releaseReason: r.release_reason ?? null, expiresAt: new Date(r.expires_at),
     conversationId: r.conversation_id ?? null, groupName: r.group_name ?? null,
     linkedAt: r.linked_at ? new Date(r.linked_at) : null,
     releasedAt: r.released_at ? new Date(r.released_at) : null,
     createdAt: new Date(r.created_at), updatedAt: new Date(r.updated_at) };
 }
-/** Pass the sponsor as exactly one of `sponsorNumber` (E.164) or `contactId`. */
-export interface WhatsAppGroupConnectionOptions { agentIdentityId: string; sponsorNumber?: string; contactId?: string; }
+/** The agent to bring into a group. */
+export interface WhatsAppGroupConnectionOptions { agentIdentityId: string; }
 function groupConnectionBody(o: WhatsAppGroupConnectionOptions): Record<string, string> {
-  if (!validUuid(o.agentIdentityId)) throw new Error("agentIdentityId must be a UUID");
-  if ((o.sponsorNumber == null) === (o.contactId == null)) throw new Error("Provide exactly one of sponsorNumber or contactId");
-  if (o.sponsorNumber != null) {
-    if (typeof o.sponsorNumber !== "string" || !validPhone(o.sponsorNumber)) throw new Error("Provide one E.164 sponsorNumber");
-    return { agent_identity_id: o.agentIdentityId, sponsor_number: o.sponsorNumber };
-  }
-  if (typeof o.contactId !== "string" || !validUuid(o.contactId)) throw new Error("contactId must be a UUID");
-  return { agent_identity_id: o.agentIdentityId, contact_id: o.contactId };
+  if (typeof o.agentIdentityId !== "string" || !validUuid(o.agentIdentityId)) throw new Error("agentIdentityId must be a UUID");
+  return { agent_identity_id: o.agentIdentityId };
 }
 export type WhatsAppMediaStatus = "pending" | "ready" | "unavailable";
 export interface WhatsAppMedia {
@@ -786,14 +781,16 @@ export class WhatsAppResource {
     await this.http.delete(`/assignments/${encodeURIComponent(id)}`);
   }
   /**
-   * Request a shared number that brings an agent into a WhatsApp group. Nothing is
-   * sent. Add the returned `number` to the group and have the sponsor post a
-   * message there before `expiresAt` (10 minutes); poll `getGroupConnection` until
-   * `status` is `active`. Asking again for the same agent and sponsor while pending
-   * returns the same connection. Requires an admin-scoped API key.
+   * Request a shared number and a one-time code that bring an agent into a WhatsApp
+   * group. Nothing is sent. Add the returned `number` to the group and send the
+   * returned 6-digit `code` there as a text message before `expiresAt` (10 minutes). Anyone
+   * in the group can send it. The number then posts `@handle is now in this group.`, a
+   * blank line and `Powered by Inkbox.` in the group; poll `getGroupConnection` until `status` is `active`. An agent has
+   * one open request at a time: asking again while it is pending returns the same
+   * connection, with the same number, code and deadline. Requires an admin-scoped API key.
    * @throws {InkboxAPIError} 409 `whatsapp_identity_has_dedicated_line`, `whatsapp_group_quota_exceeded`,
-   * `whatsapp_pool_unavailable` or `whatsapp_connection_busy` (retry); 403 `recipient_blocked`; 404 for an
-   * unknown agent or contact; 400 when WhatsApp is disabled or the contact has no usable phone number; 429
+   * `whatsapp_pool_unavailable` or `whatsapp_connection_busy` (retry); 404 for an unknown agent; 400 when
+   * WhatsApp is disabled for the agent; 429
    * `whatsapp_group_connection_rate_limited` when the agent has used its group connection requests for the last
    * 24 hours (10 by default; new connections and number changes count). Wait `retryAfterSeconds`.
    */
@@ -811,8 +808,8 @@ export class WhatsAppResource {
     return r.map(parseWhatsAppGroupConnection);
   }
   /**
-   * Offer a different shared number for a pending group connection. It keeps its ID,
-   * gets a number not offered for it before and a new 10-minute `expiresAt`. Use it
+   * Offer a different shared number for a pending group connection. It keeps its ID
+   * and its `code`, gets a number not offered for it before and a new 10-minute `expiresAt`. Use it
    * when the first number is already in the group as another agent. Requires an admin-scoped API key.
    * @throws {InkboxAPIError} 409 `whatsapp_group_connection_not_pending`, `whatsapp_pool_unavailable`,
    * `whatsapp_connection_busy` (retry after `Retry-After`) or `whatsapp_identity_has_dedicated_line`; 404 for an
@@ -828,8 +825,7 @@ export class WhatsAppResource {
    * Disconnect an agent from a group, or cancel a pending request. The agent stops receiving
    * and sending in the group; the shared number stays a member of the WhatsApp group.
    * Requires an admin-scoped API key.
-   * @throws {InkboxAPIError} 404 for an unknown connection or one that already ended (released, or
-   * pending past its `expiresAt`).
+   * @throws {InkboxAPIError} 404 for an unknown connection or one that already ended.
    */
   async deleteGroupConnection(id: string): Promise<void> {
     await this.http.delete(`/group-connections/${encodeURIComponent(id)}`);

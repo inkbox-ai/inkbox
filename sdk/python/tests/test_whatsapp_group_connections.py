@@ -14,49 +14,37 @@ from inkbox.whatsapp import WhatsAppResource
 
 G = json.loads((Path(__file__).parents[3] / "tests/fixtures/whatsapp-group-connections.json").read_text())
 OWNER = G["identity_id"]
-SPONSOR = G["sponsor_number"]
-CONTACT = G["contact_id"]
+CODE = G["code"]
+RECIPIENT = "+15555550101"
 ID = G["pending"]["id"]
 
 
-def test_create_sends_exactly_one_sponsor_field_and_no_key():
+def test_create_sends_only_the_agent_and_returns_the_number_and_code():
     http = MagicMock()
     http.post.return_value = G["pending"]
     resource = WhatsAppResource(http)
-    result = resource.create_group_connection(agent_identity_id=OWNER, sponsor_number=SPONSOR)
-    http.post.assert_called_once_with(
-        "/group-connections", json={"agent_identity_id": OWNER, "sponsor_number": SPONSOR}
-    )
+    result = resource.create_group_connection(agent_identity_id=OWNER)
+    http.post.assert_called_once_with("/group-connections", json={"agent_identity_id": OWNER})
     assert isinstance(result, WhatsAppGroupConnection)
     assert (result.id, result.agent_identity_id) == (UUID(ID), UUID(OWNER))
-    assert (result.organization_id, result.sponsor_number, result.number) == ("org_example", SPONSOR, "+15555550190")
+    assert (result.organization_id, result.number, result.code) == ("org_example", "+15555550190", CODE)
     assert (result.status, result.release_reason) == ("pending", None)
     assert result.expires_at.isoformat().startswith("2026-10-01T12:10")
     assert result.conversation_id is None and result.group_name is None
     assert result.linked_at is None and result.released_at is None
     assert result.created_at.isoformat().startswith("2026-10-01T12:00")
     assert result.updated_at.isoformat().startswith("2026-10-01T12:00")
-    resource.create_group_connection(agent_identity_id=UUID(OWNER), contact_id=UUID(CONTACT))
-    http.post.assert_called_with("/group-connections", json={"agent_identity_id": OWNER, "contact_id": CONTACT})
+    resource.create_group_connection(agent_identity_id=UUID(OWNER))
+    http.post.assert_called_with("/group-connections", json={"agent_identity_id": OWNER})
 
 
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {},
-        {"sponsor_number": SPONSOR, "contact_id": CONTACT},
-        {"sponsor_number": "+15555550101,+15555550102"},
-        {"sponsor_number": "5555550101"},
-        {"contact_id": "not-a-uuid"},
-    ],
-)
-def test_create_rejects_invalid_sponsor_before_requesting(kwargs):
+def test_create_rejects_an_invalid_agent_before_requesting():
     http = MagicMock()
     resource = WhatsAppResource(http)
     with pytest.raises(ValueError):
-        resource.create_group_connection(agent_identity_id=OWNER, **kwargs)
-    with pytest.raises(ValueError):
-        resource.create_group_connection(agent_identity_id="agent", sponsor_number=SPONSOR)
+        resource.create_group_connection(agent_identity_id="agent")
+    with pytest.raises(TypeError):
+        resource.create_group_connection(agent_identity_id=OWNER, contact_id=OWNER)
     http.post.assert_not_called()
 
 
@@ -67,10 +55,11 @@ def test_get_and_list_parse_active_and_released_connections():
     active = resource.get_group_connection(ID)
     http.get.assert_called_with(f"/group-connections/{ID}")
     assert active.status == "active" and active.group_name == "Project garden"
+    assert active.code is None
     assert active.conversation_id == UUID(G["active"]["conversation_id"])
     assert active.linked_at.isoformat().startswith("2026-10-01T12:03")
     expired = resource.get_group_connection(UUID(ID))
-    assert (expired.status, expired.release_reason) == ("released", "expired")
+    assert (expired.status, expired.release_reason, expired.code) == ("released", "expired", None)
     assert expired.released_at.isoformat().startswith("2026-10-01T12:10")
     rows = resource.list_group_connections(agent_identity_id=OWNER)
     http.get.assert_called_with("/group-connections", params={"agent_identity_id": OWNER})
@@ -85,7 +74,7 @@ def test_change_number_and_delete_use_the_connection_path():
     resource = WhatsAppResource(http)
     changed = resource.change_group_connection_number(ID)
     http.post.assert_called_once_with(f"/group-connections/{ID}/change-number")
-    assert (str(changed.id), changed.number) == (ID, G["changed"]["number"])
+    assert (str(changed.id), changed.number, changed.code) == (ID, G["changed"]["number"], CODE)
     assert changed.expires_at.isoformat().startswith("2026-10-01T12:15")
     assert resource.delete_group_connection(ID) is None
     http.delete.assert_called_once_with(f"/group-connections/{ID}")
@@ -109,7 +98,7 @@ def test_create_sends_no_idempotency_key_and_keeps_the_quota_error_detail():
     )
     try:
         with pytest.raises(InkboxAPIError) as caught:
-            WhatsAppResource(http).create_group_connection(agent_identity_id=OWNER, sponsor_number=SPONSOR)
+            WhatsAppResource(http).create_group_connection(agent_identity_id=OWNER)
     finally:
         http.close()
     assert caught.value.status_code == 409
@@ -119,7 +108,7 @@ def test_create_sends_no_idempotency_key_and_keeps_the_quota_error_detail():
     assert len(requests) == 1
     assert requests[0].url.path == "/api/v1/whatsapp/group-connections"
     assert "idempotency-key" not in requests[0].headers
-    assert json.loads(requests[0].content) == {"agent_identity_id": OWNER, "sponsor_number": SPONSOR}
+    assert json.loads(requests[0].content) == {"agent_identity_id": OWNER}
 
 
 def test_create_and_change_number_keep_the_rate_limit_error_and_retry_after():
@@ -137,7 +126,7 @@ def test_create_and_change_number_keep_the_rate_limit_error_and_retry_after():
     resource = WhatsAppResource(http)
     try:
         for call in (
-            lambda: resource.create_group_connection(agent_identity_id=OWNER, sponsor_number=SPONSOR),
+            lambda: resource.create_group_connection(agent_identity_id=OWNER),
             lambda: resource.change_group_connection_number(ID),
         ):
             with pytest.raises(InkboxAPIError) as caught:
@@ -171,7 +160,7 @@ def test_media_upload_forwards_the_group_conversation_and_rejects_two_selectors(
     assert http.post_multipart.call_args.kwargs["params"] == {"agent_identity_id": OWNER}
     for invalid in (
         {"conversation_id": "not-a-uuid"},
-        {"conversation_id": conversation, "recipient_number": SPONSOR},
+        {"conversation_id": conversation, "recipient_number": RECIPIENT},
     ):
         with pytest.raises(ValueError):
             resource.upload_media(content=b"png", filename="a.png", **invalid)
