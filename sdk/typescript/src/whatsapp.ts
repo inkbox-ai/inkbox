@@ -793,7 +793,9 @@ export class WhatsAppResource {
    * returns the same connection. Requires an admin-scoped API key.
    * @throws {InkboxAPIError} 409 `whatsapp_identity_has_dedicated_line`, `whatsapp_group_quota_exceeded`,
    * `whatsapp_pool_unavailable` or `whatsapp_connection_busy` (retry); 403 `recipient_blocked`; 404 for an
-   * unknown agent or contact; 400 when WhatsApp is disabled or the contact has no usable phone number.
+   * unknown agent or contact; 400 when WhatsApp is disabled or the contact has no usable phone number; 429
+   * `whatsapp_group_connection_rate_limited` when the agent has used its group connection requests for the last
+   * 24 hours (10 by default; new connections and number changes count). Wait `retryAfterSeconds`.
    */
   async createGroupConnection(o: WhatsAppGroupConnectionOptions): Promise<WhatsAppGroupConnection> {
     const body = groupConnectionBody(o);
@@ -814,7 +816,9 @@ export class WhatsAppResource {
    * when the first number is already in the group as another agent. Requires an admin-scoped API key.
    * @throws {InkboxAPIError} 409 `whatsapp_group_connection_not_pending`, `whatsapp_pool_unavailable`,
    * `whatsapp_connection_busy` (retry after `Retry-After`) or `whatsapp_identity_has_dedicated_line`; 404 for an
-   * unknown connection or an agent that no longer exists; 400 when WhatsApp is disabled for the agent.
+   * unknown connection or an agent that no longer exists; 400 when WhatsApp is disabled for the agent; 429
+   * `whatsapp_group_connection_rate_limited` when the agent has used its group connection requests for the last
+   * 24 hours (each successful change counts). Wait `retryAfterSeconds`.
    */
   async changeGroupConnectionNumber(id: string): Promise<WhatsAppGroupConnection> {
     return parseWhatsAppGroupConnection(

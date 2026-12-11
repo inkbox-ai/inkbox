@@ -71,5 +71,11 @@
     "message": "This agent has reached its WhatsApp group limit.",
     "policy_key": "whatsapp.groups_per_agent_identity",
     "limit": 1
+  },
+  "rate_limit_error": {
+    "error": "whatsapp_group_connection_rate_limited",
+    "message": "This agent has reached its WhatsApp group connection request limit. Try again later.",
+    "policy_key": "whatsapp.group_connection_requests_per_agent_identity_per_24h",
+    "limit": 10
   }
 }

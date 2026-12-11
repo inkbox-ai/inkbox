@@ -122,6 +122,37 @@ def test_create_sends_no_idempotency_key_and_keeps_the_quota_error_detail():
     assert json.loads(requests[0].content) == {"agent_identity_id": OWNER, "sponsor_number": SPONSOR}
 
 
+def test_create_and_change_number_keep_the_rate_limit_error_and_retry_after():
+    requests = []
+
+    def handler(request):
+        requests.append(request)
+        return httpx.Response(429, json={"detail": G["rate_limit_error"]}, headers={"Retry-After": "3600"})
+
+    http = HttpTransport("test-only", "https://inkbox.ai/api/v1/whatsapp")
+    http._client.close()
+    http._client = httpx.Client(
+        base_url="https://inkbox.ai/api/v1/whatsapp", transport=httpx.MockTransport(handler)
+    )
+    resource = WhatsAppResource(http)
+    try:
+        for call in (
+            lambda: resource.create_group_connection(agent_identity_id=OWNER, sponsor_number=SPONSOR),
+            lambda: resource.change_group_connection_number(ID),
+        ):
+            with pytest.raises(InkboxAPIError) as caught:
+                call()
+            assert caught.value.status_code == 429
+            assert caught.value.detail == G["rate_limit_error"]
+            assert caught.value.retry_after_seconds == 3600
+    finally:
+        http.close()
+    assert [request.url.path for request in requests] == [
+        "/api/v1/whatsapp/group-connections",
+        f"/api/v1/whatsapp/group-connections/{ID}/change-number",
+    ]
+
+
 def test_media_upload_forwards_the_group_conversation_and_rejects_two_selectors():
     conversation = G["active"]["conversation_id"]
     http = MagicMock()

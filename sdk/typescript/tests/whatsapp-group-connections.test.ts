@@ -92,6 +92,22 @@ describe("WhatsApp group connections on shared numbers", () => {
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the structured rate limit error and Retry-After on create and change number", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => new Response(JSON.stringify({ detail: g.rate_limit_error }),
+      { status: 429, headers: { "content-type": "application/json", "retry-after": "3600" } })));
+    for (const call of [
+      () => resource().createGroupConnection({ agentIdentityId: owner, sponsorNumber: sponsor }),
+      () => resource().changeGroupConnectionNumber(id),
+    ]) {
+      const error = await call().catch((e) => e);
+      expect(error).toBeInstanceOf(InkboxAPIError);
+      expect(error.statusCode).toBe(429);
+      expect(error.detail).toEqual(g.rate_limit_error);
+      expect(error.retryAfterSeconds).toBe(3600);
+    }
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
+
   it("forwards a group conversation on media upload and rejects two selectors", async () => {
     const media = { id: "40000000-0000-4000-8000-000000000004", filename: "a.png", content_type: "image/png", size: 3, status: "ready", url: null };
     const conversation = g.active.conversation_id;

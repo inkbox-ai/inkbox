@@ -930,7 +930,11 @@ class WhatsAppResource:
                 ``whatsapp_group_quota_exceeded``, ``whatsapp_pool_unavailable``
                 or ``whatsapp_connection_busy`` (retry); 403 ``recipient_blocked``;
                 404 for an unknown agent or contact; 400 when WhatsApp is
-                disabled or the contact has no usable phone number.
+                disabled or the contact has no usable phone number; 429
+                ``whatsapp_group_connection_rate_limited`` when the agent has
+                used its group connection requests for the last 24 hours (10 by
+                default; new connections and number changes count). Wait
+                ``retry_after_seconds``.
         """
         if (sponsor_number is None) == (contact_id is None):
             raise ValueError("Provide exactly one of sponsor_number or contact_id")
@@ -965,7 +969,10 @@ class WhatsAppResource:
                 ``whatsapp_connection_busy`` (retry after ``Retry-After``) or
                 ``whatsapp_identity_has_dedicated_line``; 404 for an unknown
                 connection or an agent that no longer exists; 400 when
-                WhatsApp is disabled for the agent.
+                WhatsApp is disabled for the agent; 429
+                ``whatsapp_group_connection_rate_limited`` when the agent has
+                used its group connection requests for the last 24 hours (each
+                successful change counts). Wait ``retry_after_seconds``.
         """
         return WhatsAppGroupConnection._from_dict(
             self._http.post(f"/group-connections/{UUID(str(connection_id))}/change-number")

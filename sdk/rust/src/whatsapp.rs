@@ -927,8 +927,11 @@ impl WhatsAppResource {
     /// Errors include 409 `whatsapp_identity_has_dedicated_line`,
     /// `whatsapp_group_quota_exceeded`, `whatsapp_pool_unavailable` or
     /// `whatsapp_connection_busy` (retry), 403 `recipient_blocked`, 404 for an
-    /// unknown agent or contact, and 400 when WhatsApp is disabled or the contact
-    /// has no usable phone number.
+    /// unknown agent or contact, 400 when WhatsApp is disabled or the contact
+    /// has no usable phone number, and 429 `whatsapp_group_connection_rate_limited`
+    /// when the agent has used its group connection requests for the last 24 hours
+    /// (10 by default; new connections and number changes count). Wait
+    /// [`InkboxError::retry_after_seconds`].
     pub fn create_group_connection(
         &self,
         agent_identity_id: &Uuid,
@@ -978,8 +981,10 @@ impl WhatsAppResource {
     /// Errors include 409 `whatsapp_group_connection_not_pending`,
     /// `whatsapp_pool_unavailable`, `whatsapp_connection_busy` (retry after
     /// `Retry-After`) or `whatsapp_identity_has_dedicated_line`, 404 for an unknown
-    /// connection or an agent that no longer exists, and 400 when WhatsApp is
-    /// disabled for the agent.
+    /// connection or an agent that no longer exists, 400 when WhatsApp is
+    /// disabled for the agent, and 429 `whatsapp_group_connection_rate_limited`
+    /// when the agent has used its group connection requests for the last 24 hours
+    /// (each successful change counts). Wait [`InkboxError::retry_after_seconds`].
     pub fn change_group_connection_number(&self, id: &Uuid) -> Result<WhatsAppGroupConnection> {
         Ok(serde_json::from_value(self.http.post(
             &format!("/group-connections/{id}/change-number"),

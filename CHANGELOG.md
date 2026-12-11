@@ -18,6 +18,7 @@
 - Additive: existing methods, commands and types are unchanged, and groups on dedicated numbers work as before.
 - Group connections can be created, changed and removed only with an admin-scoped API key or from the Console; agent-scoped keys are rejected.
 - Each agent can have one group on shared numbers by default; a request beyond the limit returns `409 whatsapp_group_quota_exceeded` with the `limit`. An agent with a dedicated number gets `409 whatsapp_identity_has_dedicated_line`: add its own number to the group instead. Changing the number can return `409 whatsapp_connection_busy` with `Retry-After`: retry.
+- Each agent can be given 10 shared numbers for group connections in any 24 hours by default. Every new connection and every successful number change counts; asking again for a connection that is still pending does not. Past the limit, requesting a connection or changing the number returns `429 whatsapp_group_connection_rate_limited` with the `limit` and `Retry-After` (Python `retry_after_seconds`, TypeScript `retryAfterSeconds`, Rust `retry_after_seconds()`).
 - Group connection requests take no idempotency key. Asking again for the same agent and sponsor while a connection is pending returns that connection.
 - The SDKs reject a request that names both or neither of the sponsor number and contact ID, and a sponsor number that is not E.164, before sending anything. Rust makes the choice with the `WhatsAppGroupSponsor` enum.
 - These methods and commands need an API version that supports group connections; an earlier one answers 404.

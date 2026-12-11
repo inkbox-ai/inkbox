@@ -1975,7 +1975,10 @@ Changing the number can return `409 whatsapp_connection_busy`: retry after
 conversation ID (`conversation_id=` / `conversationId` /
 `inkbox whatsapp upload-media --conversation-id <id>`) instead of a recipient
 number. One group per agent by default
-(`409 whatsapp_group_quota_exceeded`). Rust names the sponsor with
+(`409 whatsapp_group_quota_exceeded`). Each agent can be given 10 shared numbers
+per 24 hours by default: new connections and number changes both count, and past
+that both return `429 whatsapp_group_connection_rate_limited` with `Retry-After`.
+Rust names the sponsor with
 `WhatsAppGroupSponsor::Number` or `WhatsAppGroupSponsor::ContactId`.
 
 All group participants must have known phone numbers (`unresolved_participant_count`

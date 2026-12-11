@@ -176,6 +176,53 @@ fn list_without_a_filter_and_released_rows_and_quota_errors_are_readable() {
     quota.assert_hits(1);
 }
 #[test]
+fn create_and_change_number_keep_the_rate_limit_error_and_retry_after() {
+    let f = fixture();
+    let server = MockServer::start();
+    let owner = uuid(&f["identity_id"]);
+    let id = uuid(&f["pending"]["id"]);
+    let limited = server.mock(|when, then| {
+        when.method(POST)
+            .path_contains("/api/v1/whatsapp/group-connections");
+        then.status(429)
+            .header("Retry-After", "3600")
+            .json_body(json!({"detail": f["rate_limit_error"]}));
+    });
+    let c = client(&server);
+    let errors = [
+        c.whatsapp()
+            .create_group_connection(
+                &owner,
+                &WhatsAppGroupSponsor::Number(f["sponsor_number"].as_str().unwrap().into()),
+            )
+            .unwrap_err(),
+        c.whatsapp()
+            .change_group_connection_number(&id)
+            .unwrap_err(),
+    ];
+    for error in errors {
+        assert_eq!(error.retry_after_seconds(), Some(3600));
+        match error {
+            InkboxError::Api {
+                status_code,
+                detail,
+                ..
+            } => {
+                assert_eq!(status_code, 429);
+                let detail = detail.as_object().unwrap();
+                assert_eq!(detail["error"], "whatsapp_group_connection_rate_limited");
+                assert_eq!(
+                    detail["policy_key"],
+                    "whatsapp.group_connection_requests_per_agent_identity_per_24h"
+                );
+                assert_eq!(detail["limit"], 10);
+            }
+            other => panic!("unexpected error: {other}"),
+        }
+    }
+    limited.assert_hits(2);
+}
+#[test]
 fn media_upload_forwards_the_group_conversation() {
     let f = fixture();
     let server = MockServer::start();

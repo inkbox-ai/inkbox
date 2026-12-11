@@ -1570,6 +1570,10 @@ group limit; the response carries `limit`), `409 whatsapp_identity_has_dedicated
 (add the agent's own number to the group instead), `409 whatsapp_pool_unavailable`
 (no shared number, or no other number, is available), `409 whatsapp_connection_busy`
 (the connection is changing; retry after the `Retry-After` header),
+`429 whatsapp_group_connection_rate_limited` (the agent has used its group connection
+requests for the last 24 hours, 10 by default; new connections and number changes
+both count, asking again for a pending connection does not; retry after the
+`Retry-After` header),
 `403 recipient_blocked` (contact rules block the sponsor), and
 `409 whatsapp_group_connection_not_pending` when changing the number of a
 connection that is no longer pending. Changing the number can also return
