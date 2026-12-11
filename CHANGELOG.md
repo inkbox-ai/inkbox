@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.7.53
+
+### Added
+
+- WhatsApp groups on shared numbers. An agent without a dedicated number can join a group through a group connection: request one for the agent and a sponsor (a phone number or a saved contact), get back a shared `number` and a 10-minute deadline, add that number to the group in WhatsApp and have the sponsor post a message there. The connection is `pending` until that message arrives, then `active` with the group's `conversation_id` and `group_name`; from then on the group works like any other group conversation for that agent. Nothing is sent when a connection is requested.
+- A group connection reports `id`, `agent_identity_id`, `organization_id`, `sponsor_number`, `number`, `status` (`pending`, `active` or `released`), `release_reason` (`expired`, `disconnected`, `agent_disabled` or `account_unavailable`), `expires_at`, `conversation_id`, `group_name`, `linked_at`, `released_at`, `created_at` and `updated_at`.
+- Changing the number of a pending connection offers a different shared number and restarts the 10 minutes, for a number that is already in the group as another agent. Deleting a connection disconnects the agent from the group or cancels a pending request; the shared number stays a member of the WhatsApp group.
+- Python: `WhatsAppGroupConnection`, and `client.whatsapp.create_group_connection(agent_identity_id=, sponsor_number= | contact_id=)`, `get_group_connection(id)`, `list_group_connections(agent_identity_id=)`, `change_group_connection_number(id)` and `delete_group_connection(id)`.
+- TypeScript: `WhatsAppGroupConnection` and `WhatsAppGroupConnectionOptions`, and `client.whatsapp.createGroupConnection({ agentIdentityId, sponsorNumber | contactId })`, `getGroupConnection(id)`, `listGroupConnections({ agentIdentityId })`, `changeGroupConnectionNumber(id)` and `deleteGroupConnection(id)`.
+- Rust: `WhatsAppGroupConnection` and `WhatsAppGroupSponsor` (`Number` or `ContactId`), and `client.whatsapp().create_group_connection(&agent_identity_id, &sponsor)`, `get_group_connection(&id)`, `list_group_connections(Option<&Uuid>)`, `change_group_connection_number(&id)` and `delete_group_connection(&id)`.
+- CLI: `inkbox whatsapp group-connect -i <handle> --sponsor <number> | --contact-id <id>`, `get-group-connection <connection-id>`, `group-connections [-i <handle>]`, `change-group-number <connection-id>` and `delete-group-connection <connection-id>` (alias `group-disconnect`).
+
+### Compatibility
+
+- Additive: existing methods, commands and types are unchanged, and groups on dedicated numbers work as before.
+- Every group connection method and command needs an admin-scoped API key. An agent-scoped key cannot create, change or delete group connections, so an agent cannot add itself to a group or remove itself from one.
+- Each agent can have one group on shared numbers by default; a request beyond the limit returns `409 whatsapp_group_quota_exceeded` with the `limit`. An agent with a dedicated number gets `409 whatsapp_identity_has_dedicated_line`: add its own number to the group instead.
+- Group connection requests take no idempotency key. Asking again for the same agent and sponsor while a connection is pending returns that connection.
+- The SDKs reject a request that names both or neither of the sponsor number and contact ID, and a sponsor number that is not E.164, before sending anything. Rust makes the choice with the `WhatsAppGroupSponsor` enum.
+- These methods and commands need an API version that supports group connections; an earlier one answers 404.
+
 ## 0.7.52
 
 ### Added
