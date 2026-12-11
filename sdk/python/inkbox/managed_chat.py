@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ast
 import asyncio
+import contextvars
 import hashlib
 import json
 import mimetypes
@@ -18,6 +19,26 @@ from pathlib import Path
 from ._file_lock import lock_file
 
 TERMINAL = {"succeeded", "failed", "cancelled", "interrupted", "outcome_unknown"}
+STAGES = frozenset({"tool_running", "approval_resolving", "awaiting_model", "transcript_fence"})
+# Holds a per-run mutable cell, so stages set inside the run's task reach the runner.
+_stage = contextvars.ContextVar("inkbox_managed_chat_stage", default=None)
+
+
+class TranscriptUnconfirmed(Exception):
+    """The reply was produced, but its persistence in the native transcript was not confirmed.
+
+    Raise it from a run to record ``outcome_unknown`` with error code
+    ``transcript_unconfirmed`` instead of ``execution_interrupted``.
+    """
+
+
+def set_stage(stage: str) -> None:
+    """Record the current run's stage; it is reported if the run ends with an unknown outcome."""
+    if stage not in STAGES:
+        raise ValueError("Invalid run stage")
+    cell = _stage.get()
+    if cell is not None:
+        cell["stage"] = stage
 
 
 def failure_code(value):
@@ -601,6 +622,7 @@ class ChatRuntime:
                     "data": {"id": identifier, "status": "running", "terminal": False},
                 },
             )
+            _stage.set({})
             operation = asyncio.create_task(self.run(spec, emit, ask))
             try:
                 result = await asyncio.wait_for(
@@ -642,7 +664,7 @@ class ChatRuntime:
                 native_session_id=result.get("session_id"),
                 finished_unix_ms=milliseconds(),
             )
-        except BaseException:  # noqa: BLE001 - Interruption must retain an uncertain receipt.
+        except BaseException as error:  # noqa: BLE001 - Interruption must retain an uncertain receipt.
             try:
                 await self.cancel(spec["session_id"])
             except Exception:  # noqa: BLE001, S110 - Keep the uncertain outcome when cancellation fails.
@@ -650,10 +672,14 @@ class ChatRuntime:
             receipt = self.journal.get(identifier)
             receipt.update(
                 state="outcome_unknown",
-                error_code="execution_interrupted",
+                error_code="transcript_unconfirmed"
+                if isinstance(error, TranscriptUnconfirmed)
+                else "execution_interrupted",
                 finished_unix_ms=milliseconds(),
                 children_complete=False,
             )
+            if (cell := _stage.get()) and "stage" in cell:
+                receipt["stage"] = cell["stage"]
             if self.settled:
                 try:
                     receipt["children_complete"] = await self.settled(

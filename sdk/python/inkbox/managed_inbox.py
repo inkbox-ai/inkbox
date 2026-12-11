@@ -8,11 +8,15 @@ Every dispatched delivery ends in one of three outcomes:
 - unknown: the process vanished or the turn ended without a classified error,
   so its external effects cannot be established. The delivery stays unsettled,
   holding its conversation, until it is reviewed after the execution stops.
+
+A dispatch that the agent never accepted can instead be deferred: the delivery
+returns to pending and is claimed again once its retry delay has passed.
 """
 from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
 import re
 import sqlite3
@@ -33,9 +37,11 @@ FAILURE_CODES = frozenset({
     'model_quota_exceeded',
     'model_auth_failed',
     'model_unavailable',
+    'native_dispatch_failed',
 })
 # Failures a later completed agent turn clears; a sender rejection stays until it is replaced.
-_RECOVERABLE = ('model_quota_exceeded', 'model_auth_failed', 'model_unavailable')
+_RECOVERABLE = ('model_quota_exceeded', 'model_auth_failed', 'model_unavailable', 'native_dispatch_failed')
+MAX_DIAGNOSTICS_BYTES = 4096
 
 
 class InboxError(ValueError):
@@ -85,7 +91,8 @@ class ManagedInbox:
             columns = {row[1] for row in self.db.execute('PRAGMA table_info(deliveries)')}
             if 'owner_id' not in columns:
                 self.db.execute('ALTER TABLE deliveries ADD COLUMN owner_id TEXT')
-            for name, kind in (('boot_id', 'TEXT'), ('settled_at', 'REAL'), ('failure_code', 'TEXT'), ('agent_turn', 'INTEGER')):
+            for name, kind in (('boot_id', 'TEXT'), ('settled_at', 'REAL'), ('failure_code', 'TEXT'), ('agent_turn', 'INTEGER'),
+                               ('attempts', 'INTEGER NOT NULL DEFAULT 0'), ('not_before', 'REAL'), ('diagnostics', 'TEXT')):
                 if name not in columns:
                     self.db.execute(f'ALTER TABLE deliveries ADD COLUMN {name} {kind}')
             self.db.execute("UPDATE deliveries SET boot_id=? WHERE boot_id IS NULL AND state!='completed'", (boot_id(),))
@@ -162,9 +169,10 @@ class ManagedInbox:
             return self.receipt(metadata['event_id'], receipt, 'pending')
 
     def claim(self, *, protocol_only: bool = False) -> tuple[str, dict] | None:
+        """Claim the oldest pending delivery that is due, or return None."""
         with self.transaction():
-            row = self.db.execute("SELECT d.event_id,d.payload FROM deliveries d WHERE d.activation=? AND d.state='pending' AND json_extract(d.payload, '$.hosted_delivery.starts_agent')=? AND (json_extract(d.payload, '$.hosted_delivery.starts_agent')=0 OR NOT EXISTS(SELECT 1 FROM deliveries busy WHERE busy.activation=d.activation AND busy.state IN ('dispatching','unknown') AND busy.settled_at IS NULL AND json_extract(busy.payload,'$.companion.scope_id')=json_extract(d.payload,'$.companion.scope_id'))) ORDER BY d.received,d.event_id LIMIT 1",
-                                  (self.activation_id, not protocol_only)).fetchone()
+            row = self.db.execute("SELECT d.event_id,d.payload FROM deliveries d WHERE d.activation=? AND d.state='pending' AND (d.not_before IS NULL OR d.not_before<=?) AND json_extract(d.payload, '$.hosted_delivery.starts_agent')=? AND (json_extract(d.payload, '$.hosted_delivery.starts_agent')=0 OR NOT EXISTS(SELECT 1 FROM deliveries busy WHERE busy.activation=d.activation AND busy.state IN ('dispatching','unknown') AND busy.settled_at IS NULL AND json_extract(busy.payload,'$.companion.scope_id')=json_extract(d.payload,'$.companion.scope_id'))) ORDER BY d.received,d.event_id LIMIT 1",
+                                  (self.activation_id, time.time(), not protocol_only)).fetchone()
             if row is None:
                 return None
             self.db.execute("UPDATE deliveries SET state='dispatching',boot_id=?,owner_id=? WHERE activation=? AND event_id=?",
@@ -172,27 +180,52 @@ class ManagedInbox:
             return row[0], json.loads(row[1])
 
     def finish(self, event_id: str, *, completed: bool, failure: str | None = None,
-               agent_turn: bool | None = None) -> bool:
+               agent_turn: bool | None = None, diagnostics: dict | None = None) -> bool:
         """Record a dispatched delivery's outcome.
 
         Pass ``failure`` (one of ``FAILURE_CODES``, only with ``completed=False``)
         when the turn ended with a known error; otherwise ``completed=False``
         leaves the outcome unknown. ``agent_turn`` says whether the delivery ran an
         agent turn; by default it is inferred from the envelope (``starts_agent``
-        and no companion handoff).
+        and no companion handoff). ``diagnostics`` replaces the stored diagnostics
+        when given.
         """
         if type(completed) is not bool or (failure is not None and (
                 completed or type(failure) is not str or failure not in FAILURE_CODES)) or (
                 agent_turn is not None and type(agent_turn) is not bool):
             raise InboxError('Invalid delivery outcome')
+        details = encode_diagnostics(diagnostics)
         now, drop = time.time(), completed or failure is not None
         with self.transaction():
             # SET reads the pre-update payload, so agent_turn survives the payload drop.
-            row = self.db.execute("UPDATE deliveries SET state=?,finished=?,settled_at=?,failure_code=?,agent_turn=COALESCE(?,json_extract(payload,'$.hosted_delivery.starts_agent')=1 AND json_extract(payload,'$.companion') IS NULL),payload=CASE WHEN ? THEN NULL ELSE payload END,bytes=CASE WHEN ? THEN 0 ELSE bytes END WHERE activation=? AND event_id=? AND state='dispatching'",
+            row = self.db.execute("UPDATE deliveries SET state=?,finished=?,settled_at=?,failure_code=?,agent_turn=COALESCE(?,json_extract(payload,'$.hosted_delivery.starts_agent')=1 AND json_extract(payload,'$.companion') IS NULL),payload=CASE WHEN ? THEN NULL ELSE payload END,bytes=CASE WHEN ? THEN 0 ELSE bytes END,not_before=NULL,diagnostics=COALESCE(?,diagnostics) WHERE activation=? AND event_id=? AND state='dispatching'",
                                   ('completed' if completed else 'unknown', now, now if failure else None, failure,
-                                   None if agent_turn is None else int(agent_turn), drop, drop,
+                                   None if agent_turn is None else int(agent_turn), drop, drop, details,
                                    self.activation_id, event_id))
             return row.rowcount == 1
+
+    def defer(self, event_id: str, *, delay_seconds: float, diagnostics: dict | None = None) -> int:
+        """Return a claimed delivery to pending, not claimable for ``delay_seconds``.
+
+        Increments and returns the delivery's attempt count. ``diagnostics``
+        replaces the stored diagnostics when given.
+        """
+        if type(delay_seconds) not in (int, float) or not math.isfinite(delay_seconds) or delay_seconds < 0:
+            raise InboxError('Invalid retry delay')
+        details = encode_diagnostics(diagnostics)
+        with self.transaction():
+            updated = self.db.execute("UPDATE deliveries SET state='pending',attempts=attempts+1,not_before=?,diagnostics=COALESCE(?,diagnostics) WHERE activation=? AND event_id=? AND state='dispatching'",
+                                      (time.time() + delay_seconds, details, self.activation_id, event_id))
+            if updated.rowcount != 1:
+                raise InboxError('Only in-flight deliveries may be deferred')
+            return self.db.execute('SELECT attempts FROM deliveries WHERE activation=? AND event_id=?',
+                                   (self.activation_id, event_id)).fetchone()[0]
+
+    def diagnostics(self, event_id: str) -> dict | None:
+        """The diagnostics last stored for a delivery, or None."""
+        row = self.db.execute('SELECT diagnostics FROM deliveries WHERE activation=? AND event_id=?',
+                              (self.activation_id, event_id)).fetchone()
+        return json.loads(row[0]) if row and row[0] is not None else None
 
     def latest_failure(self) -> dict | None:
         """The most recent failed delivery still in effect, or None.
@@ -253,6 +286,20 @@ class ManagedInbox:
     def receipt(self, event_id: str, receipt: str, state: str) -> dict:
         return {'version': 1, 'activation_id': self.activation_id, 'event_id': event_id,
                 'receipt_id': receipt, 'state': state if state in {'completed', 'unknown'} else 'accepted'}
+
+
+def encode_diagnostics(value: dict | None) -> str | None:
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise InboxError('Diagnostics must be a JSON object')
+    try:
+        encoded = json.dumps(value, sort_keys=True, separators=(',', ':'), allow_nan=False, ensure_ascii=False)
+    except (TypeError, ValueError) as error:
+        raise InboxError('Diagnostics must be a JSON object') from error
+    if len(encoded.encode()) > MAX_DIAGNOSTICS_BYTES:
+        raise InboxError('Diagnostics exceed size limit')
+    return encoded
 
 
 def boot_id():

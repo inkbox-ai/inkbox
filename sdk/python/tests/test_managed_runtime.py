@@ -10,8 +10,9 @@ import sqlite3
 
 import pytest
 
-from inkbox.managed_chat import ChatRuntime, Journal
-from inkbox.managed_inbox import InboxError, ManagedInbox
+from inkbox import managed_chat
+from inkbox.managed_chat import ChatRuntime, Journal, TranscriptUnconfirmed
+from inkbox.managed_inbox import MAX_DIAGNOSTICS_BYTES, InboxError, ManagedInbox
 
 
 def event(activation, number=1, scope=None):
@@ -279,6 +280,112 @@ def test_inbox_adds_failure_column_to_existing_file_in_place(tmp_path):
         inbox.close()
 
 
+def test_inbox_upgrades_existing_file_with_retry_columns(tmp_path):
+    activation, path = str(uuid4()), tmp_path / "inbox.sqlite"
+    previous = sqlite3.connect(path)
+    previous.executescript("""
+        CREATE TABLE deliveries (
+            activation TEXT NOT NULL, event_id TEXT NOT NULL, receipt TEXT NOT NULL UNIQUE,
+            digest TEXT NOT NULL, payload TEXT, bytes INTEGER NOT NULL,
+            state TEXT NOT NULL CHECK(state IN ('pending','dispatching','completed','unknown')),
+            received REAL NOT NULL, finished REAL, owner_id TEXT, boot_id TEXT, settled_at REAL,
+            failure_code TEXT, agent_turn INTEGER,
+            PRIMARY KEY(activation,event_id)
+        );
+        CREATE INDEX deliveries_pending ON deliveries(activation,state,received);
+    """)
+    envelope = event(activation)
+    previous.execute("INSERT INTO deliveries(activation,event_id,receipt,digest,payload,bytes,state,received) VALUES(?,?,?,?,?,?,'pending',?)",
+                     (activation, envelope["id"], "receipt", "digest", json.dumps(envelope), 1, time.time()))
+    previous.commit()
+    previous.close()
+    os.chmod(path, 0o600)
+    inbox = ManagedInbox(path, activation)
+    try:
+        assert inbox.db.execute("SELECT attempts,not_before,diagnostics FROM deliveries").fetchone() == (0, None, None)
+        assert inbox.claim() == (envelope["id"], envelope)
+        assert inbox.finish(envelope["id"], completed=False, failure="native_dispatch_failed")
+        assert inbox.latest_failure()["code"] == "native_dispatch_failed"
+    finally:
+        inbox.close()
+    ManagedInbox(path, activation).close()
+
+
+def test_inbox_defer_returns_delivery_to_pending_until_due(tmp_path, monkeypatch):
+    activation, path = str(uuid4()), tmp_path / "inbox.sqlite"
+    now = [1000.0]
+    monkeypatch.setattr("inkbox.managed_inbox.time.time", lambda: now[0])
+    inbox = ManagedInbox(path, activation)
+    try:
+        inbox.accept(event(activation, 1))
+        inbox.accept(event(activation, 2))
+        first, _ = inbox.claim()
+        assert inbox.defer(first, delay_seconds=30, diagnostics={"error": "starting"}) == 1
+        assert inbox.diagnostics(first) == {"error": "starting"}
+        assert inbox.summary()["pending"] == 2
+        second, _ = inbox.claim()
+        assert second != first
+        assert inbox.claim() is None
+        now[0] += 30
+        assert inbox.claim()[0] == first
+        assert inbox.defer(first, delay_seconds=0) == 2
+        assert inbox.diagnostics(first) == {"error": "starting"}
+    finally:
+        inbox.close()
+    inbox = ManagedInbox(path, activation)
+    try:
+        assert inbox.claim()[0] == first
+        with pytest.raises(InboxError):
+            inbox.defer(event(activation, 3)["id"], delay_seconds=1)
+        for delay in (-1, float("nan"), float("inf"), True, "1"):
+            with pytest.raises(InboxError):
+                inbox.defer(first, delay_seconds=delay)
+        assert inbox.summary()["in_flight"] == 1
+    finally:
+        inbox.close()
+
+
+def test_inbox_rejects_diagnostics_over_the_size_limit(tmp_path):
+    activation = str(uuid4())
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        inbox.accept(event(activation))
+        identifier, _ = inbox.claim()
+        fits = {"m": "x" * (MAX_DIAGNOSTICS_BYTES - len('{"m":""}'))}
+        too_large = {"m": "x" * (MAX_DIAGNOSTICS_BYTES - len('{"m":""}') + 1)}
+        for invalid in (too_large, {"m": "\u00e9" * MAX_DIAGNOSTICS_BYTES}, ["list"], {"m": float("nan")}, {"m": object()}):
+            with pytest.raises(ValueError):
+                inbox.defer(identifier, delay_seconds=1, diagnostics=invalid)
+            with pytest.raises(ValueError):
+                inbox.finish(identifier, completed=False, diagnostics=invalid)
+        assert inbox.diagnostics(identifier) is None
+        assert inbox.summary()["in_flight"] == 1
+        assert inbox.defer(identifier, delay_seconds=0, diagnostics=fits) == 1
+        assert inbox.diagnostics(identifier) == fits
+    finally:
+        inbox.close()
+
+
+def test_inbox_finish_stores_diagnostics(tmp_path):
+    activation = str(uuid4())
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        inbox.accept(event(activation, 1))
+        inbox.accept(event(activation, 2))
+        failed, _ = inbox.claim()
+        assert inbox.finish(failed, completed=False, failure="native_dispatch_failed",
+                            diagnostics={"error_type": "RuntimeError", "attempts": 5})
+        assert inbox.diagnostics(failed) == {"error_type": "RuntimeError", "attempts": 5}
+        assert inbox.db.execute("SELECT payload,settled_at IS NOT NULL FROM deliveries WHERE event_id=?",
+                                (failed,)).fetchone() == (None, 1)
+        completed, _ = inbox.claim()
+        assert inbox.finish(completed, completed=True)
+        assert inbox.diagnostics(completed) is None
+        assert inbox.diagnostics("evt_missing") is None
+    finally:
+        inbox.close()
+
+
 def test_chat_journal_does_not_replay_after_restart(tmp_path):
     path = tmp_path / "chat.sqlite"
     original = spec()
@@ -350,6 +457,85 @@ def test_late_approval_cannot_revive_uncertain_execution(tmp_path):
         finally:
             await runtime.close()
     asyncio.run(scenario())
+
+
+def run_failing_turn(tmp_path, run):
+    cancelled = []
+    async def scenario():
+        async def cancel(session):
+            cancelled.append(session)
+        runtime = ChatRuntime(tmp_path / "chat.sqlite", "owner", run, cancel)
+        try:
+            await runtime.control({"action": "chat_start", "spec": spec()})
+            await asyncio.gather(*list(runtime.tasks.values()), return_exceptions=True)
+            return runtime.journal.get("turn")
+        finally:
+            await runtime.close()
+    return asyncio.run(scenario()), cancelled
+
+
+def test_unconfirmed_transcript_is_recorded_with_its_own_code_and_stage(tmp_path):
+    async def run(value, emit, ask):
+        emit("message.delta", {"text": "Example response"})
+        managed_chat.set_stage("transcript_fence")
+        raise TranscriptUnconfirmed()
+    receipt, _ = run_failing_turn(tmp_path, run)
+    assert not issubclass(TranscriptUnconfirmed, TimeoutError)
+    assert receipt["state"] == "outcome_unknown"
+    assert receipt["error_code"] == "transcript_unconfirmed"
+    assert receipt["stage"] == "transcript_fence"
+
+
+def test_plain_timeout_from_a_run_is_still_an_interruption(tmp_path):
+    async def run(value, emit, ask):
+        raise TimeoutError()
+    receipt, cancelled = run_failing_turn(tmp_path, run)
+    assert receipt["state"] == "outcome_unknown"
+    assert receipt["error_code"] == "execution_interrupted"
+    assert "stage" not in receipt
+    assert cancelled
+
+
+def test_interrupted_receipt_reports_the_latest_stage_from_child_tasks(tmp_path):
+    async def run(value, emit, ask):
+        managed_chat.set_stage("awaiting_model")
+        await asyncio.create_task(asyncio.to_thread(managed_chat.set_stage, "tool_running"))
+        raise RuntimeError("synthetic transport failure")
+    receipt, _ = run_failing_turn(tmp_path, run)
+    assert receipt["error_code"] == "execution_interrupted"
+    assert receipt["stage"] == "tool_running"
+
+
+def test_stage_does_not_leak_between_runs(tmp_path):
+    async def scenario():
+        async def run(value, emit, ask):
+            if value["run_id"] == "first":
+                managed_chat.set_stage("approval_resolving")
+            raise RuntimeError("synthetic transport failure")
+        async def cancel(_):
+            pass
+        runtime = ChatRuntime(tmp_path / "chat.sqlite", "owner", run, cancel, settled=lambda _: asyncio.sleep(0, True))
+        try:
+            for identifier in ("first", "second"):
+                await runtime.control({"action": "chat_start", "spec": spec(identifier)})
+                await asyncio.gather(*list(runtime.tasks.values()))
+            return runtime.journal.get("first"), runtime.journal.get("second")
+        finally:
+            await runtime.close()
+    first, second = asyncio.run(scenario())
+    assert first["stage"] == "approval_resolving"
+    assert second["state"] == "outcome_unknown" and "stage" not in second
+
+
+@pytest.mark.parametrize("stage", ["", "running", "TOOL_RUNNING", None, 1])
+def test_set_stage_rejects_unknown_stages(stage):
+    with pytest.raises(ValueError):
+        managed_chat.set_stage(stage)
+
+
+def test_set_stage_outside_a_run_is_ignored():
+    for stage in sorted(managed_chat.STAGES):
+        managed_chat.set_stage(stage)
 
 
 @pytest.mark.parametrize('kind', ['chat', 'inbox'])
