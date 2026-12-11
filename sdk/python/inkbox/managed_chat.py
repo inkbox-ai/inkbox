@@ -104,6 +104,9 @@ def validate_answer(request, response):
         ):
             raise ValueError("Invalid approval decision")
         return
+    # A question nobody can answer is cancelled, and the agent proceeds on its own.
+    if response == {"kind": "question", "cancelled": True}:
+        return
     if set(response) != {"kind", "answers"} or not isinstance(
         response["answers"], dict
     ):

@@ -590,3 +590,17 @@ def test_failure_code_reads_native_status_messages():
     assert failure_code({"message": "unexpected status 403 Forbidden: model key invalid" + url}) == "model_key_invalid"
     assert failure_code({"message": "unexpected status 429 Too Many Requests: model_rate_limited" + url}) == "model_rate_limited"
     assert failure_code({"message": "unexpected status 403 Forbidden: access denied" + url}) is None
+
+
+def test_question_answers_accept_an_exact_cancellation():
+    from inkbox.managed_chat import validate_answer
+
+    question = {"kind": "question", "fields": [{"id": "0", "label": "Which?", "required": True, "type": "text"}]}
+    validate_answer(question, {"kind": "question", "cancelled": True})
+    for response in (
+        {"kind": "question", "cancelled": False},
+        {"kind": "question", "cancelled": True, "answers": {}},
+        {"kind": "approval", "cancelled": True},
+    ):
+        with pytest.raises(ValueError):
+            validate_answer(question, response)

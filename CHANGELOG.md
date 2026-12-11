@@ -9,6 +9,7 @@
 - Python: `native_dispatch_failed` in `inkbox.managed_inbox.FAILURE_CODES`, for a delivery the agent never accepted. Like the model failures, a later completed agent turn clears it from `latest_failure()`.
 - Python: `inkbox.managed_chat.TranscriptUnconfirmed`. A run that raises it ends `outcome_unknown` with error code `transcript_unconfirmed` instead of `execution_interrupted`. It does not subclass `TimeoutError`, so a run's own `TimeoutError` is still recorded as before.
 - Python: `inkbox.managed_chat.set_stage(stage)` records what the current run is doing: `tool_running`, `approval_resolving`, `awaiting_model` or `transcript_fence`. Any other value raises `ValueError`. When a run ends `outcome_unknown`, its receipt includes the last stage as `stage`; the field is absent when no stage was set. Outside a run the call has no effect.
+- Python: a managed chat question can be answered with exactly `{"kind": "question", "cancelled": True}`. The waiting run receives a cancelled answer and continues without one.
 
 ### Compatibility
 
