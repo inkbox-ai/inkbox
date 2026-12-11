@@ -1985,9 +1985,9 @@ the selected receipt version. Reaction notifications are not new text-reply turn
 Typing and read receipts are supported for eligible direct conversations. WhatsApp calls are not supported.
 
 Groups on shared numbers: an agent without a dedicated number joins a group through
-a group connection. Only a person in the console or an admin-scoped API key can
-create, change, or delete one; an agent cannot create or remove its own group
-connections, so with an agent-scoped key ask a human admin instead of trying.
+a group connection. Group connections can be created, changed and removed only
+with an admin-scoped API key or from the Console; agent-scoped keys are rejected,
+so with an agent-scoped key ask a human admin instead of trying.
 `create_group_connection` / `createGroupConnection` / `inkbox whatsapp group-connect`
 takes the agent and a sponsor (one E.164 number or a saved contact ID), sends
 nothing, and returns a shared `number` with a 10-minute `expires_at` / `expiresAt`.
@@ -2000,7 +2000,12 @@ have the sponsor post again. `change_group_connection_number` /
 different number while pending, for a number already in that group as another agent.
 `delete_group_connection` / `deleteGroupConnection` /
 `inkbox whatsapp delete-group-connection` disconnects the agent; the shared number
-stays in the WhatsApp group. One group per agent by default
+stays in the WhatsApp group. Deleting a connection that already ended returns `404`.
+Changing the number can return `409 whatsapp_connection_busy`: retry after
+`Retry-After`. To send an attachment to the group, upload it with the group's
+conversation ID (`conversation_id=` / `conversationId` /
+`inkbox whatsapp upload-media --conversation-id <id>`) instead of a recipient
+number. One group per agent by default
 (`409 whatsapp_group_quota_exceeded`). Rust names the sponsor with
 `WhatsAppGroupSponsor::Number` or `WhatsAppGroupSponsor::ContactId`.
 

@@ -120,3 +120,43 @@ def test_create_sends_no_idempotency_key_and_keeps_the_quota_error_detail():
     assert requests[0].url.path == "/api/v1/whatsapp/group-connections"
     assert "idempotency-key" not in requests[0].headers
     assert json.loads(requests[0].content) == {"agent_identity_id": OWNER, "sponsor_number": SPONSOR}
+
+
+def test_media_upload_forwards_the_group_conversation_and_rejects_two_selectors():
+    conversation = G["active"]["conversation_id"]
+    http = MagicMock()
+    http.post_multipart.return_value = {
+        "id": "40000000-0000-4000-8000-000000000004", "filename": "a.png",
+        "content_type": "image/png", "size": 3, "status": "ready", "url": None,
+    }
+    resource = WhatsAppResource(http)
+    resource.upload_media(content=b"png", filename="a.png", agent_identity_id=OWNER, conversation_id=conversation)
+    assert http.post_multipart.call_args.kwargs["params"] == {
+        "agent_identity_id": OWNER, "conversation_id": conversation,
+    }
+    resource.upload_media(content=b"png", filename="a.png", agent_identity_id=OWNER, conversation_id=UUID(conversation))
+    assert http.post_multipart.call_args.kwargs["params"]["conversation_id"] == conversation
+    resource.upload_media(content=b"png", filename="a.png", agent_identity_id=OWNER)
+    assert http.post_multipart.call_args.kwargs["params"] == {"agent_identity_id": OWNER}
+    for invalid in (
+        {"conversation_id": "not-a-uuid"},
+        {"conversation_id": conversation, "recipient_number": SPONSOR},
+    ):
+        with pytest.raises(ValueError):
+            resource.upload_media(content=b"png", filename="a.png", **invalid)
+    assert http.post_multipart.call_count == 3
+
+
+def test_identity_media_upload_forwards_the_group_conversation():
+    from inkbox.agent_identity import AgentIdentity
+
+    conversation = G["active"]["conversation_id"]
+    inkbox = MagicMock()
+    identity = AgentIdentity.__new__(AgentIdentity)
+    identity._inkbox = inkbox
+    identity._data = MagicMock(id=UUID(OWNER))
+    identity.upload_whatsapp_media(content=b"png", filename="a.png", conversation_id=conversation)
+    inkbox.whatsapp.upload_media.assert_called_once_with(
+        content=b"png", filename="a.png", content_type=None, agent_identity_id=identity.id,
+        recipient_number=None, conversation_id=conversation,
+    )

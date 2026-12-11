@@ -175,3 +175,51 @@ fn list_without_a_filter_and_released_rows_and_quota_errors_are_readable() {
     all.assert();
     quota.assert_hits(1);
 }
+#[test]
+fn media_upload_forwards_the_group_conversation() {
+    let f = fixture();
+    let server = MockServer::start();
+    let owner = uuid(&f["identity_id"]);
+    let conversation = uuid(&f["active"]["conversation_id"]);
+    let media = json!({"id": "40000000-0000-4000-8000-000000000004", "filename": "a.png",
+        "content_type": "image/png", "size": 3, "status": "ready", "url": null});
+    let grouped = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/whatsapp/media")
+            .query_param("agent_identity_id", owner.to_string())
+            .query_param("conversation_id", conversation.to_string())
+            .matches(|request| {
+                !request
+                    .query_params
+                    .as_ref()
+                    .is_some_and(|query| query.iter().any(|(name, _)| name == "recipient_number"))
+            });
+        then.status(201).json_body(media.clone());
+    });
+    let plain = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/whatsapp/media")
+            .matches(|request| {
+                !request
+                    .query_params
+                    .as_ref()
+                    .is_some_and(|query| query.iter().any(|(name, _)| name == "conversation_id"))
+            });
+        then.status(201).json_body(media.clone());
+    });
+    let c = client(&server);
+    c.whatsapp()
+        .upload_media_for_conversation(
+            b"png".to_vec(),
+            "a.png",
+            Some("image/png"),
+            Some(&owner),
+            Some(&conversation),
+        )
+        .unwrap();
+    c.whatsapp()
+        .upload_media_for_conversation(b"png".to_vec(), "a.png", None, Some(&owner), None)
+        .unwrap();
+    grouped.assert_hits(1);
+    plain.assert_hits(1);
+}

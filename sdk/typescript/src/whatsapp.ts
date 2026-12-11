@@ -694,6 +694,8 @@ export class WhatsAppResource {
     agentIdentityId?: string;
     /** Required when the agent replies through a shared number. */
     recipientNumber?: string;
+    /** Required when the agent sends to a group through a shared number. Exclusive with `recipientNumber`. */
+    conversationId?: string;
   }): Promise<WhatsAppMedia> {
     const size =
       o.content instanceof Blob ? o.content.size : o.content.byteLength;
@@ -701,6 +703,10 @@ export class WhatsAppResource {
       throw new Error("WhatsApp media must be at most 20 MiB");
     if (o.recipientNumber !== undefined && (typeof o.recipientNumber !== "string" || !validPhone(o.recipientNumber)))
       throw new Error("Provide one E.164 recipientNumber");
+    if (o.conversationId !== undefined && (typeof o.conversationId !== "string" || !validUuid(o.conversationId)))
+      throw new Error("conversationId must be a UUID");
+    if (o.recipientNumber !== undefined && o.conversationId !== undefined)
+      throw new Error("Provide at most one of recipientNumber or conversationId");
     const row = await this.http.postMultipart<RawWhatsAppMedia>(
       "/media",
       {
@@ -711,7 +717,8 @@ export class WhatsAppResource {
           : o.content,
         contentType: o.contentType ?? "application/octet-stream",
       },
-      { params: { ...owner(o.agentIdentityId), ...(o.recipientNumber !== undefined ? { recipient_number: o.recipientNumber } : {}) } },
+      { params: { ...owner(o.agentIdentityId), ...(o.recipientNumber !== undefined ? { recipient_number: o.recipientNumber } : {}),
+        ...(o.conversationId !== undefined ? { conversation_id: o.conversationId } : {}) } },
     );
     return parseWhatsAppMedia(row);
   }
@@ -805,7 +812,9 @@ export class WhatsAppResource {
    * Offer a different shared number for a pending group connection. It keeps its ID,
    * gets a number not offered for it before and a new 10-minute `expiresAt`. Use it
    * when the first number is already in the group as another agent. Requires an admin-scoped API key.
-   * @throws {InkboxAPIError} 409 `whatsapp_group_connection_not_pending` or `whatsapp_pool_unavailable`.
+   * @throws {InkboxAPIError} 409 `whatsapp_group_connection_not_pending`, `whatsapp_pool_unavailable`,
+   * `whatsapp_connection_busy` (retry after `Retry-After`) or `whatsapp_identity_has_dedicated_line`; 404 for an
+   * unknown connection or an agent that no longer exists; 400 when WhatsApp is disabled for the agent.
    */
   async changeGroupConnectionNumber(id: string): Promise<WhatsAppGroupConnection> {
     return parseWhatsAppGroupConnection(
@@ -815,6 +824,8 @@ export class WhatsAppResource {
    * Disconnect an agent from a group, or cancel a pending request. The agent stops receiving
    * and sending in the group; the shared number stays a member of the WhatsApp group.
    * Requires an admin-scoped API key.
+   * @throws {InkboxAPIError} 404 for an unknown connection or one that already ended (released, or
+   * pending past its `expiresAt`).
    */
   async deleteGroupConnection(id: string): Promise<void> {
     await this.http.delete(`/group-connections/${encodeURIComponent(id)}`);

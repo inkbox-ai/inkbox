@@ -212,7 +212,7 @@ export function registerWhatsAppCommands(program: Command): void {
     }));
   whatsapp.command("delete-group-connection <connection-id>")
     .alias("group-disconnect")
-    .description("Disconnect the agent from a group or cancel a pending request (admin API key only)")
+    .description("Disconnect the agent from a group or cancel a pending request; fails with HTTP 404 once the connection has ended (admin API key only)")
     .action(withErrorHandler(async function (this: Command, connectionId: string) {
       const global = getGlobalOpts(this);
       await createClient(global).whatsapp.deleteGroupConnection(connectionId);
@@ -409,10 +409,15 @@ export function registerWhatsAppCommands(program: Command): void {
       "application/octet-stream",
     )
     .option("--recipient <number>", "E.164 recipient; required when replying through a shared number")
+    .option("--conversation-id <id>", "Group conversation; required when sending to a group through a shared number; exclusive with --recipient")
     .action(
       withErrorHandler(async function (this: Command, file: string, opts) {
+        if (opts.recipient !== undefined && opts.conversationId !== undefined)
+          throw new Error("Pass at most one of --recipient or --conversation-id.");
         if (opts.recipient !== undefined && !/^\+[1-9][0-9]{6,14}$/.test(opts.recipient))
           throw new Error("Provide one E.164 recipient.");
+        if (opts.conversationId !== undefined && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(opts.conversationId))
+          throw new Error("Provide one conversation ID.");
         if ((await stat(file)).size > 20 * 1024 * 1024)
           throw new Error("WhatsApp media must be at most 20 MiB.");
         const global = getGlobalOpts(this);
@@ -423,6 +428,7 @@ export function registerWhatsAppCommands(program: Command): void {
             filename: basename(file),
             contentType: opts.contentType,
             ...(opts.recipient !== undefined ? { recipientNumber: opts.recipient } : {}),
+            ...(opts.conversationId !== undefined ? { conversationId: opts.conversationId } : {}),
           }),
           { json: !!global.json },
         );

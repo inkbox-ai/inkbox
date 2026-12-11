@@ -91,4 +91,20 @@ describe("WhatsApp group connections on shared numbers", () => {
     expect(error.detail).toMatchObject({ error: "whatsapp_group_quota_exceeded", policy_key: "whatsapp.groups_per_agent_identity", limit: 1 });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
+
+  it("forwards a group conversation on media upload and rejects two selectors", async () => {
+    const media = { id: "40000000-0000-4000-8000-000000000004", filename: "a.png", content_type: "image/png", size: 3, status: "ready", url: null };
+    const conversation = g.active.conversation_id;
+    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => ok(media, 201)));
+    await resource().uploadMedia({ content: new Uint8Array([1]), filename: "a.png", agentIdentityId: owner, conversationId: conversation });
+    expect(last().url.searchParams.get("conversation_id")).toBe(conversation);
+    expect(last().url.searchParams.get("agent_identity_id")).toBe(owner);
+    expect(last().url.searchParams.has("recipient_number")).toBe(false);
+    await resource().uploadMedia({ content: new Uint8Array([1]), filename: "a.png", agentIdentityId: owner });
+    expect(last().url.searchParams.has("conversation_id")).toBe(false);
+    await expect(resource().uploadMedia({ content: new Uint8Array([1]), filename: "a.png", conversationId: "nope" })).rejects.toThrow(/UUID/);
+    await expect(resource().uploadMedia({ content: new Uint8Array([1]), filename: "a.png", conversationId: conversation, recipientNumber: sponsor }))
+      .rejects.toThrow(/at most one/);
+    expect(fetch).toHaveBeenCalledTimes(2);
+  });
 });

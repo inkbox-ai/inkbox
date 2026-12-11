@@ -164,6 +164,7 @@ export class AgentIdentity {
     filename: string;
     contentType?: string;
     recipientNumber?: string;
+    conversationId?: string;
   }) {
     return this._inkbox.whatsapp.uploadMedia({
       ...o,

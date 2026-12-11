@@ -799,16 +799,23 @@ class WhatsAppResource:
         content_type: str | None = None,
         agent_identity_id: UUID | str | None = None,
         recipient_number: str | None = None,
+        conversation_id: UUID | str | None = None,
     ) -> WhatsAppMedia:
         """Upload at most 20 MiB and retain the returned media ID for send.
 
-        Pass ``recipient_number`` when the agent replies through a shared number.
+        Pass ``recipient_number`` when the agent replies through a shared number,
+        or ``conversation_id`` when it sends to a group through a shared number.
+        Pass at most one of them.
         """
         if len(content) > 20 * 1024 * 1024:
             raise ValueError("WhatsApp media must be at most 20 MiB")
+        if recipient_number is not None and conversation_id is not None:
+            raise ValueError("Provide at most one of recipient_number or conversation_id")
         params = _owner(agent_identity_id)
         if recipient_number is not None:
             params["recipient_number"] = _recipient(recipient_number)
+        if conversation_id is not None:
+            params["conversation_id"] = str(UUID(str(conversation_id)))
         data = self._http.post_multipart(
             "/media",
             field_name="file",
@@ -953,8 +960,12 @@ class WhatsAppResource:
         in the group as another agent. Requires an admin-scoped API key.
 
         Raises:
-            InkboxAPIError: 409 ``whatsapp_group_connection_not_pending`` or
-                ``whatsapp_pool_unavailable`` (no other number is available).
+            InkboxAPIError: 409 ``whatsapp_group_connection_not_pending``,
+                ``whatsapp_pool_unavailable`` (no other number is available),
+                ``whatsapp_connection_busy`` (retry after ``Retry-After``) or
+                ``whatsapp_identity_has_dedicated_line``; 404 for an unknown
+                connection or an agent that no longer exists; 400 when
+                WhatsApp is disabled for the agent.
         """
         return WhatsAppGroupConnection._from_dict(
             self._http.post(f"/group-connections/{UUID(str(connection_id))}/change-number")
@@ -965,6 +976,10 @@ class WhatsAppResource:
 
         The agent stops receiving and sending in the group. The shared number
         stays a member of the WhatsApp group. Requires an admin-scoped API key.
+
+        Raises:
+            InkboxAPIError: 404 for an unknown connection or one that already
+                ended (released, or pending past its ``expires_at``).
         """
         self._http.delete(f"/group-connections/{UUID(str(connection_id))}")
 

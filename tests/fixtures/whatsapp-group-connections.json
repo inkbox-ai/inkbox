@@ -68,7 +68,7 @@
   },
   "quota_error": {
     "error": "whatsapp_group_quota_exceeded",
-    "message": "This agent has reached its limit of WhatsApp groups on shared numbers.",
+    "message": "This agent has reached its WhatsApp group limit.",
     "policy_key": "whatsapp.groups_per_agent_identity",
     "limit": 1
   }

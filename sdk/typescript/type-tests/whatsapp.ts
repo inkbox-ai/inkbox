@@ -44,7 +44,8 @@ client.whatsapp.connect({agentIdentityId:"identity-id",recipientNumber:"+1555555
 // @ts-expect-error Connect requires a stable idempotency key.
 client.whatsapp.connect({agentIdentityId:"identity-id",recipientNumber:"+15555550101"});
 const sharedMedia: Promise<WhatsAppMedia> = identity.uploadWhatsAppMedia({content:new Uint8Array([1]),filename:"a.png",recipientNumber:"+15555550101"});
-void [connected, sharedMedia];
+const groupMedia: Promise<WhatsAppMedia> = identity.uploadWhatsAppMedia({content:new Uint8Array([1]),filename:"a.png",conversationId:"20000000-0000-4000-8000-000000000002"});
+void [connected, sharedMedia, groupMedia];
 
 import type { WhatsAppAssignment, WhatsAppTriageNumber, WhatsAppMarkReadResult } from "../dist/index.js";
 const assignments: Promise<WhatsAppAssignment[]> = client.whatsapp.listAssignments({ limit: 20, offset: 0 });

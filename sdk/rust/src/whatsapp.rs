@@ -787,15 +787,41 @@ impl WhatsAppResource {
         identity: Option<&Uuid>,
         recipient_number: Option<&str>,
     ) -> Result<WhatsAppMedia> {
-        if content.len() > 20 * 1024 * 1024 {
-            return Err(InkboxError::InvalidArgument(
-                "WhatsApp media must be at most 20 MiB".into(),
-            ));
-        }
         let mut params = owner(identity);
         if let Some(number) = recipient_number {
             recipient(number)?;
             params.push(("recipient_number", number.to_string()));
+        }
+        self.upload_media_with_params(content, filename, content_type, params)
+    }
+    /// Upload media for a group the agent is in through a shared number, which
+    /// requires the group's `conversation_id`. With `None` this matches
+    /// [`Self::upload_media`].
+    pub fn upload_media_for_conversation(
+        &self,
+        content: Vec<u8>,
+        filename: &str,
+        content_type: Option<&str>,
+        identity: Option<&Uuid>,
+        conversation_id: Option<&Uuid>,
+    ) -> Result<WhatsAppMedia> {
+        let mut params = owner(identity);
+        if let Some(id) = conversation_id {
+            params.push(("conversation_id", id.to_string()));
+        }
+        self.upload_media_with_params(content, filename, content_type, params)
+    }
+    fn upload_media_with_params(
+        &self,
+        content: Vec<u8>,
+        filename: &str,
+        content_type: Option<&str>,
+        params: Vec<(&'static str, String)>,
+    ) -> Result<WhatsAppMedia> {
+        if content.len() > 20 * 1024 * 1024 {
+            return Err(InkboxError::InvalidArgument(
+                "WhatsApp media must be at most 20 MiB".into(),
+            ));
         }
         Ok(serde_json::from_value(
             self.http.post_multipart_with_params(
@@ -947,8 +973,13 @@ impl WhatsAppResource {
     ///
     /// The connection keeps its ID, gets a number not offered for it before and a new
     /// 10-minute `expires_at`. Use it when the first number is already in the group as
-    /// another agent. Requires an admin-scoped API key. Errors include 409
-    /// `whatsapp_group_connection_not_pending` and `whatsapp_pool_unavailable`.
+    /// another agent. Requires an admin-scoped API key.
+    ///
+    /// Errors include 409 `whatsapp_group_connection_not_pending`,
+    /// `whatsapp_pool_unavailable`, `whatsapp_connection_busy` (retry after
+    /// `Retry-After`) or `whatsapp_identity_has_dedicated_line`, 404 for an unknown
+    /// connection or an agent that no longer exists, and 400 when WhatsApp is
+    /// disabled for the agent.
     pub fn change_group_connection_number(&self, id: &Uuid) -> Result<WhatsAppGroupConnection> {
         Ok(serde_json::from_value(self.http.post(
             &format!("/group-connections/{id}/change-number"),
@@ -960,6 +991,9 @@ impl WhatsAppResource {
     ///
     /// The agent stops receiving and sending in the group; the shared number stays a
     /// member of the WhatsApp group. Requires an admin-scoped API key.
+    ///
+    /// Errors include 404 for an unknown connection or one that already ended
+    /// (released, or pending past its `expires_at`).
     pub fn delete_group_connection(&self, id: &Uuid) -> Result<()> {
         self.http.delete(&format!("/group-connections/{id}"))
     }

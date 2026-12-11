@@ -365,15 +365,22 @@ test("shared-number connect, connections, disconnect, router, and media recipien
 
 test("group connection commands create, read, list, change number, and disconnect through the real SDK", async (t) => {
   const group = JSON.parse(readFileSync(new URL("../../tests/fixtures/whatsapp-group-connections.json", import.meta.url), "utf8"));
-  const id = group.pending.id, calls = [];
+  const id = group.pending.id, ended = "80000000-0000-4000-8000-000000000009", calls = [];
   const server = createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     let raw = "";
     for await (const chunk of req) raw += chunk;
     calls.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), method: req.method,
-      body: raw ? JSON.parse(raw) : null, key: req.headers["idempotency-key"] });
+      body: raw && req.headers["content-type"]?.includes("json") ? JSON.parse(raw) : null, key: req.headers["idempotency-key"] });
     res.setHeader("content-type", "application/json");
     if (req.method === "DELETE" && url.pathname === `/api/v1/whatsapp/group-connections/${id}`) { res.writeHead(204).end(); return; }
+    if (req.method === "DELETE" && url.pathname === `/api/v1/whatsapp/group-connections/${ended}`) {
+      res.writeHead(404).end(JSON.stringify({ detail: "Group connection not found" })); return;
+    }
+    if (url.pathname === "/api/v1/whatsapp/media") {
+      res.end(JSON.stringify({ id: "40000000-0000-4000-8000-000000000004", filename: "package.json", content_type: "application/octet-stream", size: 3, status: "ready", url: null }));
+      return;
+    }
     const routes = {
       "/api/v1/identities/agent": { id: group.identity_id, organization_id: "org_example", agent_handle: "agent",
         created_at: group.pending.created_at, updated_at: group.pending.created_at },
@@ -423,7 +430,25 @@ test("group connection commands create, read, list, change number, and disconnec
     assert.equal(calls.at(-1).method, "DELETE");
     assert.equal(calls.at(-1).path, `/api/v1/whatsapp/group-connections/${id}`);
   }
+  for (const command of ["delete-group-connection", "group-disconnect"]) {
+    await assert.rejects(() => run(command, ended), (error) => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /"statusCode":\s*404/);
+      assert.match(error.stderr, /Group connection not found/);
+      assert.equal(error.stdout, "");
+      return true;
+    });
+    assert.equal(calls.at(-1).method, "DELETE");
+  }
+  const file = fileURLToPath(new URL("../package.json", import.meta.url));
+  await run("upload-media", file, "--identity", "agent", "--conversation-id", group.active.conversation_id);
+  assert.equal(calls.at(-1).path, "/api/v1/whatsapp/media");
+  assert.equal(calls.at(-1).query.conversation_id, group.active.conversation_id);
+  assert.equal(calls.at(-1).query.agent_identity_id, group.identity_id);
+  assert.equal("recipient_number" in calls.at(-1).query, false);
   const before = calls.length;
+  await assert.rejects(() => run("upload-media", file, "--identity", "agent", "--conversation-id", "nope"));
+  await assert.rejects(() => run("upload-media", file, "--identity", "agent", "--conversation-id", group.active.conversation_id, "--recipient", group.sponsor_number));
   await assert.rejects(() => run("group-connect", "--identity", "agent"));
   await assert.rejects(() => run("group-connect", "--identity", "agent", "--sponsor", group.sponsor_number, "--contact-id", group.contact_id));
   await assert.rejects(() => run("group-connect", "--identity", "agent", "--sponsor", "+1555,+1556"));

@@ -1500,7 +1500,9 @@ let router = client.whatsapp().get_triage_number(None)?;
 ```
 
 Use `upload_media_for_recipient` / `upload_whatsapp_media_for_recipient` when
-replying through a shared number.
+replying through a shared number, and `upload_media_for_conversation` /
+`upload_whatsapp_media_for_conversation` when sending to a group through a shared
+number.
 
 Shared-number errors: replying before the recipient's first message returns
 `409 whatsapp_awaiting_inbound`; sending through a shared number to a recipient
@@ -1535,8 +1537,10 @@ agent, ask for a different number, which also restarts the 10 minutes.
 
 Deleting a group connection disconnects the agent: it no longer receives or sends
 in that group. The shared number itself stays a member of the WhatsApp group. Each agent can have one group on shared numbers by default.
-Every group connection method needs an admin-scoped API key, so an agent cannot
-create or remove its own group connections.
+Group connections can be created, changed and removed only with an admin-scoped API key
+or from the Console; agent-scoped keys are rejected.
+To send an attachment to the group, upload it with `upload_media_for_conversation` /
+`upload_whatsapp_media_for_conversation` and the group's conversation ID.
 
 ```rust,no_run
 # fn example() -> inkbox::Result<()> {
@@ -1565,9 +1569,14 @@ Group connection errors: `409 whatsapp_group_quota_exceeded` (the agent is at it
 group limit; the response carries `limit`), `409 whatsapp_identity_has_dedicated_line`
 (add the agent's own number to the group instead), `409 whatsapp_pool_unavailable`
 (no shared number, or no other number, is available), `409 whatsapp_connection_busy`
-(retry), `403 recipient_blocked` (contact rules block the sponsor), and
+(the connection is changing; retry after the `Retry-After` header),
+`403 recipient_blocked` (contact rules block the sponsor), and
 `409 whatsapp_group_connection_not_pending` when changing the number of a
-connection that is no longer pending. A disabled agent returns `400`.
+connection that is no longer pending. Changing the number can also return
+`409 whatsapp_connection_busy`, `409 whatsapp_identity_has_dedicated_line`, and
+`404` when the connection or its agent no longer exists. A disabled agent returns
+`400`. Deleting a connection that already ended (released, or pending past its
+deadline) returns `404`.
 
 ## Conversation participant filters
 
