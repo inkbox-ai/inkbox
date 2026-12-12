@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.54
+
+### Added
+
+- Python: `ManagedInbox.defer(event_id, *, delay_seconds, diagnostics=None)` returns a claimed delivery to pending so it can be retried later. It increments and returns the delivery's attempt count, and `claim()` skips the delivery until `delay_seconds` have passed. Until then, later deliveries in the same conversation (`companion.scope_id`) wait too, so they cannot overtake it; other conversations are unaffected. Only a claimed delivery can be deferred; anything else raises `InboxError`.
+- Python: `ManagedInbox.finish(...)` takes an optional `diagnostics=` dict, and `ManagedInbox.diagnostics(event_id)` returns the diagnostics last stored for a delivery, or `None`. Diagnostics must be a JSON object of at most 4096 bytes when encoded (`MAX_DIAGNOSTICS_BYTES`); anything else raises `InboxError`, a `ValueError`. Passing `None` keeps what is already stored.
+- Python: `native_dispatch_failed` in `inkbox.managed_inbox.FAILURE_CODES`, for a delivery the agent never accepted. Like the model failures, a later completed agent turn clears it from `latest_failure()`.
+- Python: `inkbox.managed_chat.TranscriptUnconfirmed`. A run that raises it ends `outcome_unknown` with error code `transcript_unconfirmed` instead of `execution_interrupted`. It does not subclass `TimeoutError`, so a run's own `TimeoutError` is still recorded as before.
+- Python: `inkbox.managed_chat.set_stage(stage)` records what the current run is doing: `tool_running`, `approval_resolving`, `awaiting_model` or `transcript_fence`. Any other value raises `ValueError`. When a run ends `outcome_unknown`, its receipt includes the last stage as `stage`; the field is absent when no stage was set. Outside a run the call has no effect.
+- Python: a managed chat question can be answered with exactly `{"kind": "question", "cancelled": True}`. The waiting run receives `{"cancelled": True}` and continues without an answer; the turn returns to `running`, with a `turn.updated` event, as after any other answer.
+- Python: `inkbox.model_refusals` and TypeScript root exports for replying when Inkbox refuses an agent's model call for an account reason. Inkbox includes a reason in the refusal error: `included_credits_unavailable`, `included_credits_exhausted`, `spending_limit_reached`, `model_capacity_reserved`, `customer_model_key_rejected` or `customer_credits_exhausted` (the owner's own model provider account is out of credit). `refusal_reason(text)` / `modelRefusalReason(text)` finds that reason anywhere in an error string, including inside JSON bodies, nested or escaped error messages and CLI error output, and returns `None` / `null` for any other error, such as a rate limit or outage. `refusal_reply(text)` / `modelRefusalReply(text)` returns the matching reply to send to the person messaging the agent, for example "This agent can't reply right now. Its owner needs to add a payment method or a model API key in Inkbox." The replies are in `MODEL_REFUSAL_REPLIES` (read-only in both languages) and in `contracts/model-refusals.json`. TypeScript also exports the `ModelRefusalReason` type.
+
+### Compatibility
+
+- Existing inbox files are upgraded in place when opened. Deliveries already stored start with zero attempts, no retry delay and no diagnostics.
+- Existing method signatures are unchanged; the new `finish` argument is keyword-only and optional.
+
 ## 0.7.53
 
 ### Added
