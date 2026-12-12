@@ -260,6 +260,36 @@ pub struct WhatsAppDisconnectResult {
     pub assignment_id: Option<Uuid>,
     pub disconnected: bool,
 }
+/// A request to bring an agent into a WhatsApp group through a shared number.
+///
+/// Add `number` to the group and send `code` (6 digits) there before `expires_at`. Anyone in
+/// the group can send it, so treat it like a one-time secret. `status` is `pending`
+/// until the code arrives, then `active`; `released` carries a `release_reason` of
+/// `expired`, `disconnected`, `agent_disabled` or `account_unavailable`. `code` is
+/// set only while pending. `conversation_id` and `group_name` are set once active.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WhatsAppGroupConnection {
+    pub id: Uuid,
+    pub agent_identity_id: Uuid,
+    pub organization_id: String,
+    pub number: String,
+    #[serde(default)]
+    pub code: Option<String>,
+    pub status: String,
+    #[serde(default)]
+    pub release_reason: Option<String>,
+    pub expires_at: String,
+    #[serde(default)]
+    pub conversation_id: Option<Uuid>,
+    #[serde(default)]
+    pub group_name: Option<String>,
+    #[serde(default)]
+    pub linked_at: Option<String>,
+    #[serde(default)]
+    pub released_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
 /// The triage number and a connect draft link and QR code.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WhatsAppTriageNumber {
@@ -748,15 +778,41 @@ impl WhatsAppResource {
         identity: Option<&Uuid>,
         recipient_number: Option<&str>,
     ) -> Result<WhatsAppMedia> {
-        if content.len() > 20 * 1024 * 1024 {
-            return Err(InkboxError::InvalidArgument(
-                "WhatsApp media must be at most 20 MiB".into(),
-            ));
-        }
         let mut params = owner(identity);
         if let Some(number) = recipient_number {
             recipient(number)?;
             params.push(("recipient_number", number.to_string()));
+        }
+        self.upload_media_with_params(content, filename, content_type, params)
+    }
+    /// Upload media for a group the agent is in through a shared number, which
+    /// requires the group's `conversation_id`. With `None` this matches
+    /// [`Self::upload_media`].
+    pub fn upload_media_for_conversation(
+        &self,
+        content: Vec<u8>,
+        filename: &str,
+        content_type: Option<&str>,
+        identity: Option<&Uuid>,
+        conversation_id: Option<&Uuid>,
+    ) -> Result<WhatsAppMedia> {
+        let mut params = owner(identity);
+        if let Some(id) = conversation_id {
+            params.push(("conversation_id", id.to_string()));
+        }
+        self.upload_media_with_params(content, filename, content_type, params)
+    }
+    fn upload_media_with_params(
+        &self,
+        content: Vec<u8>,
+        filename: &str,
+        content_type: Option<&str>,
+        params: Vec<(&'static str, String)>,
+    ) -> Result<WhatsAppMedia> {
+        if content.len() > 20 * 1024 * 1024 {
+            return Err(InkboxError::InvalidArgument(
+                "WhatsApp media must be at most 20 MiB".into(),
+            ));
         }
         Ok(serde_json::from_value(
             self.http.post_multipart_with_params(
@@ -850,6 +906,84 @@ impl WhatsAppResource {
     /// Release an assignment without deleting its conversation history.
     pub fn delete_assignment(&self, id: &Uuid) -> Result<()> {
         self.http.delete(&format!("/assignments/{id}"))
+    }
+    /// Request a shared number and a one-time code that bring an agent into a
+    /// WhatsApp group.
+    ///
+    /// Nothing is sent. Add the returned `number` to the group and send the returned
+    /// 6-digit `code` there as a text message before `expires_at` (10 minutes). Anyone
+    /// in the group can send it. That links the group, which gets a one-time notice
+    /// (`@handle is now in this group.`, a blank line and `Powered by Inkbox.`); the
+    /// notice is not in the agent's conversation or events. Poll
+    /// [`Self::get_group_connection`] until `status` is `active`; the agent can send in
+    /// the group as soon as it is linked. An
+    /// agent has one open request at a time: asking again while it is pending returns
+    /// the same connection, with the same number, code and deadline. Requires an
+    /// admin-scoped API key.
+    ///
+    /// Errors include 409 `whatsapp_identity_has_dedicated_line`,
+    /// `whatsapp_group_quota_exceeded`, `whatsapp_pool_unavailable` or
+    /// `whatsapp_connection_busy` (retry), 404 for an unknown agent, 400 when
+    /// WhatsApp is disabled for the agent, and 429
+    /// `whatsapp_group_connection_rate_limited` when the agent has used its group
+    /// connection requests for the last 24 hours (10 by default; new connections and
+    /// number changes count). Wait [`InkboxError::retry_after_seconds`] when it is set.
+    pub fn create_group_connection(
+        &self,
+        agent_identity_id: &Uuid,
+    ) -> Result<WhatsAppGroupConnection> {
+        let body = json!({"agent_identity_id": agent_identity_id});
+        Ok(serde_json::from_value(self.http.post(
+            "/group-connections",
+            Some(&body),
+            crate::http::NO_QUERY,
+        )?)?)
+    }
+    /// Read a group connection in any state; requires an admin-scoped API key.
+    pub fn get_group_connection(&self, id: &Uuid) -> Result<WhatsAppGroupConnection> {
+        Ok(serde_json::from_value(self.http.get(
+            &format!("/group-connections/{id}"),
+            crate::http::NO_QUERY,
+        )?)?)
+    }
+    /// List pending and active group connections; requires an admin-scoped API key.
+    pub fn list_group_connections(
+        &self,
+        identity: Option<&Uuid>,
+    ) -> Result<Vec<WhatsAppGroupConnection>> {
+        Ok(serde_json::from_value(
+            self.http.get("/group-connections", &owner(identity))?,
+        )?)
+    }
+    /// Offer a different shared number for a pending group connection.
+    ///
+    /// The connection keeps its ID and its `code`, gets a number not offered for it
+    /// before and a new 10-minute `expires_at`. Use it when the first number is already
+    /// in the group for another agent. Requires an admin-scoped API key.
+    ///
+    /// Errors include 409 `whatsapp_group_connection_not_pending`,
+    /// `whatsapp_pool_unavailable`, `whatsapp_connection_busy` (retry after
+    /// `Retry-After`) or `whatsapp_identity_has_dedicated_line`, 404 for an unknown
+    /// connection or an agent that no longer exists, 400 when WhatsApp is
+    /// disabled for the agent, and 429 `whatsapp_group_connection_rate_limited`
+    /// when the agent has used its group connection requests for the last 24 hours
+    /// (each successful change counts). Wait [`InkboxError::retry_after_seconds`] when it
+    /// is set.
+    pub fn change_group_connection_number(&self, id: &Uuid) -> Result<WhatsAppGroupConnection> {
+        Ok(serde_json::from_value(self.http.post(
+            &format!("/group-connections/{id}/change-number"),
+            None::<&serde_json::Value>,
+            crate::http::NO_QUERY,
+        )?)?)
+    }
+    /// Disconnect an agent from a group, or cancel a pending request.
+    ///
+    /// The agent stops receiving and sending in the group; the shared number stays a
+    /// member of the WhatsApp group. Requires an admin-scoped API key.
+    ///
+    /// Errors include 404 for an unknown connection or one that already ended.
+    pub fn delete_group_connection(&self, id: &Uuid) -> Result<()> {
+        self.http.delete(&format!("/group-connections/{id}"))
     }
     /// Get the triage number and a connect draft, optionally for a selected agent.
     pub fn get_triage_number(&self, identity: Option<&Uuid>) -> Result<WhatsAppTriageNumber> {

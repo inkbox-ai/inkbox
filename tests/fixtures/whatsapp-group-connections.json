@@ -1,0 +1,80 @@
+{
+  "identity_id": "10000000-0000-4000-8000-000000000001",
+  "code": "482913",
+  "pending": {
+    "id": "80000000-0000-4000-8000-000000000008",
+    "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+    "organization_id": "org_example",
+    "number": "+15555550190",
+    "code": "482913",
+    "status": "pending",
+    "release_reason": null,
+    "expires_at": "2026-10-01T12:10:00Z",
+    "conversation_id": null,
+    "group_name": null,
+    "linked_at": null,
+    "released_at": null,
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:00:00Z"
+  },
+  "changed": {
+    "id": "80000000-0000-4000-8000-000000000008",
+    "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+    "organization_id": "org_example",
+    "number": "+15555550191",
+    "code": "482913",
+    "status": "pending",
+    "release_reason": null,
+    "expires_at": "2026-10-01T12:15:00Z",
+    "conversation_id": null,
+    "group_name": null,
+    "linked_at": null,
+    "released_at": null,
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:05:00Z"
+  },
+  "active": {
+    "id": "80000000-0000-4000-8000-000000000008",
+    "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+    "organization_id": "org_example",
+    "number": "+15555550190",
+    "code": null,
+    "status": "active",
+    "release_reason": null,
+    "expires_at": "2026-10-01T12:10:00Z",
+    "conversation_id": "20000000-0000-4000-8000-000000000002",
+    "group_name": "Project garden",
+    "linked_at": "2026-10-01T12:03:00Z",
+    "released_at": null,
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:03:00Z"
+  },
+  "expired": {
+    "id": "80000000-0000-4000-8000-000000000008",
+    "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+    "organization_id": "org_example",
+    "number": "+15555550190",
+    "code": null,
+    "status": "released",
+    "release_reason": "expired",
+    "expires_at": "2026-10-01T12:10:00Z",
+    "conversation_id": null,
+    "group_name": null,
+    "linked_at": null,
+    "released_at": "2026-10-01T12:12:00Z",
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:12:00Z"
+  },
+  "quota_error": {
+    "error": "whatsapp_group_quota_exceeded",
+    "message": "This agent has reached its WhatsApp group limit.",
+    "policy_key": "whatsapp.groups_per_agent_identity",
+    "limit": 1
+  },
+  "rate_limit_error": {
+    "error": "whatsapp_group_connection_rate_limited",
+    "message": "This agent has reached its WhatsApp group connection request limit. Try again later.",
+    "policy_key": "whatsapp.group_connection_requests_per_agent_identity_per_24h",
+    "limit": 10
+  }
+}

@@ -2544,6 +2544,22 @@ impl AgentIdentity {
             Some(recipient_number),
         )
     }
+    /// Upload media for a group the agent is in through a shared number.
+    pub fn upload_whatsapp_media_for_conversation(
+        &self,
+        content: Vec<u8>,
+        filename: &str,
+        content_type: Option<&str>,
+        conversation_id: &Uuid,
+    ) -> Result<crate::whatsapp::WhatsAppMedia> {
+        self.inkbox.whatsapp().upload_media_for_conversation(
+            content,
+            filename,
+            content_type,
+            Some(&self.id()),
+            Some(conversation_id),
+        )
+    }
     pub fn get_whatsapp_media(&self, id: &Uuid) -> Result<crate::whatsapp::WhatsAppMedia> {
         self.inkbox.whatsapp().get_media(id, Some(&self.id()))
     }

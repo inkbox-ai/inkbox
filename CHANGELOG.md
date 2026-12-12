@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.53
+
+### Added
+
+- WhatsApp groups on shared numbers. An agent without a dedicated number can join a group through a group connection: request one for the agent, get back a shared `number`, a one-time 6-digit `code` and a 10-minute deadline, add that number to the group in WhatsApp and send the code there as a text message. That links the group, which gets a one-time notice: `@handle is now in this group.`, a blank line and `Powered by Inkbox.` The notice is not a message in the agent's conversation and produces no events. The connection is `pending` until the code arrives, then `active` with the group's `conversation_id` and `group_name`; the agent can send there as soon as the group is linked, and from then on the group works like any other group conversation for that agent. Nothing is sent when a connection is requested.
+- Only the code links a group: a text message that contains it as its own word, sent by anyone in the group before the deadline. Ordinary messages never link a group, and neither does a message from an Inkbox-operated number. The code message is not delivered to the agent. Anyone in the group who has the code can link it, so treat the code like a one-time secret.
+- A group connection reports `id`, `agent_identity_id`, `organization_id`, `number`, `code` (set only while `pending`), `status` (`pending`, `active` or `released`), `release_reason` (`expired`, `disconnected`, `agent_disabled` or `account_unavailable`), `expires_at`, `conversation_id`, `group_name`, `linked_at`, `released_at`, `created_at` and `updated_at`.
+- A pending connection can change its number. Use it when the offered number is already in the group for another agent: it offers a different shared number, keeps the code and restarts the 10 minutes. Deleting a connection disconnects the agent from the group or cancels a pending request; the shared number stays a member of the WhatsApp group. Deleting a connection that already ended returns 404.
+- WhatsApp media uploads accept an optional group conversation ID, required when sending an attachment to a group through a shared number (`conversation_id`, `conversationId`, Rust `upload_media_for_conversation` / `upload_whatsapp_media_for_conversation`, CLI `upload-media --conversation-id`). The SDKs and CLI reject an upload that names both a recipient number and a conversation ID.
+- Python: `WhatsAppGroupConnection`, and `client.whatsapp.create_group_connection(agent_identity_id=)`, `get_group_connection(id)`, `list_group_connections(agent_identity_id=)`, `change_group_connection_number(id)` and `delete_group_connection(id)`.
+- TypeScript: `WhatsAppGroupConnection` and `WhatsAppGroupConnectionOptions`, and `client.whatsapp.createGroupConnection({ agentIdentityId })`, `getGroupConnection(id)`, `listGroupConnections({ agentIdentityId })`, `changeGroupConnectionNumber(id)` and `deleteGroupConnection(id)`.
+- Rust: `WhatsAppGroupConnection`, and `client.whatsapp().create_group_connection(&agent_identity_id)`, `get_group_connection(&id)`, `list_group_connections(Option<&Uuid>)`, `change_group_connection_number(&id)` and `delete_group_connection(&id)`.
+- CLI: `inkbox whatsapp group-connect -i <handle>` (prints the number and the code), `get-group-connection <connection-id>`, `group-connections [-i <handle>]`, `change-group-number <connection-id>` and `delete-group-connection <connection-id>` (alias `group-disconnect`).
+
+### Compatibility
+
+- Additive: existing methods, commands and types are unchanged, and groups on dedicated numbers work as before.
+- Group connections can be created, read, changed and removed only with an admin-scoped API key or from the Console; agent-scoped keys are rejected.
+- Each agent can have one group on shared numbers by default; a request beyond the limit returns `409 whatsapp_group_quota_exceeded` with the `limit`. An agent with a dedicated number gets `409 whatsapp_identity_has_dedicated_line`: add its own number to the group instead. Requesting a connection or changing the number can return `409 whatsapp_connection_busy` with `Retry-After`: retry.
+- Each agent can be given 10 shared numbers for group connections in any 24 hours by default. Every new connection and every successful number change counts; asking again for a connection that is still pending does not. Past the limit, requesting a connection or changing the number returns `429 whatsapp_group_connection_rate_limited` with the `limit` and, when present, `Retry-After` (Python `retry_after_seconds`, TypeScript `retryAfterSeconds`, Rust `retry_after_seconds()`).
+- Group connection requests take no idempotency key. An agent has one open request at a time: asking again while it is pending returns that connection with the same number, code and deadline.
+- A connection can stay `pending` for up to two minutes after `expires_at` while a message sent in time is processed; then it is `released` with `expired`.
+- These methods and commands need an API version that supports group connections; an earlier one answers 404.
+
 ## 0.7.52
 
 ### Added

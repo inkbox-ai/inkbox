@@ -555,6 +555,7 @@ from inkbox.organization_domains import DomainClaimState, DomainTxtRecord, Ident
 
 from .whatsapp import WhatsAppReaction, WhatsAppReactionType, WhatsAppReactionStatus, WhatsAppThread
 from .whatsapp import WhatsAppAssignment, WhatsAppTriageNumber, WhatsAppConnectResult, WhatsAppDisconnectResult
+from .whatsapp import WhatsAppGroupConnection
 
 from inkbox.hosted_workspace import HostedWorkspace, ChatConversation, ChatTurn, ChatEvent, ChatEventPage, ChatCapabilities, ChatText, ChatFileReference
 
@@ -595,6 +596,7 @@ __all__ = [
 
     "WhatsAppReaction", "WhatsAppReactionType", "WhatsAppReactionStatus", "WhatsAppThread",
     "WhatsAppAssignment", "WhatsAppTriageNumber", "WhatsAppConnectResult", "WhatsAppDisconnectResult",
+    "WhatsAppGroupConnection",
     "WhatsAppWebhookReaction",
     "WhatsAppWebhookPayload",
     "WhatsAppWebhookData",

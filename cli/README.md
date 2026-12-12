@@ -1576,7 +1576,7 @@ organization's shared numbers. Connecting reserves a number for that recipient
 and sends nothing; the agent can reply after the recipient messages the returned
 number. Connect and disconnect require an admin-scoped API key and an
 idempotency key. Use a new key for each new connect or disconnect; reuse a key only to retry that same request. People can also text the router number to connect with an agent.
-Groups work only on dedicated numbers.
+Groups are also available on shared numbers; see [Groups on shared numbers](#groups-on-shared-numbers).
 
 ```bash
 inkbox whatsapp connect --identity my-agent --recipient +15555550101 \
@@ -1588,7 +1588,9 @@ inkbox whatsapp triage-number
 inkbox whatsapp upload-media photo.jpg --identity my-agent --recipient +15555550101
 ```
 
-Pass `--recipient` to `upload-media` when replying through a shared number.
+Pass `--recipient` to `upload-media` when replying through a shared number, or
+`--conversation-id` when sending to a group through a shared number. Pass at most
+one of the two.
 
 Shared-number errors: replying before the recipient's first message returns
 `409 whatsapp_awaiting_inbound`; sending through a shared number to a recipient
@@ -1602,6 +1604,77 @@ also return `409 whatsapp_identity_has_dedicated_line`, `409 whatsapp_pool_unava
 different request); `409 idempotency_in_progress` (the original request is still
 running; retry with the same key); and `409 result_unavailable` (the stored result
 expired; check `assignments` before acting again with a new key).
+
+### Groups on shared numbers
+
+An agent without a dedicated number can join a WhatsApp group through a shared
+number. Request a group connection for the agent. You get back a shared `number`,
+a one-time 6-digit `code` and a deadline 10 minutes away (`expiresAt`).
+Nothing is sent. Add that number to the group in WhatsApp, then send the code
+there as a text message. That links the group, and the group gets a one-time
+notice:
+
+```text
+@my-agent is now in this group.
+
+Powered by Inkbox.
+```
+
+The notice is not a message in the agent's conversation and produces no events.
+Poll the connection until `status` is `active`; its
+`conversationId` and `groupName` are then set and the group
+works like any other group conversation for that agent. The agent can send there
+as soon as the group is linked.
+
+Only the code links the group: a text message that contains it as its own word,
+sent by anyone in the group before the deadline. Adding the number is not enough,
+and ordinary messages never link a group. A message from an Inkbox-operated
+number never links one either. The code message itself is not
+delivered to the agent. Anyone in the group who has the code can link it, so
+treat the code like a one-time secret. `code` is null once the connection is no
+longer pending. An agent has one open request at a time: requesting again while
+the connection is pending returns the same connection, with the same number,
+code and deadline. A connection can stay `pending` for up to two minutes after
+the deadline while a message sent in time is processed; then it becomes
+`released` with `releaseReason` `expired`: request a new one to get a new code.
+If the number is already in that group for another agent, ask for a different
+number, which keeps the code and restarts the 10 minutes.
+
+Deleting a group connection disconnects the agent: it no longer receives or sends
+in that group. The shared number itself stays a member of the WhatsApp group. Each agent can have one group on shared numbers by default.
+Group connections can be created, read, changed and removed only with an admin-scoped API key
+or from the Console; agent-scoped keys are rejected.
+To send an attachment to the group, upload it with
+`inkbox whatsapp upload-media <file> --identity my-agent --conversation-id <conversation-id>`.
+
+```bash
+inkbox whatsapp group-connect --identity my-agent         # prints the number to add and the code to send
+# if the number is already in the group for another agent, ask for a different one:
+# inkbox whatsapp change-group-number <connection-id>
+inkbox whatsapp get-group-connection <connection-id>      # repeat until status is active
+```
+
+Manage group connections:
+
+```bash
+inkbox whatsapp group-connections --identity my-agent     # pending and active connections
+inkbox whatsapp delete-group-connection <connection-id>   # or: group-disconnect
+```
+
+Group connection errors: `409 whatsapp_group_quota_exceeded` (the agent is at its
+group limit; the response carries `limit`), `409 whatsapp_identity_has_dedicated_line`
+(add the agent's own number to the group instead), `409 whatsapp_pool_unavailable`
+(no shared number, or no other number, is available), and
+`429 whatsapp_group_connection_rate_limited` (the agent has used its group connection
+requests for the last 24 hours, 10 by default; new connections and number changes
+both count, asking again for a pending connection does not; retry after the
+`Retry-After` header when present). Requesting a connection or changing the number
+can return `409 whatsapp_connection_busy` (the connection is changing; retry after
+the `Retry-After` header). Changing the number returns
+`409 whatsapp_group_connection_not_pending` for a connection that is no longer
+pending, and `404` when the connection or its agent no longer exists. An agent
+without WhatsApp enabled returns `400`; an unknown or inactive agent `404`.
+Deleting a connection that already ended returns `404`.
 
 ### WhatsApp history filters
 

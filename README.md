@@ -893,7 +893,7 @@ and sends nothing; give the recipient the returned `assigned_number` / `assigned
 `awaitingInbound` stays true until they message it, and the agent can reply
 after that. Connect and disconnect require an admin-scoped API key and an
 idempotency key. Disconnecting keeps conversation history. Use a new key for each new connect or disconnect; reuse a key only to retry that same request. People can also text the router number to connect with an agent.
-Groups work only on dedicated numbers.
+Groups are also available on shared numbers; see [Groups on shared numbers](#groups-on-shared-numbers).
 
 ```python
 from uuid import uuid4
@@ -950,7 +950,10 @@ inkbox whatsapp triage-number
 When replying through a shared number with an attachment, pass the recipient
 number on upload: `recipient_number=` (Python), `recipientNumber` (TypeScript),
 `upload_media_for_recipient` / `upload_whatsapp_media_for_recipient` (Rust), or
-`--recipient` (`inkbox whatsapp upload-media`).
+`--recipient` (`inkbox whatsapp upload-media`). For a group on a shared number,
+pass the group's conversation ID instead: `conversation_id=`, `conversationId`,
+`upload_media_for_conversation` / `upload_whatsapp_media_for_conversation`, or
+`--conversation-id`. Pass at most one of the two.
 
 Shared-number errors: replying before the recipient's first message returns
 `409 whatsapp_awaiting_inbound`; sending through a shared number to a recipient
@@ -967,7 +970,8 @@ expired; check `assignments` before acting again with a new key).
 
 ### Existing groups
 
-Add the agent to a group in WhatsApp, then send a message from another participant.
+Add the agent's dedicated number to a group in WhatsApp, then send a message from another participant.
+For an agent without a dedicated number, start with [Groups on shared numbers](#groups-on-shared-numbers).
 The agent cannot create groups or initiate group conversations. Text, attachments,
 reactions, and quoted replies require an allowed incoming message.
 All group participants must have known phone numbers (`unresolved_participant_count`
@@ -1001,6 +1005,166 @@ content-type argument (Rust). Then set `gif_playback=True` (Python), `gifPlaybac
 CLI, upload with `inkbox whatsapp upload-media animation.mp4 --identity my-agent
 --content-type video/mp4`, then send with `--media-id <id> --gif-playback`. A raw GIF file is a document attachment;
 the SDK does not convert files.
+
+### Groups on shared numbers
+
+An agent without a dedicated number can join a WhatsApp group through a shared
+number. Request a group connection for the agent. You get back a shared `number`,
+a one-time 6-digit `code` and a deadline 10 minutes away (`expires_at` / `expiresAt`).
+Nothing is sent. Add that number to the group in WhatsApp, then send the code
+there as a text message. That links the group, and the group gets a one-time
+notice:
+
+```text
+@my-agent is now in this group.
+
+Powered by Inkbox.
+```
+
+The notice is not a message in the agent's conversation and produces no events.
+Poll the connection until `status` is `active`; its
+`conversation_id` / `conversationId` and `group_name` / `groupName` are then set and the group
+works like any other group conversation for that agent. The agent can send there
+as soon as the group is linked.
+
+Only the code links the group: a text message that contains it as its own word,
+sent by anyone in the group before the deadline. Adding the number is not enough,
+and ordinary messages never link a group. A message from an Inkbox-operated
+number never links one either. The code message itself is not
+delivered to the agent. Anyone in the group who has the code can link it, so
+treat the code like a one-time secret. `code` is null once the connection is no
+longer pending. An agent has one open request at a time: requesting again while
+the connection is pending returns the same connection, with the same number,
+code and deadline. A connection can stay `pending` for up to two minutes after
+the deadline while a message sent in time is processed; then it becomes
+`released` with `release_reason` / `releaseReason` `expired`: request a new one to get a new code.
+If the number is already in that group for another agent, ask for a different
+number, which keeps the code and restarts the 10 minutes.
+
+Deleting a group connection disconnects the agent: it no longer receives or sends
+in that group. The shared number itself stays a member of the WhatsApp group. Each agent can have one group on shared numbers by default.
+Group connections can be created, read, changed and removed only with an admin-scoped API key
+or from the Console; agent-scoped keys are rejected.
+To send an attachment to the group, upload it with the group's conversation ID:
+`conversation_id=` (Python), `conversationId` (TypeScript),
+`upload_media_for_conversation` / `upload_whatsapp_media_for_conversation` (Rust), or
+`--conversation-id` (`inkbox whatsapp upload-media`).
+
+```python
+import time
+
+connection = client.whatsapp.create_group_connection(agent_identity_id=identity.id)
+# add the number to the group, then send the code there
+print(connection.number, connection.code, connection.expires_at)
+# if the number is already in the group for another agent, ask for a different one:
+# connection = client.whatsapp.change_group_connection_number(connection.id)
+while connection.status == "pending":
+    time.sleep(5)
+    connection = client.whatsapp.get_group_connection(connection.id)
+if connection.status == "active":
+    print(connection.conversation_id, connection.group_name)
+```
+
+Manage group connections:
+
+```python
+# pending and active connections
+connections = client.whatsapp.list_group_connections(agent_identity_id=identity.id)
+# disconnect an active connection or cancel a pending one
+client.whatsapp.delete_group_connection(connections[0].id)
+```
+
+```typescript
+let connection = await client.whatsapp.createGroupConnection({ agentIdentityId: identity.id });
+// add the number to the group, then send the code there
+console.log(connection.number, connection.code, connection.expiresAt);
+// if the number is already in the group for another agent, ask for a different one:
+// connection = await client.whatsapp.changeGroupConnectionNumber(connection.id);
+while (connection.status === "pending") {
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+  connection = await client.whatsapp.getGroupConnection(connection.id);
+}
+if (connection.status === "active") console.log(connection.conversationId, connection.groupName);
+```
+
+Manage group connections:
+
+```typescript
+// pending and active connections
+const connections = await client.whatsapp.listGroupConnections({ agentIdentityId: identity.id });
+// disconnect an active connection or cancel a pending one
+await client.whatsapp.deleteGroupConnection(connections[0].id);
+```
+
+```rust,no_run
+# fn example() -> inkbox::Result<()> {
+let client = inkbox::Inkbox::builder("your-api-key").build()?;
+let identity = client.get_identity("my-agent")?;
+let mut connection = client
+    .whatsapp()
+    .create_group_connection(&identity.id())?;
+// add the number to the group, then send the code there
+println!(
+    "{} {:?} {}",
+    connection.number, connection.code, connection.expires_at
+);
+// if the number is already in the group for another agent, ask for a different one:
+// connection = client.whatsapp().change_group_connection_number(&connection.id)?;
+while connection.status == "pending" {
+    std::thread::sleep(std::time::Duration::from_secs(5));
+    connection = client.whatsapp().get_group_connection(&connection.id)?;
+}
+if connection.status == "active" {
+    println!("{:?} {:?}", connection.conversation_id, connection.group_name);
+}
+# Ok(()) }
+```
+
+Manage group connections:
+
+```rust,no_run
+# fn example() -> inkbox::Result<()> {
+let client = inkbox::Inkbox::builder("your-api-key").build()?;
+let identity = client.get_identity("my-agent")?;
+// pending and active connections
+let connections = client
+    .whatsapp()
+    .list_group_connections(Some(&identity.id()))?;
+// disconnect an active connection or cancel a pending one
+if let Some(connection) = connections.first() {
+    client.whatsapp().delete_group_connection(&connection.id)?;
+}
+# Ok(()) }
+```
+
+```bash
+inkbox whatsapp group-connect --identity my-agent         # prints the number to add and the code to send
+# if the number is already in the group for another agent, ask for a different one:
+# inkbox whatsapp change-group-number <connection-id>
+inkbox whatsapp get-group-connection <connection-id>      # repeat until status is active
+```
+
+Manage group connections:
+
+```bash
+inkbox whatsapp group-connections --identity my-agent     # pending and active connections
+inkbox whatsapp delete-group-connection <connection-id>   # or: group-disconnect
+```
+
+Group connection errors: `409 whatsapp_group_quota_exceeded` (the agent is at its
+group limit; the response carries `limit`), `409 whatsapp_identity_has_dedicated_line`
+(add the agent's own number to the group instead), `409 whatsapp_pool_unavailable`
+(no shared number, or no other number, is available), and
+`429 whatsapp_group_connection_rate_limited` (the agent has used its group connection
+requests for the last 24 hours, 10 by default; new connections and number changes
+both count, asking again for a pending connection does not; retry after the
+`Retry-After` header when present). Requesting a connection or changing the number
+can return `409 whatsapp_connection_busy` (the connection is changing; retry after
+the `Retry-After` header). Changing the number returns
+`409 whatsapp_group_connection_not_pending` for a connection that is no longer
+pending, and `404` when the connection or its agent no longer exists. An agent
+without WhatsApp enabled returns `400`; an unknown or inactive agent `404`.
+Deleting a connection that already ended returns `404`.
 
 ### Attachments and recovery
 
