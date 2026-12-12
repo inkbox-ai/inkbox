@@ -177,6 +177,48 @@ export function registerWhatsAppCommands(program: Command): void {
         columns: ["id", "remoteNumber", "status", "updatedAt"] });
     }));
 
+  const GROUP_CONNECTION_COLUMNS = ["id", "agentIdentityId", "number", "code", "status", "groupName", "expiresAt"];
+  identityCommand("group-connect", "Request a shared number and a one-time code that bring the agent into a group: add the number to the group and send the code there within 10 minutes; sends nothing (admin API key only)")
+    .action(withErrorHandler(async function (this: Command, opts) {
+      const global = getGlobalOpts(this), client = createClient(global);
+      const identity = await client.getIdentity(opts.identity);
+      const connection = await client.whatsapp.createGroupConnection({ agentIdentityId: identity.id });
+      if (global.json) { output(connection, { json: true }); return; }
+      console.log(`Number: ${connection.number}`);
+      console.log(`Code: ${connection.code ?? "-"}`);
+      console.log(`Add the number to the WhatsApp group, then send the code there before ${connection.expiresAt.toISOString()}.`);
+      console.log(`Connection: ${connection.id} (${connection.status})`);
+    }));
+  whatsapp.command("group-connections")
+    .description("List pending and active group connections on shared numbers (admin API key only)")
+    .option("-i, --identity <handle>", "Only this agent identity")
+    .action(withErrorHandler(async function (this: Command, opts) {
+      const global = getGlobalOpts(this), client = createClient(global);
+      const identity = opts.identity ? await client.getIdentity(opts.identity) : null;
+      output(await client.whatsapp.listGroupConnections(identity ? { agentIdentityId: identity.id } : {}), { json: !!global.json,
+        columns: GROUP_CONNECTION_COLUMNS });
+    }));
+  whatsapp.command("get-group-connection <connection-id>")
+    .description("Read a group connection; poll until its status is active (admin API key only)")
+    .action(withErrorHandler(async function (this: Command, connectionId: string) {
+      const global = getGlobalOpts(this);
+      output(await createClient(global).whatsapp.getGroupConnection(connectionId), { json: !!global.json });
+    }));
+  whatsapp.command("change-group-number <connection-id>")
+    .description("Offer a different shared number for a pending group connection and restart its 10 minutes (admin API key only)")
+    .action(withErrorHandler(async function (this: Command, connectionId: string) {
+      const global = getGlobalOpts(this);
+      output(await createClient(global).whatsapp.changeGroupConnectionNumber(connectionId), { json: !!global.json });
+    }));
+  whatsapp.command("delete-group-connection <connection-id>")
+    .alias("group-disconnect")
+    .description("Disconnect the agent from a group or cancel a pending request; fails with HTTP 404 once the connection has ended (admin API key only)")
+    .action(withErrorHandler(async function (this: Command, connectionId: string) {
+      const global = getGlobalOpts(this);
+      await createClient(global).whatsapp.deleteGroupConnection(connectionId);
+      output({ released: true }, { json: !!global.json });
+    }));
+
   identityCommand(
     "status",
     "Read fresh channel availability without enabling it",
@@ -367,10 +409,15 @@ export function registerWhatsAppCommands(program: Command): void {
       "application/octet-stream",
     )
     .option("--recipient <number>", "E.164 recipient; required when replying through a shared number")
+    .option("--conversation-id <id>", "Group conversation; required when sending to a group through a shared number; exclusive with --recipient")
     .action(
       withErrorHandler(async function (this: Command, file: string, opts) {
+        if (opts.recipient !== undefined && opts.conversationId !== undefined)
+          throw new Error("Pass at most one of --recipient or --conversation-id.");
         if (opts.recipient !== undefined && !/^\+[1-9][0-9]{6,14}$/.test(opts.recipient))
           throw new Error("Provide one E.164 recipient.");
+        if (opts.conversationId !== undefined && !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(opts.conversationId))
+          throw new Error("Provide one conversation ID.");
         if ((await stat(file)).size > 20 * 1024 * 1024)
           throw new Error("WhatsApp media must be at most 20 MiB.");
         const global = getGlobalOpts(this);
@@ -381,6 +428,7 @@ export function registerWhatsAppCommands(program: Command): void {
             filename: basename(file),
             contentType: opts.contentType,
             ...(opts.recipient !== undefined ? { recipientNumber: opts.recipient } : {}),
+            ...(opts.conversationId !== undefined ? { conversationId: opts.conversationId } : {}),
           }),
           { json: !!global.json },
         );

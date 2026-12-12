@@ -244,6 +244,7 @@ class AgentIdentity:
     def upload_whatsapp_media(
         self, *, content: bytes, filename: str, content_type: str | None = None,
         recipient_number: str | None = None,
+        conversation_id: UUID | str | None = None,
     ) -> WhatsAppMedia:
         return self._inkbox.whatsapp.upload_media(
             content=content,
@@ -251,6 +252,7 @@ class AgentIdentity:
             content_type=content_type,
             agent_identity_id=self.id,
             recipient_number=recipient_number,
+            conversation_id=conversation_id,
         )
 
     def get_whatsapp_media(self, media_id: UUID | str) -> WhatsAppMedia:
