@@ -603,3 +603,6 @@ export type { ComputerSoftware, ComputerTemplate, ComputerTemplates, ComputerMet
 export * from "./hosted-workspace.js";
 
 export type { UsageAlertMetric, UsageAlertInput, UsageAlert } from "./billing.js";
+
+export { MODEL_REFUSALS_VERSION, MODEL_REFUSAL_REPLIES, modelRefusalReason, modelRefusalReply } from "./model-refusals.js";
+export type { ModelRefusalReason } from "./model-refusals.js";

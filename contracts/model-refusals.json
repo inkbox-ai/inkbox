@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "refusals": [
+    {"reason": "included_credits_unavailable", "reply": "This agent can't reply right now. Its owner needs to add a payment method or a model API key in Inkbox."},
+    {"reason": "included_credits_exhausted", "reply": "This agent can't reply right now. Its owner needs to pay the latest Inkbox invoice or add a model API key."},
+    {"reason": "spending_limit_reached", "reply": "This agent can't reply right now. Its Inkbox account reached its spending limit; its owner can raise it or add a model API key."},
+    {"reason": "model_capacity_reserved", "reply": "This agent can't reply right now. Its Inkbox account reached its usage limit; its owner can add a model API key or try later."},
+    {"reason": "customer_model_key_rejected", "reply": "This agent can't reply right now. Its model API key was rejected; its owner needs to update it in Inkbox."},
+    {"reason": "customer_credits_exhausted", "reply": "This agent can't reply right now. Its model provider account is out of credit; its owner needs to add credit or update its model API key in Inkbox."}
+  ]
+}
