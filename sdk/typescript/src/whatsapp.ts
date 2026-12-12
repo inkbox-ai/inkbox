@@ -784,15 +784,17 @@ export class WhatsAppResource {
    * Request a shared number and a one-time code that bring an agent into a WhatsApp
    * group. Nothing is sent. Add the returned `number` to the group and send the
    * returned 6-digit `code` there as a text message before `expiresAt` (10 minutes). Anyone
-   * in the group can send it. The number then posts `@handle is now in this group.`, a
-   * blank line and `Powered by Inkbox.` in the group; poll `getGroupConnection` until `status` is `active`. An agent has
+   * in the group can send it. That links the group, which gets a one-time notice
+   * (`@handle is now in this group.`, a blank line and `Powered by Inkbox.`); the notice is not in the
+   * agent's conversation or events. Poll `getGroupConnection` until `status` is `active`; the agent can
+   * send in the group as soon as it is linked. An agent has
    * one open request at a time: asking again while it is pending returns the same
    * connection, with the same number, code and deadline. Requires an admin-scoped API key.
    * @throws {InkboxAPIError} 409 `whatsapp_identity_has_dedicated_line`, `whatsapp_group_quota_exceeded`,
    * `whatsapp_pool_unavailable` or `whatsapp_connection_busy` (retry); 404 for an unknown agent; 400 when
    * WhatsApp is disabled for the agent; 429
    * `whatsapp_group_connection_rate_limited` when the agent has used its group connection requests for the last
-   * 24 hours (10 by default; new connections and number changes count). Wait `retryAfterSeconds`.
+   * 24 hours (10 by default; new connections and number changes count). Wait `retryAfterSeconds` when it is set.
    */
   async createGroupConnection(o: WhatsAppGroupConnectionOptions): Promise<WhatsAppGroupConnection> {
     const body = groupConnectionBody(o);
@@ -810,12 +812,12 @@ export class WhatsAppResource {
   /**
    * Offer a different shared number for a pending group connection. It keeps its ID
    * and its `code`, gets a number not offered for it before and a new 10-minute `expiresAt`. Use it
-   * when the first number is already in the group as another agent. Requires an admin-scoped API key.
+   * when the first number is already in the group for another agent. Requires an admin-scoped API key.
    * @throws {InkboxAPIError} 409 `whatsapp_group_connection_not_pending`, `whatsapp_pool_unavailable`,
    * `whatsapp_connection_busy` (retry after `Retry-After`) or `whatsapp_identity_has_dedicated_line`; 404 for an
    * unknown connection or an agent that no longer exists; 400 when WhatsApp is disabled for the agent; 429
    * `whatsapp_group_connection_rate_limited` when the agent has used its group connection requests for the last
-   * 24 hours (each successful change counts). Wait `retryAfterSeconds`.
+   * 24 hours (each successful change counts). Wait `retryAfterSeconds` when it is set.
    */
   async changeGroupConnectionNumber(id: string): Promise<WhatsAppGroupConnection> {
     return parseWhatsAppGroupConnection(

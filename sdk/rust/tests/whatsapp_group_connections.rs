@@ -114,7 +114,7 @@ fn get_list_change_number_and_delete_preserve_wire_shapes() {
     delete.assert();
 }
 #[test]
-fn list_without_a_filter_and_released_rows_and_quota_errors_are_readable() {
+fn list_without_a_filter_and_released_reads_and_quota_errors_are_readable() {
     let f = fixture();
     let server = MockServer::start();
     let owner = uuid(&f["identity_id"]);
@@ -122,7 +122,13 @@ fn list_without_a_filter_and_released_rows_and_quota_errors_are_readable() {
         when.method(GET)
             .path("/api/v1/whatsapp/group-connections")
             .matches(|request| request.query_params.as_ref().map_or(true, |q| q.is_empty()));
-        then.status(200).json_body(json!([f["expired"]]));
+        then.status(200).json_body(json!([f["pending"]]));
+    });
+    let id = uuid(&f["expired"]["id"]);
+    let get = server.mock(|when, then| {
+        when.method(GET)
+            .path(format!("/api/v1/whatsapp/group-connections/{id}"));
+        then.status(200).json_body(f["expired"].clone());
     });
     let quota = server.mock(|when, then| {
         when.method(POST).path("/api/v1/whatsapp/group-connections");
@@ -131,10 +137,13 @@ fn list_without_a_filter_and_released_rows_and_quota_errors_are_readable() {
     });
     let c = client(&server);
     let rows = c.whatsapp().list_group_connections(None).unwrap();
-    assert_eq!(rows[0].status, "released");
-    assert_eq!(rows[0].release_reason.as_deref(), Some("expired"));
-    assert_eq!(rows[0].released_at.as_deref(), Some("2026-10-01T12:10:00Z"));
-    assert!(rows[0].code.is_none());
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].status, "pending");
+    let released = c.whatsapp().get_group_connection(&id).unwrap();
+    assert_eq!(released.status, "released");
+    assert_eq!(released.release_reason.as_deref(), Some("expired"));
+    assert_eq!(released.released_at.as_deref(), Some("2026-10-01T12:12:00Z"));
+    assert!(released.code.is_none());
     let error = c.whatsapp().create_group_connection(&owner).unwrap_err();
     match error {
         InkboxError::Api {
@@ -151,6 +160,7 @@ fn list_without_a_filter_and_released_rows_and_quota_errors_are_readable() {
         other => panic!("unexpected error: {other}"),
     }
     all.assert();
+    get.assert();
     quota.assert_hits(1);
 }
 #[test]

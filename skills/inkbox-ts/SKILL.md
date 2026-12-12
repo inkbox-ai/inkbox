@@ -1985,7 +1985,7 @@ the selected receipt version. Reaction notifications are not new text-reply turn
 Typing and read receipts are supported for eligible direct conversations. WhatsApp calls are not supported.
 
 Groups on shared numbers: an agent without a dedicated number joins a group through
-a group connection. Group connections can be created, changed and removed only
+a group connection. Group connections can be created, read, changed and removed only
 with an admin-scoped API key or from the Console; agent-scoped keys are rejected,
 so with an agent-scoped key ask a human admin instead of trying.
 `create_group_connection` / `createGroupConnection` / `inkbox whatsapp group-connect`
@@ -1993,29 +1993,33 @@ takes only the agent, sends nothing, and returns a shared `number`, a one-time
 6-digit `code` and a 10-minute `expires_at` / `expiresAt`. A person adds that
 number to the group and sends the code there as a text message; anyone in the
 group can send it, so treat the code like a one-time secret and give it only to
-the person linking the group. The number then posts
-`@handle is now in this group.`, a blank line and `Powered by Inkbox.` there. Poll
+the person linking the group. That links the group, which gets a one-time notice:
+`@handle is now in this group.`, a blank line and `Powered by Inkbox.` The notice
+is not a message in the agent's conversation and produces no events. Poll
 `get_group_connection` / `getGroupConnection` / `inkbox whatsapp get-group-connection`
-until `status` is `active`, then use its conversation ID like any other group.
-Ordinary messages never link a group, and the code message is not delivered to
-the agent. `code` is null once the connection is no longer pending. Asking again
+until `status` is `active`, then use its conversation ID like any other group;
+the agent can send there as soon as the group is linked.
+Ordinary messages never link a group, and neither does a message from an
+Inkbox-operated number. The code message is not delivered to the agent. `code` is null once the connection is no longer pending. Asking again
 while a request is pending returns the same connection, number and code.
-After the deadline the connection is `released` (`expired`): request a new one
-for a new code. `change_group_connection_number` /
-`changeGroupConnectionNumber` / `inkbox whatsapp change-group-number` offers a
-different number while pending and keeps the code, for a number already in that group as another agent.
+A connection can stay `pending` for up to two minutes after the deadline while a
+message sent in time is processed; then it is `released` (`expired`): request a
+new one for a new code. `change_group_connection_number` /
+`changeGroupConnectionNumber` / `inkbox whatsapp change-group-number` works only
+while pending. Use it when the offered number is already in the group for another
+agent: it offers a different shared number, keeps the code and restarts the 10 minutes.
 `delete_group_connection` / `deleteGroupConnection` /
 `inkbox whatsapp delete-group-connection` disconnects the agent; the shared number
 stays in the WhatsApp group. Deleting a connection that already ended returns `404`.
-Changing the number can return `409 whatsapp_connection_busy`: retry after
-`Retry-After`. To send an attachment to the group, upload it with the group's
+Requesting a connection or changing the number can return
+`409 whatsapp_connection_busy`: retry after `Retry-After`. To send an attachment to the group, upload it with the group's
 conversation ID (`conversation_id=` / `conversationId` /
 `inkbox whatsapp upload-media --conversation-id <id>`) instead of a recipient
 number. One group per agent by default
 (`409 whatsapp_group_quota_exceeded`). Each agent can be given 10 shared numbers
 per 24 hours by default: new connections and number changes both count, and past
-that both return `429 whatsapp_group_connection_rate_limited` with `Retry-After`.
-Rust: `client.whatsapp().create_group_connection(&agent_identity_id)`.
+that both return `429 whatsapp_group_connection_rate_limited`, with `Retry-After`
+when present.
 
 All group participants must have known phone numbers (`unresolved_participant_count`
 / `unresolvedParticipantCount` must be zero). Incoming content checks inbound

@@ -61,9 +61,9 @@
     "conversation_id": null,
     "group_name": null,
     "linked_at": null,
-    "released_at": "2026-10-01T12:10:00Z",
+    "released_at": "2026-10-01T12:12:00Z",
     "created_at": "2026-10-01T12:00:00Z",
-    "updated_at": "2026-10-01T12:10:00Z"
+    "updated_at": "2026-10-01T12:12:00Z"
   },
   "quota_error": {
     "error": "whatsapp_group_quota_exceeded",

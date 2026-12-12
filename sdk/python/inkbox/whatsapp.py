@@ -909,10 +909,12 @@ class WhatsAppResource:
 
         Nothing is sent. Add the returned ``number`` to the group and send the
         returned 6-digit ``code`` there as a text message before ``expires_at``
-        (10 minutes). Anyone in the group can send it. The number then posts
-        ``@handle is now in this group.``, a blank line and
-        ``Powered by Inkbox.`` in the group; poll
-        :meth:`get_group_connection` until ``status`` is ``active``. An agent
+        (10 minutes). Anyone in the group can send it. That links the group,
+        which gets a one-time notice (``@handle is now in this group.``, a
+        blank line and ``Powered by Inkbox.``); the notice is not in the
+        agent's conversation or events. Poll :meth:`get_group_connection`
+        until ``status`` is ``active``; the agent can send in the group as
+        soon as it is linked. An agent
         has one open request at a time: asking again while it is pending
         returns the same connection, with the same number, code and deadline.
         Requires an admin-scoped API key.
@@ -925,7 +927,7 @@ class WhatsAppResource:
                 ``whatsapp_group_connection_rate_limited`` when the agent has
                 used its group connection requests for the last 24 hours (10 by
                 default; new connections and number changes count). Wait
-                ``retry_after_seconds``.
+                ``retry_after_seconds`` when it is set.
         """
         body = {"agent_identity_id": str(UUID(str(agent_identity_id)))}
         return WhatsAppGroupConnection._from_dict(self._http.post("/group-connections", json=body))
@@ -946,7 +948,7 @@ class WhatsAppResource:
 
         The connection keeps its ID and its ``code``, gets a number not offered
         for it before and a new 10-minute ``expires_at``. Use it when the first
-        number is already in the group as another agent. Requires an
+        number is already in the group for another agent. Requires an
         admin-scoped API key.
 
         Raises:
@@ -958,7 +960,8 @@ class WhatsAppResource:
                 WhatsApp is disabled for the agent; 429
                 ``whatsapp_group_connection_rate_limited`` when the agent has
                 used its group connection requests for the last 24 hours (each
-                successful change counts). Wait ``retry_after_seconds``.
+                successful change counts). Wait ``retry_after_seconds`` when it
+                is set.
         """
         return WhatsAppGroupConnection._from_dict(
             self._http.post(f"/group-connections/{UUID(str(connection_id))}/change-number")

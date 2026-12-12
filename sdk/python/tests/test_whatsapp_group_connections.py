@@ -60,7 +60,7 @@ def test_get_and_list_parse_active_and_released_connections():
     assert active.linked_at.isoformat().startswith("2026-10-01T12:03")
     expired = resource.get_group_connection(UUID(ID))
     assert (expired.status, expired.release_reason, expired.code) == ("released", "expired", None)
-    assert expired.released_at.isoformat().startswith("2026-10-01T12:10")
+    assert expired.released_at.isoformat().startswith("2026-10-01T12:12")
     rows = resource.list_group_connections(agent_identity_id=OWNER)
     http.get.assert_called_with("/group-connections", params={"agent_identity_id": OWNER})
     assert [row.status for row in rows] == ["pending", "active"]

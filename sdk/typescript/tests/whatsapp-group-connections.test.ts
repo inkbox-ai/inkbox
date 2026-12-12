@@ -55,7 +55,7 @@ describe("WhatsApp group connections on shared numbers", () => {
     expect(active.linkedAt?.toISOString()).toBe("2026-10-01T12:03:00.000Z");
     const expired = await resource().getGroupConnection(id);
     expect([expired.status, expired.releaseReason, expired.code]).toEqual(["released", "expired", null]);
-    expect(expired.releasedAt?.toISOString()).toBe("2026-10-01T12:10:00.000Z");
+    expect(expired.releasedAt?.toISOString()).toBe("2026-10-01T12:12:00.000Z");
     const rows = await resource().listGroupConnections({ agentIdentityId: owner });
     expect(last().url.pathname).toBe("/api/v1/whatsapp/group-connections");
     expect(last().url.searchParams.get("agent_identity_id")).toBe(owner);

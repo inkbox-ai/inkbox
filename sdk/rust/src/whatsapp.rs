@@ -912,8 +912,11 @@ impl WhatsAppResource {
     ///
     /// Nothing is sent. Add the returned `number` to the group and send the returned
     /// 6-digit `code` there as a text message before `expires_at` (10 minutes). Anyone
-    /// in the group can send it. The number then posts `@handle is now in this group.`,
-    /// a blank line and `Powered by Inkbox.` in the group; poll [`Self::get_group_connection`] until `status` is `active`. An
+    /// in the group can send it. That links the group, which gets a one-time notice
+    /// (`@handle is now in this group.`, a blank line and `Powered by Inkbox.`); the
+    /// notice is not in the agent's conversation or events. Poll
+    /// [`Self::get_group_connection`] until `status` is `active`; the agent can send in
+    /// the group as soon as it is linked. An
     /// agent has one open request at a time: asking again while it is pending returns
     /// the same connection, with the same number, code and deadline. Requires an
     /// admin-scoped API key.
@@ -924,7 +927,7 @@ impl WhatsAppResource {
     /// WhatsApp is disabled for the agent, and 429
     /// `whatsapp_group_connection_rate_limited` when the agent has used its group
     /// connection requests for the last 24 hours (10 by default; new connections and
-    /// number changes count). Wait [`InkboxError::retry_after_seconds`].
+    /// number changes count). Wait [`InkboxError::retry_after_seconds`] when it is set.
     pub fn create_group_connection(
         &self,
         agent_identity_id: &Uuid,
@@ -956,7 +959,7 @@ impl WhatsAppResource {
     ///
     /// The connection keeps its ID and its `code`, gets a number not offered for it
     /// before and a new 10-minute `expires_at`. Use it when the first number is already
-    /// in the group as another agent. Requires an admin-scoped API key.
+    /// in the group for another agent. Requires an admin-scoped API key.
     ///
     /// Errors include 409 `whatsapp_group_connection_not_pending`,
     /// `whatsapp_pool_unavailable`, `whatsapp_connection_busy` (retry after
@@ -964,7 +967,8 @@ impl WhatsAppResource {
     /// connection or an agent that no longer exists, 400 when WhatsApp is
     /// disabled for the agent, and 429 `whatsapp_group_connection_rate_limited`
     /// when the agent has used its group connection requests for the last 24 hours
-    /// (each successful change counts). Wait [`InkboxError::retry_after_seconds`].
+    /// (each successful change counts). Wait [`InkboxError::retry_after_seconds`] when it
+    /// is set.
     pub fn change_group_connection_number(&self, id: &Uuid) -> Result<WhatsAppGroupConnection> {
         Ok(serde_json::from_value(self.http.post(
             &format!("/group-connections/{id}/change-number"),
