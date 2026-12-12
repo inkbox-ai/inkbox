@@ -142,7 +142,10 @@ fn list_without_a_filter_and_released_reads_and_quota_errors_are_readable() {
     let released = c.whatsapp().get_group_connection(&id).unwrap();
     assert_eq!(released.status, "released");
     assert_eq!(released.release_reason.as_deref(), Some("expired"));
-    assert_eq!(released.released_at.as_deref(), Some("2026-10-01T12:12:00Z"));
+    assert_eq!(
+        released.released_at.as_deref(),
+        Some("2026-10-01T12:12:00Z")
+    );
     assert!(released.code.is_none());
     let error = c.whatsapp().create_group_connection(&owner).unwrap_err();
     match error {
