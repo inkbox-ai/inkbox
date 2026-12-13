@@ -41,6 +41,14 @@ def set_stage(stage: str) -> None:
         cell["stage"] = stage
 
 
+# Only accept these from an explicit failed runner result, never from nested
+# provider messages or exception text. They are receipt diagnostics.
+_NATIVE_FAILURES = (
+    "native_session_failed", "native_interrupted", "native_tool_failed",
+    "native_permission_failed", "native_adapter_error", "native_output_limit",
+)
+
+
 def failure_code(value):
     allowed = {
         "model_key_invalid",
@@ -652,10 +660,14 @@ class ChatRuntime:
                     emit("message.delta", {"id": mid, "text": final_text})
                     complete(mid, {})
             receipt = self.journal.get(identifier)
+            cancelled = result.get("cancelled") or receipt["state"] == "cancelling"
+            code = failure_code(result)
+            if result.get("failed") and not cancelled and result.get("error_code") in _NATIVE_FAILURES:
+                code = result["error_code"]
             receipt.update(
-                error_code="output_limit" if output_limited else failure_code(result),
+                error_code="output_limit" if output_limited else code,
                 state="cancelled"
-                if result.get("cancelled") or receipt["state"] == "cancelling"
+                if cancelled
                 else "failed"
                 if result.get("failed") or output_limited
                 else "succeeded",
@@ -708,7 +720,8 @@ class ChatRuntime:
                     ),
                     "terminal": True,
                     "blocker": {
-                        "code": receipt.get("error_code") or "execution_failed",
+                        "code": "execution_failed" if receipt.get("error_code") in _NATIVE_FAILURES
+                        else receipt.get("error_code") or "execution_failed",
                         "message": "The turn failed. Any partial response is preserved; completion was not confirmed.",
                         "scope": "turn",
                         "retryable": False,

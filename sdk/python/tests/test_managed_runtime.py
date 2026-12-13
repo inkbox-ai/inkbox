@@ -658,3 +658,34 @@ def test_question_answers_accept_an_exact_cancellation():
     ):
         with pytest.raises(ValueError):
             validate_answer(question, response)
+
+
+@pytest.mark.parametrize("code", [
+    "native_session_failed", "native_interrupted", "native_tool_failed",
+    "native_permission_failed", "native_adapter_error", "native_output_limit",
+])
+def test_failed_turn_preserves_explicit_native_code(tmp_path, code):
+    async def run(value, emit, ask):
+        return {"failed": True, "error_code": code}
+    receipt, _ = run_failing_turn(tmp_path, run)
+    assert receipt["state"] == "failed"
+    assert receipt["error_code"] == code
+    with sqlite3.connect(tmp_path / "chat.sqlite") as db:
+        event = db.execute("SELECT event FROM chat_events ORDER BY sequence DESC LIMIT 1").fetchone()[0]
+        assert json.loads(event)["payload"]["blocker"]["code"] == "execution_failed"
+        assert code not in event
+
+
+@pytest.mark.parametrize("result", [
+    {"failed": True, "error_code": "private detail"},
+    {"failed": True, "message": "native_tool_failed"},
+    {"failed": True, "error_code": {"code": "native_adapter_error"}},
+    {"failed": True, "cancelled": True, "error_code": "native_session_failed"},
+    {"error_code": "native_session_failed"},
+])
+def test_native_code_is_only_accepted_on_an_explicit_failure(tmp_path, result):
+    async def run(value, emit, ask):
+        return result
+    receipt, _ = run_failing_turn(tmp_path, run)
+    assert receipt["error_code"] is None
+    assert receipt["state"] == ("cancelled" if result.get("cancelled") else "failed" if result.get("failed") else "succeeded")

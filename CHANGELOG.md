@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.7.55
+
+### Fixed
+
+- Python managed Chat now preserves an explicit native failure code on failed turn receipts. Native error text stays out of the receipt and the user-facing blocker remains generic.
+
 ## 0.7.54
 
 ### Added
