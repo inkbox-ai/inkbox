@@ -28,7 +28,7 @@ export class CallerIdsResource {
    * Start verifying a number by texting it a one-time code.
    *
    * Call this again with the same number to send a new code while the
-   * caller ID is still pending. The code lasts 10 minutes; the returned
+   * caller ID is still pending. The code lasts 5 minutes; the returned
    * `codeExpiresAt` says when it stops working.
    *
    * The API error's `detail` names the reason when it refuses, for example

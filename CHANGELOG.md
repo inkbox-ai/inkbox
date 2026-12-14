@@ -18,7 +18,7 @@
 ### Compatibility
 
 - People who call or text a presented caller ID back reach that number's owner, not the agent. Texts an identity sends still come from its own line. The call is billed and rate-limited as the line that placed it, and legs added later in a call, such as a transfer, are dialed from the line's own number.
-- Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and Enterprise. A pending caller ID holds a slot for 24 hours. A code lasts 10 minutes and accepts 5 submissions; a number can be sent one code per minute, 3 per hour and 5 per day.
+- Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and Enterprise. A pending caller ID holds a slot for 24 hours. A code lasts 5 minutes and accepts 5 submissions; a number can be sent one code per minute, 3 per hour and 5 per day.
 - A number is a verified caller ID of one organization at a time; the newest verification wins. Removing or losing a caller ID clears it from every identity's Voice AI default.
 - Refusals are API errors whose detail names the reason, such as `caller_id_quota_exceeded` (402), `caller_id_verification_rate_limited` (429), `caller_id_invalid_code` (400) and `caller_id_not_verified` (422). The SDKs send values as given and surface these unchanged. The CLI rejects a `--code` that is not 4 to 8 digits before sending anything.
 - Saving the hosted agent config still replaces the voice and instructions. Like the answer delay, the default caller ID is kept unless you pass a new value or clear it, so existing code and earlier SDK and CLI versions that save the config do not reset it. The default applies only to Voice AI calls.

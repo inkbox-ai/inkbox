@@ -380,7 +380,7 @@ goes back to the line's own number. Rules:
   identity sends still come from its own line.
 - Plan limit: 0 on Free, 1 on Developer, 10 on Startup and Enterprise
   (`caller_id_quota_exceeded` when reached). `caller-id list` shows the limit.
-- A code lasts 10 minutes. A number can be sent one code per minute, 3 per
+- A code lasts 5 minutes. A number can be sent one code per minute, 3 per
   hour and 5 per day (`caller_id_verification_rate_limited`; wait rather than
   retrying).
 - `phone call` prints `callerId` (`null` when the line's own number was

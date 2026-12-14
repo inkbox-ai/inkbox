@@ -595,7 +595,7 @@ identity can use them.
 ```python
 from inkbox import CallerIdStatus, InkboxAPIError
 
-# 1. Request a code. It is texted to the number and lasts 10 minutes.
+# 1. Request a code. It is texted to the number and lasts 5 minutes.
 caller_id = inkbox.caller_ids.create("+14155550102")
 print(caller_id.status, caller_id.code_expires_at)  # CallerIdStatus.PENDING ...
 
@@ -647,7 +647,7 @@ Things to know:
   later in the call, such as a transfer, are dialed from the line's own number.
 - Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and
   Enterprise. A pending caller ID holds a slot for 24 hours.
-- A code lasts 10 minutes and accepts 5 submissions. A number can be sent one
+- A code lasts 5 minutes and accepts 5 submissions. A number can be sent one
   code per minute, 3 per hour and 5 per day.
 - A number is a verified caller ID of one organization at a time. If another
   organization verifies it later, yours loses it. Removing or losing a caller

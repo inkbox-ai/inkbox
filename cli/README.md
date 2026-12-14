@@ -473,7 +473,7 @@ verified number. US and Canada numbers only, and the number must be able to
 receive texts. A number that is already an Inkbox line cannot be added.
 
 ```bash
-# 1. Request a code. It is texted to the number and lasts 10 minutes.
+# 1. Request a code. It is texted to the number and lasts 5 minutes.
 inkbox phone caller-id add +14155550102      # prints the id, status pending, codeExpiresAt
 
 # 2. Submit the code from the text.

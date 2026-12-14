@@ -869,7 +869,7 @@ Things to know:
 - Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and
   Enterprise. `list` returns the plan's `limit`. A pending caller ID holds a
   slot for 24 hours.
-- A code lasts 10 minutes and accepts 5 submissions. A number can be sent one
+- A code lasts 5 minutes and accepts 5 submissions. A number can be sent one
   code per minute, 3 per hour and 5 per day; an organization can request 10
   per hour and 30 per day. After 3 verifications in a row that are not
   completed, new ones pause for an hour, doubling up to 24 hours.

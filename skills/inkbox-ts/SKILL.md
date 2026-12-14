@@ -475,7 +475,7 @@ await identity.setHostedAgentConfig({
 - People who call or text the presented number back reach that number's
   owner, not the agent. Tell the user this before using one. Texts the
   identity sends still come from its own line.
-- Ask the user for the code; never guess one. A code lasts 10 minutes and
+- Ask the user for the code; never guess one. A code lasts 5 minutes and
   accepts 5 submissions. A number can be sent one code per minute, 3 per hour
   and 5 per day (`429 caller_id_verification_rate_limited`; wait rather than
   retrying).
