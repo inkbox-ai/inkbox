@@ -22,7 +22,7 @@ const RAW_PENDING = {
   phone_number: "+14155550102",
   status: "pending",
   verified_at: null,
-  code_expires_at: "2026-12-14T12:10:00Z",
+  code_expires_at: "2026-12-14T12:05:00Z",
   created_at: "2026-12-14T12:00:00Z",
   updated_at: "2026-12-14T12:00:00Z",
 };
@@ -51,7 +51,7 @@ describe("CallerIdsResource", () => {
       phoneNumber: "+14155550102",
       status: CallerIdStatus.PENDING,
       verifiedAt: null,
-      codeExpiresAt: new Date("2026-12-14T12:10:00Z"),
+      codeExpiresAt: new Date("2026-12-14T12:05:00Z"),
       createdAt: new Date("2026-12-14T12:00:00Z"),
       updatedAt: new Date("2026-12-14T12:00:00Z"),
     });

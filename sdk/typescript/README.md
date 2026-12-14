@@ -663,8 +663,8 @@ import { CallerIdStatus, InkboxAPIError } from "@inkbox/sdk";
 let callerId = await inkbox.callerIds.create("+14155550102");
 console.log(callerId.status, callerId.codeExpiresAt); // "pending" ...
 
-// To send a new code, request one again for the same number.
-callerId = await inkbox.callerIds.create("+14155550102");
+// To send a new code, request one again for the same number (after a minute):
+// callerId = await inkbox.callerIds.create("+14155550102");
 
 // 2. Submit the code from the text.
 try {

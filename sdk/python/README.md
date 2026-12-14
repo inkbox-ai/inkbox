@@ -599,8 +599,8 @@ from inkbox import CallerIdStatus, InkboxAPIError
 caller_id = inkbox.caller_ids.create("+14155550102")
 print(caller_id.status, caller_id.code_expires_at)  # CallerIdStatus.PENDING ...
 
-# To send a new code, request one again for the same number.
-caller_id = inkbox.caller_ids.create("+14155550102")
+# To send a new code, request one again for the same number (after a minute):
+# caller_id = inkbox.caller_ids.create("+14155550102")
 
 # 2. Submit the code from the text.
 try:
