@@ -1029,6 +1029,7 @@ class AgentIdentity:
         voicemail_message: str | None = None,
         outbound_greeting_wait_seconds: float | None = None,
         reason: str | None = None,
+        caller_id: str | None = None,
     ) -> PhoneCallWithRateLimit:
         """Place an outbound call as this identity.
 
@@ -1062,6 +1063,12 @@ class AgentIdentity:
                 requests an immediate opening. Only valid with hosted-agent mode.
             reason: Voice AI's task brief for the call. Required
                 with ``mode=hosted_agent``, invalid otherwise (server 422).
+            caller_id: E.164 number the recipient sees instead of this
+                identity's line. Must be a verified caller ID of your
+                organization (server 422 otherwise). Omit to present the
+                line's own number, or, on a hosted-agent call, the saved
+                default caller ID. Callbacks and texts to a caller ID reach
+                that number's owner, not this identity.
         """
         is_dedicated = (
             origination == CallOrigin.DEDICATED_NUMBER
@@ -1090,6 +1097,8 @@ class AgentIdentity:
                 call_options["voicemail_message"] = voicemail_message
             if outbound_greeting_wait_seconds is not None:
                 call_options["outbound_greeting_wait_seconds"] = outbound_greeting_wait_seconds
+            if caller_id is not None:
+                call_options["caller_id"] = caller_id
             return self._inkbox._calls.place(**call_options)
         # iMessage origination scopes by identity id, no from_number.
         call_options = {
@@ -1110,6 +1119,8 @@ class AgentIdentity:
             call_options["voicemail_message"] = voicemail_message
         if outbound_greeting_wait_seconds is not None:
             call_options["outbound_greeting_wait_seconds"] = outbound_greeting_wait_seconds
+        if caller_id is not None:
+            call_options["caller_id"] = caller_id
         return self._inkbox._calls.place(**call_options)
 
     def list_calls(
@@ -1197,12 +1208,14 @@ class AgentIdentity:
         model: str | None = None,
         instructions: str | None = None,
         answer_delay_seconds: Any = _UNSET,
+        default_caller_id: Any = _UNSET,
     ) -> HostedAgentConfig:
         """Set this identity's Inkbox Voice AI config.
 
         Voice and instructions left at ``None`` reset to their defaults. The
-        answer delay is kept unless you pass a new value or ``None``. The
-        deprecated ``model`` argument remains accepted but is ignored.
+        answer delay and the default caller ID are each kept unless you pass
+        a new value or ``None``. The deprecated ``model`` argument remains
+        accepted but is ignored.
 
         Args:
             voice: Voice override, or ``None`` for the server default.
@@ -1212,6 +1225,10 @@ class AgentIdentity:
                 before Voice AI answers, so a person can pick up first.
                 Pass ``None`` to answer immediately or omit to keep the
                 saved value.
+            default_caller_id: E.164 verified caller ID that this identity's
+                outbound Voice AI calls present unless the call names its
+                own. Pass ``None`` to present the line's own number or omit
+                to keep the saved value.
         """
         kwargs: dict[str, Any] = {
             "voice": voice,
@@ -1221,6 +1238,8 @@ class AgentIdentity:
         }
         if answer_delay_seconds is not _UNSET:
             kwargs["answer_delay_seconds"] = answer_delay_seconds
+        if default_caller_id is not _UNSET:
+            kwargs["default_caller_id"] = default_caller_id
         return self._inkbox._hosted_agent.set_config(**kwargs)
 
     def set_hosted_agent_authority_mode(

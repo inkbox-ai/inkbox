@@ -207,6 +207,9 @@ from inkbox.mail.types import (
 from inkbox.phone.types import (
     CallMode,
     CallOrigin,
+    CallerId,
+    CallerIdList,
+    CallerIdStatus,
     CallConnectionKind,
     CallConnectionStatus,
     CallConnectionTrigger,
@@ -797,6 +800,9 @@ __all__ = [
     # Phone types
     "CallMode",
     "CallOrigin",
+    "CallerId",
+    "CallerIdList",
+    "CallerIdStatus",
     "CallConnectionKind",
     "CallConnectionStatus",
     "CallConnectionTrigger",

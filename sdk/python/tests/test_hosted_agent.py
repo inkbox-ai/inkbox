@@ -134,6 +134,24 @@ class TestHostedAgentGetConfig:
 
         assert HostedAgentConfig._from_dict(legacy).answer_delay_seconds is None
 
+    def test_get_parses_default_caller_id(self, client, transport):
+        transport.get.return_value = {
+            **HOSTED_AGENT_CONFIG_DICT,
+            "default_caller_id": "+14155550102",
+        }
+
+        assert client._hosted_agent.get_config().default_caller_id == "+14155550102"
+
+    def test_missing_default_caller_id_parses_as_none(self):
+        """A response without the key reads as presenting the line's number."""
+        legacy = {
+            k: v
+            for k, v in HOSTED_AGENT_CONFIG_DICT.items()
+            if k != "default_caller_id"
+        }
+
+        assert HostedAgentConfig._from_dict(legacy).default_caller_id is None
+
 
 class TestHostedAgentSetConfig:
     def test_set_accepts_but_omits_deprecated_model(self, client, transport):
@@ -263,6 +281,57 @@ class TestHostedAgentSetConfig:
         )
         assert cfg.answer_delay_seconds is None
 
+    def test_set_default_caller_id_sends_exact_body(self, client, transport):
+        transport.put.return_value = {
+            **HOSTED_AGENT_CONFIG_DICT,
+            "default_caller_id": "+14155550102",
+        }
+
+        cfg = client._hosted_agent.set_config(
+            voice="warm-voice",
+            agent_identity_id=IDENTITY_ID,
+            default_caller_id="+14155550102",
+        )
+
+        transport.put.assert_called_once_with(
+            "/hosted-agent-config",
+            json={
+                "agent_identity_id": IDENTITY_ID,
+                "voice": "warm-voice",
+                "default_caller_id": "+14155550102",
+            },
+        )
+        assert cfg.default_caller_id == "+14155550102"
+
+    def test_set_omitted_default_caller_id_keeps_saved_value(self, client, transport):
+        """An omitted default caller ID stays off the wire, so the server keeps it."""
+        transport.put.return_value = {
+            **HOSTED_AGENT_CONFIG_DICT,
+            "default_caller_id": "+14155550102",
+        }
+
+        cfg = client._hosted_agent.set_config(voice="warm-voice")
+
+        transport.put.assert_called_once_with(
+            "/hosted-agent-config",
+            json={"voice": "warm-voice"},
+        )
+        assert cfg.default_caller_id == "+14155550102"
+
+    def test_set_none_default_caller_id_sends_explicit_null(self, client, transport):
+        transport.put.return_value = HOSTED_AGENT_CONFIG_DICT
+
+        cfg = client._hosted_agent.set_config(
+            voice="warm-voice",
+            default_caller_id=None,
+        )
+
+        transport.put.assert_called_once_with(
+            "/hosted-agent-config",
+            json={"voice": "warm-voice", "default_caller_id": None},
+        )
+        assert cfg.default_caller_id is None
+
 
 class TestCallModeEnum:
     def test_wire_values(self):
@@ -346,6 +415,23 @@ class TestAgentIdentityHostedAgentDelegation:
             instructions=None,
             agent_identity_id=identity.id,
             answer_delay_seconds=seconds,
+        )
+
+    @pytest.mark.parametrize("number", ["+14155550102", None])
+    def test_set_hosted_agent_config_forwards_default_caller_id(self, number):
+        identity, inkbox = _identity()
+
+        identity.set_hosted_agent_config(
+            voice="warm-voice",
+            default_caller_id=number,
+        )
+
+        inkbox._hosted_agent.set_config.assert_called_once_with(
+            voice="warm-voice",
+            model=None,
+            instructions=None,
+            agent_identity_id=identity.id,
+            default_caller_id=number,
         )
 
     def test_set_authority_mode_delegates_with_own_id(self):

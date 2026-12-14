@@ -183,9 +183,9 @@ impl CallsResource {
 
     /// Place an outbound call with optional call controls.
     ///
-    /// `voicemail_detection`, `on_voicemail`, and `voicemail_message` are
-    /// omitted when unset, preserving the server's default behavior and the
-    /// wire shape of [`CallsResource::place`].
+    /// `voicemail_detection`, `on_voicemail`, `voicemail_message`, and
+    /// `caller_id` are omitted when unset, preserving the server's default
+    /// behavior and the wire shape of [`CallsResource::place`].
     pub fn place_with_options(
         &self,
         to_number: &str,
@@ -216,6 +216,9 @@ impl CallsResource {
         }
         if let Some(message) = &options.voicemail_message {
             body.insert("voicemail_message".into(), message.as_str().into());
+        }
+        if let Some(caller_id) = &options.caller_id {
+            body.insert("caller_id".into(), caller_id.as_str().into());
         }
         let data = self
             .http
@@ -260,6 +263,10 @@ impl CallsResource {
     }
 
     /// Place an outbound hosted-agent call with optional call controls.
+    ///
+    /// Every option is omitted when unset. Without `caller_id` the call
+    /// presents the identity's saved default caller ID, or the line's own
+    /// number when none is saved.
     pub fn place_hosted_with_options(
         &self,
         to_number: &str,
@@ -303,6 +310,9 @@ impl CallsResource {
         if let Some(id) = agent_identity_id {
             body.insert("agent_identity_id".into(), id.into());
         }
+        if let Some(caller_id) = &options.caller_id {
+            body.insert("caller_id".into(), caller_id.as_str().into());
+        }
         let data = self
             .http
             .post("/place-call", Some(&body), crate::http::NO_QUERY)?;
@@ -331,6 +341,7 @@ impl CallsResource {
                 voicemail_detection: None,
                 on_voicemail: None,
                 voicemail_message: None,
+                caller_id: None,
             },
         )
     }
@@ -757,6 +768,7 @@ mod tests {
                     voicemail_detection: Some(VoicemailDetection::Disabled),
                     on_voicemail: None,
                     voicemail_message: None,
+                    caller_id: None,
                 },
             )
             .unwrap();
@@ -793,6 +805,140 @@ mod tests {
             )
             .unwrap();
         mock.assert();
+    }
+
+    #[test]
+    fn place_with_options_sends_caller_id_and_parses_it_back() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/phone/place-call")
+                .json_body(json!({
+                    "to_number": "+15550002222",
+                    "origination": "dedicated_number",
+                    "from_number": "+15550001111",
+                    "caller_id": "+14155550102"
+                }));
+            let mut body = placed_json("dedicated_number", json!("+15550001111"));
+            body["caller_id"] = json!("+14155550102");
+            then.status(200).json_body(body);
+        });
+        let placed = client(&server)
+            .calls()
+            .place_with_options(
+                "+15550002222",
+                CallOrigin::DedicatedNumber,
+                Some("+15550001111"),
+                None,
+                None,
+                &CallPlacementOptions {
+                    caller_id: Some("+14155550102".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        mock.assert();
+        assert_eq!(placed.call.caller_id.as_deref(), Some("+14155550102"));
+        // The line the call ran on is unchanged.
+        assert_eq!(
+            placed.call.local_phone_number.as_deref(),
+            Some("+15550001111")
+        );
+    }
+
+    #[test]
+    fn place_hosted_with_options_sends_caller_id() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/phone/place-call")
+                .json_body(json!({
+                    "to_number": "+15550002222",
+                    "origination": "dedicated_number",
+                    "mode": "hosted_agent",
+                    "reason": "Confirm an appointment",
+                    "from_number": "+15550001111",
+                    "caller_id": "+14155550102"
+                }));
+            let mut body = placed_json("dedicated_number", json!("+15550001111"));
+            body["caller_id"] = json!("+14155550102");
+            then.status(200).json_body(body);
+        });
+        let placed = client(&server)
+            .calls()
+            .place_hosted_with_options(
+                "+15550002222",
+                CallOrigin::DedicatedNumber,
+                Some("+15550001111"),
+                None,
+                "Confirm an appointment",
+                &HostedCallPlacementOptions {
+                    caller_id: Some("+14155550102".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        mock.assert();
+        assert_eq!(placed.call.caller_id.as_deref(), Some("+14155550102"));
+    }
+
+    #[test]
+    fn default_options_keep_caller_id_off_the_wire_and_read_it_as_none() {
+        let server = MockServer::start();
+        // Exact-body matches: no `caller_id` key in either request.
+        let classic = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/phone/place-call")
+                .json_body(json!({
+                    "to_number": "+15550002222",
+                    "origination": "dedicated_number",
+                    "from_number": "+15550001111"
+                }));
+            then.status(200)
+                .json_body(placed_json("dedicated_number", json!("+15550001111")));
+        });
+        let hosted = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/phone/place-call")
+                .json_body(json!({
+                    "to_number": "+15550002222",
+                    "origination": "dedicated_number",
+                    "mode": "hosted_agent",
+                    "reason": "Confirm an appointment",
+                    "from_number": "+15550001111"
+                }));
+            let mut body = placed_json("dedicated_number", json!("+15550001111"));
+            body["caller_id"] = json!(null);
+            then.status(200).json_body(body);
+        });
+        let calls_client = client(&server);
+        let placed = calls_client
+            .calls()
+            .place_with_options(
+                "+15550002222",
+                CallOrigin::DedicatedNumber,
+                Some("+15550001111"),
+                None,
+                None,
+                &CallPlacementOptions::default(),
+            )
+            .unwrap();
+        classic.assert();
+        // A response without the key means the call presented the line's number.
+        assert_eq!(placed.call.caller_id, None);
+        let placed = calls_client
+            .calls()
+            .place_hosted_with_options(
+                "+15550002222",
+                CallOrigin::DedicatedNumber,
+                Some("+15550001111"),
+                None,
+                "Confirm an appointment",
+                &HostedCallPlacementOptions::default(),
+            )
+            .unwrap();
+        hosted.assert();
+        assert_eq!(placed.call.caller_id, None);
     }
 
     #[test]
@@ -984,6 +1130,7 @@ mod tests {
                     voicemail_detection: Some(VoicemailDetection::Disabled),
                     on_voicemail: None,
                     voicemail_message: None,
+                    caller_id: None,
                 },
             )
             .unwrap();
@@ -1028,6 +1175,7 @@ mod tests {
                     voicemail_detection: None,
                     on_voicemail: Some(OnVoicemail::LeaveMessage),
                     voicemail_message: Some("Please call us back.".to_string()),
+                    caller_id: None,
                 },
             )
             .unwrap();

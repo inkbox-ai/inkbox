@@ -233,6 +233,11 @@ pub struct CallPlacementOptions {
     /// with `on_voicemail = Some(OnVoicemail::LeaveMessage)`; the server
     /// rejects other combinations with 422.
     pub voicemail_message: Option<String>,
+    /// E.164 number the recipient sees instead of the line's own. Must be a
+    /// verified caller ID of your organization; the server answers 422
+    /// otherwise. Omit to present the line's own number. Callbacks and texts
+    /// to a caller ID reach that number's owner, not the agent.
+    pub caller_id: Option<String>,
 }
 
 /// Optional controls for an Inkbox Voice AI outbound call.
@@ -257,6 +262,12 @@ pub struct HostedCallPlacementOptions {
     /// with `on_voicemail = Some(OnVoicemail::LeaveMessage)`; when omitted
     /// the agent composes a short message from the call's reason.
     pub voicemail_message: Option<String>,
+    /// E.164 number the recipient sees instead of the line's own. Must be a
+    /// verified caller ID of your organization; the server answers 422
+    /// otherwise. Omit to present the identity's saved default caller ID, or
+    /// the line's own number when none is saved. Callbacks and texts to a
+    /// caller ID reach that number's owner, not the agent.
+    pub caller_id: Option<String>,
 }
 
 /// How broadly a hosted voice agent may act.
@@ -640,6 +651,10 @@ pub struct PhoneCall {
     /// Prefer when present. None means an older response; Some([]) is authoritative.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub connections: Option<Vec<PhoneCallConnection>>,
+    /// Verified caller ID the outbound call presented instead of the line's
+    /// own number; `None` when it presented the line's number.
+    #[serde(default)]
+    pub caller_id: Option<String>,
 }
 
 /// Rate limit snapshot for an organisation.
@@ -751,7 +766,9 @@ pub struct HostedAgentVoiceCatalog {
 /// `voice` and `instructions` are nullable overrides. `model` is a deprecated
 /// compatibility field; `effective_model` is server-selected.
 /// `answer_delay_seconds` is how long an incoming call rings before Voice AI
-/// answers; `None` answers immediately.
+/// answers; `None` answers immediately. `default_caller_id` is the verified
+/// caller ID outbound Voice AI calls present unless the call names its own;
+/// `None` presents the line's own number.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostedAgentConfig {
     pub agent_identity_id: Uuid,
@@ -767,6 +784,8 @@ pub struct HostedAgentConfig {
     pub authority_mode: HostedAgentAuthorityMode,
     #[serde(default)]
     pub answer_delay_seconds: Option<u32>,
+    #[serde(default)]
+    pub default_caller_id: Option<String>,
 }
 
 /// An action item Inkbox Voice AI recorded during a call.
@@ -990,6 +1009,55 @@ pub struct SmsOptIn {
     pub opted_out_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+}
+
+/// Verification state of a caller ID.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CallerIdStatus {
+    Pending,
+    Verified,
+}
+
+impl CallerIdStatus {
+    /// The wire string value (`"pending"` / `"verified"`).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            CallerIdStatus::Pending => "pending",
+            CallerIdStatus::Verified => "verified",
+        }
+    }
+}
+
+/// A phone number your organization can present on outbound calls.
+///
+/// The number is one you control that is not an Inkbox line. It starts
+/// `pending` and becomes `verified` once the one-time code texted to it is
+/// submitted. Only a verified caller ID can be used on a call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallerId {
+    pub id: Uuid,
+    /// E.164, e.g. `+14155550102`.
+    pub phone_number: String,
+    pub status: CallerIdStatus,
+    /// When the code was confirmed; `None` while pending.
+    #[serde(default)]
+    pub verified_at: Option<String>,
+    /// When the most recently sent code stops working. Only set on the
+    /// response that sent it.
+    #[serde(default)]
+    pub code_expires_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+/// Every caller ID your organization holds, with the plan's cap.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CallerIdList {
+    /// Newest first.
+    pub caller_ids: Vec<CallerId>,
+    /// How many caller IDs the plan allows, counting pending ones.
+    pub limit: i64,
 }
 
 /// An inbound/outbound allow/block rule scoped to a phone number.

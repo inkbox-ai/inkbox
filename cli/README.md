@@ -368,7 +368,7 @@ checking sent mail, duplicate or delete that draft instead.
 ### phone
 
 Phone operations require `-i <handle>`, except the organization-scoped
-`phone hosted-agent voices` catalog.
+`phone hosted-agent voices` catalog and `phone caller-id` commands.
 
 Phone number details from `inkbox identity get <handle>` and
 `inkbox identity refresh <handle>` include `phoneCountry` (an ISO 3166-1 alpha-2
@@ -393,6 +393,8 @@ inkbox phone call -i <handle>                # Place an outbound call
   --origination <origin>                     #   dedicated_number (default) or
                                              #     shared_imessage_number or
                                              #     dedicated_imessage_number
+  --caller-id <number>                       #   Verified caller ID (E.164) to present instead
+                                             #     of the line's own number
 
 inkbox phone calls -i <handle>               # List calls
   --limit <n>                                #   Max results (default: 50)
@@ -433,8 +435,19 @@ inkbox phone hosted-agent set -i <handle>    # Set it — an omitted --voice or 
   --answer-delay-seconds <seconds>           #   Let an incoming call ring 1–20 seconds before
                                              #   Voice AI answers; omit to keep the saved value
   --clear-answer-delay                       #   Answer incoming calls immediately
+  --default-caller-id <number>               #   Verified caller ID (E.164) outbound Voice AI
+                                             #   calls present; omit to keep the saved value
+  --clear-default-caller-id                  #   Present the line's own number again
 
 inkbox phone hosted-agent authority-mode yolo -i <handle>  # Saved inbound/outbound default; admin API key
+
+inkbox phone caller-id add <number>          # Text a one-time code to a number you control;
+                                             #   run again to send a new code. No -i needed
+inkbox phone caller-id verify <id>           # Submit the code
+  --code <code>                              #   The 4-8 digit code from the text (required)
+inkbox phone caller-id list                  # Caller IDs, newest first, with the plan limit
+inkbox phone caller-id get <id>              # Show one caller ID
+inkbox phone caller-id remove <id>           # Remove one
 ```
 
 Voice catalog entries include `id`, `name`, `description`, `available`, and
@@ -450,6 +463,58 @@ voice and instructions, the saved delay is kept when you leave the flag out;
 `--clear-answer-delay` goes back to answering immediately. `hosted-agent get`
 and `set` print it as `answerDelaySeconds` (`null` when unset). It applies only
 to incoming calls answered by Inkbox Voice AI.
+
+#### Verified caller IDs
+
+An outbound call can present a phone number you control that is not an Inkbox
+line, such as a founder's mobile or an office line. Caller IDs belong to the
+organization, so these commands take no `-i` and every identity can use a
+verified number. US and Canada numbers only, and the number must be able to
+receive texts. A number that is already an Inkbox line cannot be added.
+
+```bash
+# 1. Request a code. It is texted to the number and lasts 10 minutes.
+inkbox phone caller-id add +14155550102      # prints the id, status pending, codeExpiresAt
+
+# 2. Submit the code from the text.
+inkbox phone caller-id verify <id> --code 123456
+
+# 3. Present it on one call...
+inkbox phone call -i my-agent --to +15551234567 --ws-url wss://example.com/ws \
+  --caller-id +14155550102
+
+# ...or save it as the identity's Voice AI default.
+inkbox phone hosted-agent set -i my-agent --voice <voice> --instructions <text> \
+  --default-caller-id +14155550102
+```
+
+`caller-id add` with the same number sends a new code while it is still
+pending. `caller-id list` prints `Plan limit: <n>` above the table; with
+`--json` it prints `{ callerIds, limit }`. `phone call` prints `callerId`: the
+number the call presented, or `null` when it presented the line's own number.
+`from` is still the line the call ran on.
+
+`--default-caller-id` applies to outbound Voice AI calls (`--hosted`) that do
+not pass their own `--caller-id`. Like the answer delay, the saved default is
+kept when you leave the flag out; `--clear-default-caller-id` goes back to the
+line's own number. `hosted-agent get` and `set` print it as `defaultCallerId`
+(`null` when unset).
+
+- People who call or text the presented number back reach that number's
+  owner, not the agent. Texts the identity sends still come from its own line.
+- The call is billed and rate-limited as the line that placed it.
+- Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and
+  Enterprise. A pending caller ID holds a slot for 24 hours.
+- A code accepts 5 submissions. A number can be sent one code per minute, 3
+  per hour and 5 per day.
+- A number is a verified caller ID of one organization at a time. If another
+  organization verifies it later, yours loses it. Removing or losing a caller
+  ID clears it from every identity's Voice AI default.
+
+Refusals print the API's error code, for example `caller_id_quota_exceeded`,
+`caller_id_verification_rate_limited`, `caller_id_invalid_code`,
+`caller_id_code_expired`, or, when a call or the Voice AI default names a
+number that is not verified, `caller_id_not_verified`.
 
 Shared origination uses the identity's active iMessage-line assignment and
 does not require a dedicated phone number. The recipient must already have a

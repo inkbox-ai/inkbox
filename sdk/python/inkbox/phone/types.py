@@ -415,6 +415,9 @@ class PhoneCall:
     forwardings: list[PhoneCallForwarding] = field(default_factory=list)
     # Prefer this history when present; None means an older response.
     connections: list[PhoneCallConnection] | None = None
+    # Verified caller ID the outbound call presented instead of the line's own
+    # number; None when it presented the line's number.
+    caller_id: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> PhoneCall:
@@ -458,6 +461,7 @@ class PhoneCall:
             connections=[PhoneCallConnection._from_dict(c) for c in d["connections"]]
             if d.get("connections") is not None
             else None,
+            caller_id=d.get("caller_id"),
         )
 
 
@@ -883,7 +887,9 @@ class HostedAgentConfig:
     ``voice`` and ``instructions`` are nullable overrides. ``model`` is a
     deprecated compatibility field; ``effective_model`` is server-selected.
     ``answer_delay_seconds`` is how long an incoming call rings before Voice
-    AI answers; ``None`` answers immediately.
+    AI answers; ``None`` answers immediately. ``default_caller_id`` is the
+    verified caller ID outbound Voice AI calls present unless the call names
+    its own; ``None`` presents the line's own number.
     """
 
     agent_identity_id: UUID
@@ -894,6 +900,7 @@ class HostedAgentConfig:
     instructions: str | None
     authority_mode: HostedAgentAuthorityMode = HostedAgentAuthorityMode.CONTACT_SCOPED
     answer_delay_seconds: int | None = None
+    default_caller_id: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> HostedAgentConfig:
@@ -908,6 +915,7 @@ class HostedAgentConfig:
                 d.get("authority_mode") or "contact_scoped"
             ),
             answer_delay_seconds=d.get("answer_delay_seconds"),
+            default_caller_id=d.get("default_caller_id"),
         )
 
 
@@ -1018,6 +1026,64 @@ class SmsOptIn:
             opted_out_at=_dt(d.get("opted_out_at")),
             created_at=datetime.fromisoformat(d["created_at"]),
             updated_at=datetime.fromisoformat(d["updated_at"]),
+        )
+
+
+class CallerIdStatus(StrEnum):
+    """Verification state of a caller ID."""
+
+    PENDING = "pending"
+    VERIFIED = "verified"
+
+
+@dataclass
+class CallerId:
+    """A phone number your organization can present on outbound calls.
+
+    The number is one you control that is not an Inkbox line. It starts
+    ``pending`` and becomes ``verified`` once the one-time code texted to it
+    is submitted. Only a verified caller ID can be used on a call.
+
+    ``code_expires_at`` is set only on the response that sent a code.
+    """
+
+    id: UUID
+    phone_number: str
+    status: CallerIdStatus
+    verified_at: datetime | None
+    code_expires_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> CallerId:
+        return cls(
+            id=UUID(d["id"]),
+            phone_number=d["phone_number"],
+            status=CallerIdStatus(d["status"]),
+            verified_at=_dt(d.get("verified_at")),
+            code_expires_at=_dt(d.get("code_expires_at")),
+            created_at=datetime.fromisoformat(d["created_at"]),
+            updated_at=datetime.fromisoformat(d["updated_at"]),
+        )
+
+
+@dataclass
+class CallerIdList:
+    """Every caller ID your organization holds, with the plan's cap.
+
+    ``caller_ids`` is newest first. ``limit`` is how many caller IDs the plan
+    allows, counting pending ones.
+    """
+
+    caller_ids: list[CallerId]
+    limit: int
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> CallerIdList:
+        return cls(
+            caller_ids=[CallerId._from_dict(c) for c in d["caller_ids"]],
+            limit=d["limit"],
         )
 
 

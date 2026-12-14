@@ -36,6 +36,7 @@ import { HostedAgentConfigResource } from "./phone/resources/hostedAgent.js";
 import { PhoneContactRulesResource } from "./phone/resources/contactRules.js";
 import { PhoneIdentityContactRulesResource } from "./phone/resources/identityContactRules.js";
 import { SmsOptInsResource } from "./phone/resources/smsOptIns.js";
+import { CallerIdsResource } from "./phone/resources/callerIds.js";
 import { IdentitiesResource } from "./identities/resources/identities.js";
 import { VaultResource } from "./vault/resources/vault.js";
 import { ContactsResource } from "./contacts/resources/contacts.js";
@@ -194,6 +195,7 @@ export class Inkbox {
   readonly _phoneContactRules: PhoneContactRulesResource;
   readonly _phoneIdentityContactRules: PhoneIdentityContactRulesResource;
   readonly _smsOptIns: SmsOptInsResource;
+  readonly _callerIds: CallerIdsResource;
   readonly _idsResource: IdentitiesResource;
   readonly _vaultResource: VaultResource;
   readonly _contacts: ContactsResource;
@@ -288,6 +290,7 @@ export class Inkbox {
     this._hostedAgent       = new HostedAgentConfigResource(phoneHttp);
     this._phoneContactRules = new PhoneContactRulesResource(phoneHttp);
     this._smsOptIns         = new SmsOptInsResource(phoneHttp);
+    this._callerIds         = new CallerIdsResource(phoneHttp);
 
     this.whatsapp = new WhatsAppResource(whatsappHttp);
     this._imessages            = new IMessagesResource(imessageHttp);
@@ -451,6 +454,14 @@ export class Inkbox {
    * active, customer-managed 10DLC campaign.
    */
   get smsOptIns(): SmsOptInsResource { return this._smsOptIns; }
+
+  /**
+   * Verified caller IDs: numbers you control that outbound calls can present.
+   * Verify a number with a code texted to it, then pass it as `callerId` when
+   * placing a call or save it as an identity's Voice AI `defaultCallerId`.
+   * US and Canada numbers only.
+   */
+  get callerIds(): CallerIdsResource { return this._callerIds; }
 
   /** Custom sending domains (list, set org default). */
   get domains(): DomainsResource { return this._domains; }

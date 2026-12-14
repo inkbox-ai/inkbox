@@ -133,9 +133,9 @@ export class HostedAgentConfigResource {
   /**
    * Set the Inkbox Voice AI config.
    *
-   * Every call replaces voice and instructions. The answer delay is kept
-   * unless you pass a new value or `null`. The deprecated `model` option
-   * remains accepted but is ignored.
+   * Every call replaces voice and instructions. The answer delay and the
+   * default caller ID are each kept unless you pass a new value or `null`.
+   * The deprecated `model` option remains accepted but is ignored.
    *
    * @param options.voice - Voice override; omit for the server default.
    * @param options.model - Deprecated compatibility option; accepted but ignored.
@@ -146,6 +146,10 @@ export class HostedAgentConfigResource {
    * @param options.answerDelaySeconds - Seconds (1-20) an incoming call rings
    *   before Voice AI answers, so a person can pick up first. Pass `null` to
    *   answer immediately or omit to keep the saved value.
+   * @param options.defaultCallerId - E.164 verified caller ID (see
+   *   `inkbox.callerIds`) that outbound Voice AI calls present unless the call
+   *   names its own. Pass `null` to present the line's own number or omit to
+   *   keep the saved value.
    */
   async setConfig(options?: {
     voice?: string;
@@ -154,6 +158,7 @@ export class HostedAgentConfigResource {
     instructions?: string;
     agentIdentityId?: string;
     answerDelaySeconds?: number | null;
+    defaultCallerId?: string | null;
   }): Promise<HostedAgentConfig> {
     const body: Record<string, unknown> = {};
     if (options?.agentIdentityId !== undefined) {
@@ -173,6 +178,9 @@ export class HostedAgentConfigResource {
         throw new RangeError("answerDelaySeconds must be finite");
       }
       body["answer_delay_seconds"] = options.answerDelaySeconds;
+    }
+    if (options?.defaultCallerId !== undefined) {
+      body["default_caller_id"] = options.defaultCallerId;
     }
     const data = await this.http.put<RawHostedAgentConfig>(
       "/hosted-agent-config",

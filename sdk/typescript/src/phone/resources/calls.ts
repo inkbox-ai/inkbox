@@ -164,6 +164,12 @@ export class CallsResource {
    *   (0–60); omit for 1.5 seconds, or use zero for an immediate opening. Hosted calls only.
    * @param options.reason - Voice AI's task brief for the call.
    *   Required with `mode=hosted_agent`, invalid otherwise.
+   * @param options.callerId - E.164 number the recipient sees instead of the
+   *   line's own. Must be a verified caller ID of your organization (see
+   *   `inkbox.callerIds`); the server answers 422 otherwise. Omit to present
+   *   the line's own number, or, on a hosted-agent call, the identity's saved
+   *   default caller ID. Callbacks and texts to a caller ID reach that
+   *   number's owner, not the agent.
    * @returns The created call record with current rate limit info.
    */
   async place(options: {
@@ -179,6 +185,7 @@ export class CallsResource {
     voicemailMessage?: string;
     outboundGreetingWaitSeconds?: number;
     reason?: string;
+    callerId?: string;
   }): Promise<PhoneCallWithRateLimit> {
     const body: Record<string, unknown> = {
       to_number: options.toNumber,
@@ -216,6 +223,9 @@ export class CallsResource {
     }
     if (options.reason !== undefined) {
       body["reason"] = options.reason;
+    }
+    if (options.callerId !== undefined) {
+      body["caller_id"] = options.callerId;
     }
     const data = await this.http.post<RawPhoneCallWithRateLimit>("/place-call", body);
     return parsePhoneCallWithRateLimit(data);

@@ -680,3 +680,36 @@ it.each([NaN, Infinity, -Infinity])("rejects non-finite opening timeout %s befor
     reason: "Confirm an appointment.", outboundGreetingWaitSeconds: timeout })).rejects.toThrow(RangeError);
   expect(http.post).not.toHaveBeenCalled();
 });
+
+
+describe("caller ID", () => {
+  it("sends the caller ID and parses it back", async () => {
+    const http = mockHttp();
+    vi.mocked(http.post).mockResolvedValue({ ...RAW_PHONE_CALL_WITH_RATE_LIMIT,
+      caller_id: "+14155550102" });
+    const result = await new CallsResource(http).place({ toNumber: "+15551234567",
+      fromNumber: "+18335794607", callerId: "+14155550102" });
+    expect(vi.mocked(http.post).mock.calls[0]).toStrictEqual(["/place-call", {
+      to_number: "+15551234567",
+      origination: "dedicated_number",
+      mode: "client_websocket",
+      from_number: "+18335794607",
+      caller_id: "+14155550102",
+    }]);
+    expect(result.callerId).toBe("+14155550102");
+    // The line the call ran on is unchanged.
+    expect(result.localPhoneNumber).toBe("+18335794607");
+  });
+  it("keeps an omitted caller ID off the wire", async () => {
+    const http = mockHttp();
+    vi.mocked(http.post).mockResolvedValue(RAW_PHONE_CALL_WITH_RATE_LIMIT);
+    await new CallsResource(http).place({ toNumber: "+15551234567", fromNumber: "+18335794607" });
+    expect(vi.mocked(http.post).mock.calls[0][1]).not.toHaveProperty("caller_id");
+  });
+  it.each([undefined, null])("reads a call with caller_id %s as null", async (value) => {
+    const http = mockHttp();
+    vi.mocked(http.get).mockResolvedValue({ ...RAW_PHONE_CALL, caller_id: value });
+    const call = await new CallsResource(http).get(CALL_ID);
+    expect(call.callerId).toBeNull();
+  });
+});

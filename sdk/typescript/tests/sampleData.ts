@@ -177,6 +177,7 @@ export const RAW_HOSTED_AGENT_CONFIG = {
   instructions: "Always offer to text a summary after the call.",
   authority_mode: "contact_scoped",
   answer_delay_seconds: null,
+  default_caller_id: null,
 };
 
 // Slim, open-only rows as surfaced inline on the call resource.

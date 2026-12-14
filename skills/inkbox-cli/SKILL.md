@@ -281,7 +281,8 @@ Before sending, confirm recipients, subject, and body with the user.
 ## Phone
 
 Phone commands require `-i <handle>`, except `phone hosted-agent voices`,
-which discovers the organization-scoped voice catalog without an identity.
+which discovers the organization-scoped voice catalog without an identity, and
+`phone caller-id`, which manages the organization's verified caller IDs.
 
 ```bash
 inkbox phone call -i <handle> --to +15551234567 --ws-url wss://example.com/ws
@@ -301,6 +302,13 @@ inkbox phone hosted-agent voices --json                     # { voices, defaultV
 inkbox phone hosted-agent get -i <handle>
 inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text>
 inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --answer-delay-seconds 15
+inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --default-caller-id +14155550102
+inkbox phone caller-id add +14155550102                     # texts a one-time code; rerun to resend
+inkbox phone caller-id verify <caller-id-id> --code 123456
+inkbox phone caller-id list                                 # --json: { callerIds, limit }
+inkbox phone caller-id get <caller-id-id>
+inkbox phone caller-id remove <caller-id-id>
+inkbox phone call -i <handle> --to +15551234567 --ws-url wss://example.com/ws --caller-id +14155550102
 ```
 
 Before placing a call, confirm the destination number, origination, and the
@@ -353,6 +361,31 @@ first. Accepts whole numbers from 1 to 20. The saved delay is kept when the
 flag is omitted; `--clear-answer-delay` goes back to answering immediately.
 `hosted-agent get` and `set` print it as `answerDelaySeconds`. It applies only
 to incoming calls answered by Inkbox Voice AI.
+
+**Verified caller IDs.** An outbound call can present a phone number the
+organization controls that is not an Inkbox line (a founder's mobile, an office
+line). `phone caller-id add <number>` texts a one-time code to it; the person
+holding that phone reads the code back and `phone caller-id verify <id> --code
+<code>` completes it. Ask the user for the code; never guess one, since a code
+accepts only 5 submissions. Once the caller ID is `verified`, pass `--caller-id
+<number>` to `phone call`, or save it with `phone hosted-agent set
+--default-caller-id <number>` so the identity's Voice AI calls present it. The
+saved default is kept when the flag is omitted; `--clear-default-caller-id`
+goes back to the line's own number. Rules:
+
+- US and Canada numbers that can receive texts only. An Inkbox line cannot be
+  added. Caller IDs belong to the organization, so the commands take no `-i`.
+- People who call or text the presented number back reach that number's
+  owner, not the agent. Tell the user this before using one. Texts the
+  identity sends still come from its own line.
+- Plan limit: 0 on Free, 1 on Developer, 10 on Startup and Enterprise
+  (`caller_id_quota_exceeded` when reached). `caller-id list` shows the limit.
+- A code lasts 10 minutes. A number can be sent one code per minute, 3 per
+  hour and 5 per day (`caller_id_verification_rate_limited`; wait rather than
+  retrying).
+- `phone call` prints `callerId` (`null` when the line's own number was
+  presented). A number that is not verified is refused with
+  `caller_id_not_verified`.
 
 `inkbox phone hangup` ends a live call from outside it. The carrier
 confirms the teardown asynchronously, so the printed call can still show

@@ -701,3 +701,41 @@ def test_nonfinite_opening_timeout_rejected_before_http(client, transport, timeo
         client._calls.place(to_number="+15551234567", mode=CallMode.HOSTED_AGENT,
                             reason="Confirm an appointment.", outbound_greeting_wait_seconds=timeout)
     transport.post.assert_not_called()
+
+
+def test_place_sends_caller_id_and_parses_it_back(client, transport):
+    transport.post.return_value = {**PHONE_CALL_DICT, "caller_id": "+14155550102"}
+
+    call = client._calls.place(
+        to_number="+15551234567",
+        from_number="+18335794607",
+        caller_id="+14155550102",
+    )
+
+    transport.post.assert_called_once_with(
+        "/place-call",
+        json={
+            "to_number": "+15551234567",
+            "origination": "dedicated_number",
+            "mode": "client_websocket",
+            "from_number": "+18335794607",
+            "caller_id": "+14155550102",
+        },
+    )
+    assert call.caller_id == "+14155550102"
+    # The line the call ran on is unchanged.
+    assert call.local_phone_number == "+18335794607"
+
+
+def test_place_omits_caller_id_when_not_given(client, transport):
+    transport.post.return_value = PHONE_CALL_DICT
+
+    client._calls.place(to_number="+15551234567", from_number="+18335794607")
+
+    assert "caller_id" not in transport.post.call_args.kwargs["json"]
+
+
+@pytest.mark.parametrize("fields", [{}, {"caller_id": None}])
+def test_call_without_caller_id_reads_as_none(fields):
+    """A missing or null caller ID means the call presented the line's number."""
+    assert PhoneCall._from_dict({**PHONE_CALL_DICT, **fields}).caller_id is None

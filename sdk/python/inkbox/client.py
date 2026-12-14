@@ -72,6 +72,7 @@ from inkbox.phone.resources.identity_contact_rules import (
 )
 from inkbox.phone.resources.numbers import PhoneNumbersResource
 from inkbox.phone.resources.sms_opt_ins import SmsOptInsResource
+from inkbox.phone.resources.caller_ids import CallerIdsResource
 from inkbox.phone.resources.texts import TextsResource
 from inkbox.slack import SlackResource
 from inkbox.signing_keys import SigningKey, SigningKeysResource
@@ -295,6 +296,7 @@ class Inkbox:
         self._hosted_agent = HostedAgentConfigResource(self._phone_http)
         self._phone_contact_rules = PhoneContactRulesResource(self._phone_http)
         self._sms_opt_ins = SmsOptInsResource(self._phone_http)
+        self._caller_ids = CallerIdsResource(self._phone_http)
 
         # Identity-keyed contact rules ride the api-root transport (base
         # /api/v1) so they reach both /identities/{handle}/...-contact-rules
@@ -501,6 +503,16 @@ class Inkbox:
         own active, customer-managed 10DLC campaign.
         """
         return self._sms_opt_ins
+
+    @property
+    def caller_ids(self) -> CallerIdsResource:
+        """Verified caller IDs: numbers you control that outbound calls can present.
+
+        Verify a number with a code texted to it, then pass it as
+        ``caller_id`` when placing a call or save it as an identity's Voice
+        AI ``default_caller_id``. US and Canada numbers only.
+        """
+        return self._caller_ids
 
     @property
     def domains(self) -> DomainsResource:

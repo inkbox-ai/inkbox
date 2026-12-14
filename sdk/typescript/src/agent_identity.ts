@@ -708,6 +708,11 @@ export class AgentIdentity {
    *   (0–60); omit for 1.5 seconds, or use zero for an immediate opening. Hosted calls only.
    * @param options.reason - Voice AI's task brief for the call.
    *   Required with `mode=hosted_agent`, invalid otherwise (server 422).
+   * @param options.callerId - E.164 number the recipient sees instead of this
+   *   identity's line. Must be a verified caller ID of your organization
+   *   (server 422 otherwise). Omit to present the line's own number, or, on a
+   *   hosted-agent call, the saved default caller ID. Callbacks and texts to
+   *   a caller ID reach that number's owner, not this identity.
    */
   async placeCall(options: {
     toNumber: string;
@@ -720,6 +725,7 @@ export class AgentIdentity {
     voicemailMessage?: string;
     outboundGreetingWaitSeconds?: number;
     reason?: string;
+    callerId?: string;
   }): Promise<PhoneCallWithRateLimit> {
     const origination = options.origination ?? CallOrigin.DEDICATED_NUMBER;
     if (origination === CallOrigin.DEDICATED_NUMBER) {
@@ -737,6 +743,7 @@ export class AgentIdentity {
         voicemailMessage:    options.voicemailMessage,
         outboundGreetingWaitSeconds: options.outboundGreetingWaitSeconds,
         reason:              options.reason,
+        callerId:            options.callerId,
       });
     }
     // iMessage-line calls scope by identity id; no from_number.
@@ -752,6 +759,7 @@ export class AgentIdentity {
       voicemailMessage:    options.voicemailMessage,
       outboundGreetingWaitSeconds: options.outboundGreetingWaitSeconds,
       reason:              options.reason,
+      callerId:            options.callerId,
     });
   }
 
@@ -817,8 +825,9 @@ export class AgentIdentity {
    * Set this identity's Inkbox Voice AI config.
    *
    * Voice and instructions left undefined reset to their defaults. The
-   * answer delay is kept unless you pass a new value or `null`. The
-   * deprecated `model` option remains accepted but is ignored.
+   * answer delay and the default caller ID are each kept unless you pass a
+   * new value or `null`. The deprecated `model` option remains accepted but
+   * is ignored.
    *
    * @param options.voice - Voice override; omit for the server default.
    * @param options.model - Deprecated compatibility option; accepted but ignored.
@@ -826,6 +835,10 @@ export class AgentIdentity {
    * @param options.answerDelaySeconds - Seconds (1-20) an incoming call rings
    *   before Voice AI answers, so a person can pick up first. Pass `null` to
    *   answer immediately or omit to keep the saved value.
+   * @param options.defaultCallerId - E.164 verified caller ID that this
+   *   identity's outbound Voice AI calls present unless the call names its
+   *   own. Pass `null` to present the line's own number or omit to keep the
+   *   saved value.
    */
   async setHostedAgentConfig(options?: {
     voice?: string;
@@ -833,6 +846,7 @@ export class AgentIdentity {
     model?: string;
     instructions?: string;
     answerDelaySeconds?: number | null;
+    defaultCallerId?: string | null;
   }): Promise<HostedAgentConfig> {
     const request: {
       voice?: string;
@@ -840,6 +854,7 @@ export class AgentIdentity {
       instructions?: string;
       agentIdentityId: string;
       answerDelaySeconds?: number | null;
+      defaultCallerId?: string | null;
     } = {
       voice: options?.voice,
       model: options?.model,
@@ -848,6 +863,9 @@ export class AgentIdentity {
     };
     if (options?.answerDelaySeconds !== undefined) {
       request.answerDelaySeconds = options.answerDelaySeconds;
+    }
+    if (options?.defaultCallerId !== undefined) {
+      request.defaultCallerId = options.defaultCallerId;
     }
     return this._inkbox._hostedAgent.setConfig(request);
   }

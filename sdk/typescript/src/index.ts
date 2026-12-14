@@ -281,6 +281,7 @@ export {
   PhoneRuleAction,
   PhoneRuleMatchType,
   SmsDeliveryStatus,
+  CallerIdStatus,
   SmsOptInSource,
   SmsOptInStatus,
   SmsStatus,
@@ -307,6 +308,8 @@ export type {
   RateLimitInfo,
   PhoneTranscript,
   SmsOptIn,
+  CallerId,
+  CallerIdList,
   TextMediaItem,
   TextMessage,
   TextMessageRecipient,
@@ -315,6 +318,7 @@ export type {
 } from "./phone/types.js";
 export type { IncomingCallActionResource } from "./phone/resources/incomingCallAction.js";
 export type { HostedAgentConfigResource } from "./phone/resources/hostedAgent.js";
+export type { CallerIdsResource } from "./phone/resources/callerIds.js";
 export type {
   McpAuth, McpOAuthAuth, HostedMcpAuthorization, McpContextSelections, HostedMcpCreate, HostedMcpUpdate,
   HostedMcpConnection, HostedMcpCatalog, HostedMcpTestResult, HostedMcpActivityPage,

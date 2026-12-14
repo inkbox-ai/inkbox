@@ -43,6 +43,7 @@ Inkbox (admin-only client)
 ├── .mail_contact_rules       → MailContactRulesResource   (DEPRECATED — per-mailbox)
 ├── .phone_contact_rules      → PhoneContactRulesResource  (DEPRECATED — per-number)
 ├── .sms_opt_ins              → SmsOptInsResource
+├── .caller_ids               → CallerIdsResource  (verified caller IDs for outbound calls)
 ├── .contacts                 → ContactsResource  (.permissions, .communication_policy, .facts, .correspondence, .access, .vcards)
 ├── .notes                    → NotesResource     (.access)
 ├── .vault                    → VaultResource
@@ -419,6 +420,60 @@ identity.set_incoming_call_action(
 )
 print(identity.get_incoming_call_action().incoming_call_action)
 ```
+
+### Verified caller IDs
+
+An outbound call can present a phone number the organization controls that is
+not an Inkbox line (a founder's mobile, an office line). Verify it once with a
+one-time code texted to it.
+
+```python
+from inkbox import CallerIdStatus
+
+# Request a code (also how to resend one), then submit what the user reads back.
+caller_id = inkbox.caller_ids.create("+14155550102")   # status PENDING, code_expires_at set
+caller_id = inkbox.caller_ids.verify(caller_id.id, "123456")
+assert caller_id.status is CallerIdStatus.VERIFIED
+
+listing = inkbox.caller_ids.list()        # .caller_ids (newest first) and .limit (plan cap)
+caller_id = inkbox.caller_ids.get(caller_id.id)
+# inkbox.caller_ids.delete(caller_id.id)
+
+# Present it on one call (any origination, client-driven or Voice AI).
+call = identity.place_call(
+    to_number="+15551234567",
+    client_websocket_url="wss://agent.example.com/ws",
+    caller_id="+14155550102",
+)
+print(call.caller_id)  # None when the line's own number was presented
+
+# Or make it the identity's Voice AI default. Kept when omitted, like
+# answer_delay_seconds; default_caller_id=None presents the line's number again.
+cfg = identity.get_hosted_agent_config()
+identity.set_hosted_agent_config(
+    voice=cfg.voice,
+    instructions=cfg.instructions,
+    default_caller_id="+14155550102",
+)
+```
+
+- US and Canada numbers that can receive texts only. A number that is already
+  an Inkbox line cannot be added. Caller IDs belong to the organization, so any
+  identity can use a verified one.
+- People who call or text the presented number back reach that number's
+  owner, not the agent. Tell the user this before using one. Texts the
+  identity sends still come from its own line.
+- Ask the user for the code; never guess one. A code lasts 10 minutes and
+  accepts 5 submissions. A number can be sent one code per minute, 3 per hour
+  and 5 per day (`429 caller_id_verification_rate_limited`; wait rather than
+  retrying).
+- Plan limit: 0 on Free, 1 on Developer, 10 on Startup and Enterprise
+  (`402 caller_id_quota_exceeded` when reached). A pending caller ID holds a
+  slot for 24 hours.
+- A call or Voice AI default that names an unverified number is refused with
+  `422 caller_id_not_verified`. Removing a caller ID clears it from every
+  identity's Voice AI default.
+- The call is billed and rate-limited as the line that placed it.
 
 ## Text Messages (SMS/MMS)
 

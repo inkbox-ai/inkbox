@@ -383,6 +383,40 @@ export interface SmsOptIn {
   updatedAt: Date;
 }
 
+/** Verification state of a caller ID. */
+export enum CallerIdStatus {
+  PENDING = "pending",
+  VERIFIED = "verified",
+}
+
+/**
+ * A phone number your organization can present on outbound calls.
+ *
+ * The number is one you control that is not an Inkbox line. It starts
+ * `pending` and becomes `verified` once the one-time code texted to it is
+ * submitted. Only a verified caller ID can be used on a call.
+ */
+export interface CallerId {
+  id: string;
+  /** E.164, e.g. `+14155550102`. */
+  phoneNumber: string;
+  status: CallerIdStatus;
+  /** When the code was confirmed; null while pending. */
+  verifiedAt: Date | null;
+  /** When the most recently sent code stops working. Only set on the response that sent it. */
+  codeExpiresAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+/** Every caller ID your organization holds, with the plan's cap. */
+export interface CallerIdList {
+  /** Newest first. */
+  callerIds: CallerId[];
+  /** How many caller IDs the plan allows, counting pending ones. */
+  limit: number;
+}
+
 export interface PhoneCall {
   id: string;
   /**
@@ -435,6 +469,11 @@ export interface PhoneCall {
   forwardings: PhoneCallForwarding[];
   /** Prefer when present. Omitted only by older responses; an empty list is authoritative. */
   connections?: PhoneCallConnection[];
+  /**
+   * Verified caller ID the outbound call presented instead of the line's own
+   * number; `null` when it presented the line's number.
+   */
+  callerId: string | null;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -557,7 +596,9 @@ export interface PhoneCallForwarding {
  * `voice` and `instructions` are nullable overrides. `model` is a deprecated
  * compatibility field; `effectiveModel` is server-selected.
  * `answerDelaySeconds` is how long an incoming call rings before Voice AI
- * answers; `null` answers immediately.
+ * answers; `null` answers immediately. `defaultCallerId` is the verified
+ * caller ID outbound Voice AI calls present unless the call names its own;
+ * `null` presents the line's own number.
  */
 export interface HostedAgentConfig {
   agentIdentityId: string;
@@ -569,6 +610,7 @@ export interface HostedAgentConfig {
   instructions: string | null;
   authorityMode: HostedAgentAuthorityMode;
   answerDelaySeconds: number | null;
+  defaultCallerId: string | null;
 }
 
 /** A Voice AI voice and its current selection availability. */
@@ -743,6 +785,21 @@ export interface RawSmsOptIn {
   updated_at: string;
 }
 
+export interface RawCallerId {
+  id: string;
+  phone_number: string;
+  status: string;
+  verified_at?: string | null;
+  code_expires_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RawCallerIdList {
+  caller_ids: RawCallerId[];
+  limit: number;
+}
+
 export interface RawPhoneCall {
   id: string;
   // Nullable: absent/null when the call rode the shared iMessage pool.
@@ -776,6 +833,8 @@ export interface RawPhoneCall {
   post_call_action_items?: RawPostCallActionItem[];
   forwardings?: RawPhoneCallForwarding[];
   connections?: RawPhoneCallConnection[];
+  // Absent from older responses; parser defaults to null.
+  caller_id?: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -939,6 +998,7 @@ export interface RawHostedAgentConfig {
   instructions?: string | null;
   authority_mode?: HostedAgentAuthorityMode | string | null;
   answer_delay_seconds?: number | null;
+  default_caller_id?: string | null;
 }
 
 export interface RawHostedAgentVoiceCatalog {
@@ -1041,6 +1101,25 @@ export function parseSmsOptIn(r: RawSmsOptIn): SmsOptIn {
   };
 }
 
+export function parseCallerId(r: RawCallerId): CallerId {
+  return {
+    id: r.id,
+    phoneNumber: r.phone_number,
+    status: r.status as CallerIdStatus,
+    verifiedAt: r.verified_at ? new Date(r.verified_at) : null,
+    codeExpiresAt: r.code_expires_at ? new Date(r.code_expires_at) : null,
+    createdAt: new Date(r.created_at),
+    updatedAt: new Date(r.updated_at),
+  };
+}
+
+export function parseCallerIdList(r: RawCallerIdList): CallerIdList {
+  return {
+    callerIds: r.caller_ids.map(parseCallerId),
+    limit: r.limit,
+  };
+}
+
 export function parsePhoneCall(r: RawPhoneCall): PhoneCall {
   return {
     id: r.id,
@@ -1069,6 +1148,7 @@ export function parsePhoneCall(r: RawPhoneCall): PhoneCall {
     postCallActionItems: (r.post_call_action_items ?? []).map(parsePostCallActionItem),
     forwardings: (r.forwardings ?? []).map(parsePhoneCallForwarding),
     connections: r.connections?.map(parsePhoneCallConnection),
+    callerId: r.caller_id ?? null,
     createdAt: new Date(r.created_at),
     updatedAt: new Date(r.updated_at),
   };
@@ -1218,6 +1298,7 @@ export function parseHostedAgentConfig(r: RawHostedAgentConfig): HostedAgentConf
       (r.authority_mode as HostedAgentAuthorityMode | null | undefined)
       ?? HostedAgentAuthorityMode.CONTACT_SCOPED,
     answerDelaySeconds: r.answer_delay_seconds ?? null,
+    defaultCallerId: r.default_caller_id ?? null,
   };
 }
 
