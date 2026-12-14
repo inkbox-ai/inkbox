@@ -1300,7 +1300,7 @@ optionally `whatsapp_limit` / `whatsappLimit` (`--channels whatsapp
 --whatsapp-limit 10` in the CLI). Default correspondence selectors are unchanged.
 Conversation participants contain remote numbers only, and `sender_number` /
 `senderNumber` is the message author, or null when the number is hidden. Typing
-indicators and read receipts are supported for eligible direct conversations.
+indicators and read receipts are supported for eligible direct and group conversations.
 WhatsApp calls are not supported.
 
 ### Native quotes and reactions

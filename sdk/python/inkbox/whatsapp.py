@@ -984,7 +984,7 @@ class WhatsAppResource:
         return WhatsAppTriageNumber._from_dict(self._http.get("/triage-number", params=_owner(agent_identity_id)))
 
     def send_typing(self, conversation_id: UUID | str, *, agent_identity_id: UUID | str | None = None) -> dict[str, str]:
-        """Send a typing indicator in an existing direct conversation."""
+        """Send a typing indicator in an existing direct or group conversation."""
         return self._http.post("/typing", json={"conversation_id": str(conversation_id)}, params=_owner(agent_identity_id))
 
     def list_numbers(self, *, offset: int = 0) -> WhatsAppNumberList:

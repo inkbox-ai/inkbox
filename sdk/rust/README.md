@@ -1536,7 +1536,7 @@ access. Older responses default it to `false`; manually constructed
 The [complete WhatsApp guide](https://github.com/inkbox-ai/inkbox#dedicated-whatsapp)
 covers resource/identity methods, CLI commands, typed notifications, and explicit
 opt-in contact correspondence. Native quoted replies and versioned whole-message
-reactions are supported. Typing and read receipts are supported for eligible direct conversations; WhatsApp calls are not.
+reactions are supported. Typing and read receipts are supported for eligible direct and group conversations; WhatsApp calls are not.
 
 Group names are display metadata; use the conversation ID to send. Groups must be
 joined in WhatsApp and receive a message from another participant before the agent
