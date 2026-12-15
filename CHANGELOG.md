@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.57
+
+### Changed
+
+- WhatsApp typing indicators and read receipts cover group conversations. `send_typing` / `sendTyping`, `mark_read` / `markRead` and `inkbox whatsapp typing` and `mark-read` take a group conversation ID the same way they take a direct one; the method signatures are unchanged. The SDK and CLI descriptions, READMEs and skills now say so.
+
+### Compatibility
+
+- No code change is needed. Earlier SDK and CLI versions send the same requests and work with groups too.
+- A typing indicator needs someone to have written in the group since the number last connected; before that the API returns `409 whatsapp_group_reply_required`. A WhatsApp number that does not support typing in groups yet returns `409 whatsapp_typing_unsupported`, and marking a group read there still marks the messages read without sending receipts (`read_receipts_sent` is false).
+
 ## 0.7.56
 
 ### Added
