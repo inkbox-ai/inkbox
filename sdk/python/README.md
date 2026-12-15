@@ -645,8 +645,13 @@ Things to know:
   owner, not the agent. Texts the identity sends still come from its own line.
 - The call is billed and rate-limited as the line that placed it. Legs added
   later in the call, such as a transfer, are dialed from the line's own number.
+- On a Voice AI call, leaving the caller ID out presents the identity's saved
+  default. To present the line's own number on that call instead, pass the
+  line's own number as the caller ID. A saved default is not used on a call
+  to that same number; that call presents the line's own number.
 - Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and
-  Enterprise. A pending caller ID holds a slot for 24 hours.
+  Enterprise. A pending caller ID holds a slot for 24 hours after its
+  most recent code, so a resend restarts that window.
 - A code lasts 5 minutes and accepts 5 submissions. A number can be sent one
   code per minute, 3 per hour and 5 per day.
 - A number is a verified caller ID of one organization at a time. If another

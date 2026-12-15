@@ -416,8 +416,9 @@ class PhoneCall:
     # Prefer this history when present; None means an older response.
     connections: list[PhoneCallConnection] | None = None
     # Verified caller ID the outbound call presented instead of the line's own
-    # number; None when it presented the line's number.
-    caller_id: str | None = None
+    # number; None when it presented the line's number. Keyword-only, so
+    # positional construction of this class and its subclasses is unchanged.
+    caller_id: str | None = field(default=None, kw_only=True)
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> PhoneCall:

@@ -18,6 +18,8 @@ from inkbox.phone.types import (
     HostedAgentAuthorityMode,
     OnVoicemail,
     PhoneCall,
+    PhoneCallWithRateLimit,
+    RateLimitInfo,
     VoicemailDetection,
 )
 from sample_data import (
@@ -739,3 +741,50 @@ def test_place_omits_caller_id_when_not_given(client, transport):
 def test_call_without_caller_id_reads_as_none(fields):
     """A missing or null caller ID means the call presented the line's number."""
     assert PhoneCall._from_dict({**PHONE_CALL_DICT, **fields}).caller_id is None
+
+
+def test_positional_rate_limit_still_binds_after_caller_id():
+    """caller_id is keyword-only, so the positional slot after connections stays rate_limit."""
+    base = PhoneCall._from_dict(PHONE_CALL_DICT)
+    positional = [
+        base.id,
+        base.local_phone_number,
+        base.remote_phone_number,
+        base.direction,
+        base.status,
+        base.client_websocket_url,
+        base.use_inkbox_tts,
+        base.use_inkbox_stt,
+        base.hangup_reason,
+        base.started_at,
+        base.ended_at,
+        base.created_at,
+        base.updated_at,
+        base.is_blocked,
+        base.origin,
+        base.mode,
+        base.reason,
+        base.hosted_agent_authority_mode,
+        base.voicemail_detection,
+        base.on_voicemail,
+        base.post_call_action_items,
+        base.forwardings,
+        base.connections,
+    ]
+    rate_limit = RateLimitInfo._from_dict(RATE_LIMIT_INFO_DICT)
+
+    call = PhoneCallWithRateLimit(*positional, rate_limit)
+
+    assert call.rate_limit is rate_limit
+    assert call.caller_id is None
+    assert PhoneCall(*positional).caller_id is None
+
+
+def test_place_response_keeps_caller_id_and_rate_limit():
+    """The place-call parser carries both the caller ID and the rate limit."""
+    call = PhoneCallWithRateLimit._from_dict(
+        {**PHONE_CALL_DICT, "caller_id": "+15551230000", "rate_limit": RATE_LIMIT_INFO_DICT}
+    )
+
+    assert call.caller_id == "+15551230000"
+    assert call.rate_limit.calls_limit == RATE_LIMIT_INFO_DICT["calls_limit"]

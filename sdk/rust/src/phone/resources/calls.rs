@@ -266,7 +266,10 @@ impl CallsResource {
     ///
     /// Every option is omitted when unset. Without `caller_id` the call
     /// presents the identity's saved default caller ID, or the line's own
-    /// number when none is saved.
+    /// number when none is saved. To present the line's own number when a
+    /// default is saved, set `caller_id` to the line's own number. A saved
+    /// default is not used on a call to that same number; that call presents
+    /// the line's own number.
     pub fn place_hosted_with_options(
         &self,
         to_number: &str,

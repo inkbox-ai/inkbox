@@ -330,7 +330,8 @@ export function registerPhoneCommands(program: Command): void {
     .option(
       "--caller-id <number>",
       "Verified caller ID (E.164) to present instead of the line's own number; "
-        + "see 'inkbox phone caller-id'",
+        + "see 'inkbox phone caller-id'. With --hosted, leaving it out presents the "
+        + "saved default caller ID; pass the line's own number to present the line instead",
     )
     .action(
       withErrorHandler(async function (

@@ -481,7 +481,12 @@ await identity.setHostedAgentConfig({
   retrying).
 - Plan limit: 0 on Free, 1 on Developer, 10 on Startup and Enterprise
   (`402 caller_id_quota_exceeded` when reached). A pending caller ID holds a
-  slot for 24 hours.
+  slot for 24 hours after its most recent code, so a resend restarts that
+  window.
+- On a Voice AI call, leaving the caller ID out presents the identity's saved
+  default. To present the line's own number on that call instead, pass the
+  line's own number as the caller ID. A saved default is not used on a call
+  to that same number; that call presents the line's own number.
 - A call or Voice AI default that names an unverified number is refused with
   `422 caller_id_not_verified`. Removing a caller ID clears it from every
   identity's Voice AI default.

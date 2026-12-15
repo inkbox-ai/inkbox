@@ -868,7 +868,8 @@ Things to know:
   later in the call, such as a transfer, are dialed from the line's own number.
 - Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and
   Enterprise. `list` returns the plan's `limit`. A pending caller ID holds a
-  slot for 24 hours.
+  slot for 24 hours after its most recent code, so a resend restarts that
+  window.
 - A code lasts 5 minutes and accepts 5 submissions. A number can be sent one
   code per minute, 3 per hour and 5 per day; an organization can request 10
   per hour and 30 per day. After 3 verifications in a row that are not
@@ -879,6 +880,10 @@ Things to know:
   default.
 - The default applies only to Voice AI calls. A client-driven call presents
   the line's own number unless the call names a caller ID.
+- On a Voice AI call, leaving the caller ID out presents the identity's saved
+  default. To present the line's own number on that call instead, pass the
+  line's own number as the caller ID. A saved default is not used on a call
+  to that same number; that call presents the line's own number.
 
 Refusals are API errors whose `detail.error` names the reason, for example
 `caller_id_country_not_supported`, `caller_id_number_not_eligible`,

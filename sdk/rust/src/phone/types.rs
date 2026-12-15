@@ -265,8 +265,11 @@ pub struct HostedCallPlacementOptions {
     /// E.164 number the recipient sees instead of the line's own. Must be a
     /// verified caller ID of your organization; the server answers 422
     /// otherwise. Omit to present the identity's saved default caller ID, or
-    /// the line's own number when none is saved. Callbacks and texts to a
-    /// caller ID reach that number's owner, not the agent.
+    /// the line's own number when none is saved. To present the line's own
+    /// number when a default is saved, set this to the line's own number. A
+    /// saved default is not used on a call to that same number; that call
+    /// presents the line's own number. Callbacks and texts to a caller ID
+    /// reach that number's owner, not the agent.
     pub caller_id: Option<String>,
 }
 

@@ -1067,8 +1067,12 @@ class AgentIdentity:
                 identity's line. Must be a verified caller ID of your
                 organization (server 422 otherwise). Omit to present the
                 line's own number, or, on a hosted-agent call, the saved
-                default caller ID. Callbacks and texts to a caller ID reach
-                that number's owner, not this identity.
+                default caller ID. To present the line's own number on a
+                hosted-agent call when a default is saved, pass the line's
+                own number here. A saved default is not used on a call to
+                that same number; that call presents the line's own number.
+                Callbacks and texts to a caller ID reach that number's
+                owner, not this identity.
         """
         is_dedicated = (
             origination == CallOrigin.DEDICATED_NUMBER

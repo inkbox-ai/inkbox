@@ -495,7 +495,10 @@ number the call presented, or `null` when it presented the line's own number.
 `from` is still the line the call ran on.
 
 `--default-caller-id` applies to outbound Voice AI calls (`--hosted`) that do
-not pass their own `--caller-id`. Like the answer delay, the saved default is
+not pass their own `--caller-id`. To present the line's own number on such a
+call while a default is saved, pass the line's own number as `--caller-id`. A
+saved default is not used on a call to that same number; that call presents
+the line's own number. Like the answer delay, the saved default is
 kept when you leave the flag out; `--clear-default-caller-id` goes back to the
 line's own number. `hosted-agent get` and `set` print it as `defaultCallerId`
 (`null` when unset).
@@ -504,7 +507,8 @@ line's own number. `hosted-agent get` and `set` print it as `defaultCallerId`
   owner, not the agent. Texts the identity sends still come from its own line.
 - The call is billed and rate-limited as the line that placed it.
 - Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and
-  Enterprise. A pending caller ID holds a slot for 24 hours.
+  Enterprise. A pending caller ID holds a slot for 24 hours after its
+  most recent code, so a resend restarts that window.
 - A code accepts 5 submissions. A number can be sent one code per minute, 3
   per hour and 5 per day.
 - A number is a verified caller ID of one organization at a time. If another

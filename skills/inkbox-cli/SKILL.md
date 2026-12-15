@@ -383,6 +383,10 @@ goes back to the line's own number. Rules:
 - A code lasts 5 minutes. A number can be sent one code per minute, 3 per
   hour and 5 per day (`caller_id_verification_rate_limited`; wait rather than
   retrying).
+- With `--hosted`, leaving `--caller-id` out presents the saved default. To
+  present the line's own number on that call instead, pass the line's own
+  number as `--caller-id`. A saved default is not used on a call to that
+  same number; that call presents the line's own number.
 - `phone call` prints `callerId` (`null` when the line's own number was
   presented). A number that is not verified is refused with
   `caller_id_not_verified`.
