@@ -1046,8 +1046,8 @@ pub struct CallerId {
     /// When the code was confirmed; `None` while pending.
     #[serde(default)]
     pub verified_at: Option<String>,
-    /// When the most recently sent code stops working. Only set on the
-    /// response that sent it.
+    /// While pending, when the most recently sent code stops working. A time
+    /// in the past means it has expired.
     #[serde(default)]
     pub code_expires_at: Option<String>,
     pub created_at: String,

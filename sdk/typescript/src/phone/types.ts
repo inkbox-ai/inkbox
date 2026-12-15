@@ -403,7 +403,7 @@ export interface CallerId {
   status: CallerIdStatus;
   /** When the code was confirmed; null while pending. */
   verifiedAt: Date | null;
-  /** When the most recently sent code stops working. Only set on the response that sent it. */
+  /** While pending, when the most recently sent code stops working. A time in the past means it has expired. */
   codeExpiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
