@@ -1045,9 +1045,11 @@ class CallerId:
     ``pending`` and becomes ``verified`` once the one-time code texted to it
     is submitted. Only a verified caller ID can be used on a call.
 
-    ``code_expires_at`` is set while the caller ID is pending and says when its
-    most recently sent code stops working; a time in the past means the code
-    has expired and a new one is needed.
+    ``code_expires_at`` says when the most recently sent code of a pending
+    caller ID stops working; a time in the past means the code has expired. It
+    is ``None`` once verified, and ``None`` while pending when no code is
+    outstanding, such as after the allowed wrong submissions are used up.
+    Request a new code in either pending case.
     """
 
     id: UUID

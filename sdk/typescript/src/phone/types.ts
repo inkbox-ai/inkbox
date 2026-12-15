@@ -403,7 +403,11 @@ export interface CallerId {
   status: CallerIdStatus;
   /** When the code was confirmed; null while pending. */
   verifiedAt: Date | null;
-  /** While pending, when the most recently sent code stops working. A time in the past means it has expired. */
+  /**
+   * While pending, when the most recently sent code stops working. A time in the past means it has expired.
+   * Null once verified, and null while pending when no code is outstanding, such as after the allowed wrong
+   * submissions are used up; request a new code then.
+   */
   codeExpiresAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
