@@ -260,6 +260,92 @@ Unlike voice and instructions, the delay is kept when `answer_delay_seconds` is
 `set_config` and `set_hosted_agent_config` never change it. It applies only to
 incoming calls answered by Inkbox Voice AI.
 
+### Verified caller IDs
+
+An outbound call can present a phone number you control that is not an Inkbox
+line, such as a founder's mobile or an office line. Verify the number once with
+a one-time code texted to it. Caller IDs belong to the organization, so every
+identity can use them.
+
+```rust
+use inkbox::phone::{
+    CallOrigin, CallPlacementOptions, CallerIdStatus, HostedAgentConfigSetOptions,
+};
+
+// 1. Request a code. It is texted to the number and lasts 5 minutes.
+// To send a new code, call `create` again with the same number.
+let caller_id = inkbox.caller_ids().create("+14155550102")?;
+assert_eq!(caller_id.status, CallerIdStatus::Pending);
+
+// 2. Submit the code from the text.
+let id = caller_id.id.to_string();
+let caller_id = inkbox.caller_ids().verify(&id, "123456")?;
+assert_eq!(caller_id.status, CallerIdStatus::Verified);
+
+// List every caller ID with the plan's limit, get one, or remove one.
+let listing = inkbox.caller_ids().list()?;
+println!("{} of {}", listing.caller_ids.len(), listing.limit);
+let caller_id = inkbox.caller_ids().get(&id)?;
+// inkbox.caller_ids().delete(&id)?;
+
+// 3. Present it on one call. `HostedCallPlacementOptions` has the same field
+// for Voice AI calls.
+let call = identity.place_call_with_options(
+    "+15551234567",
+    CallOrigin::DedicatedNumber,
+    Some("wss://your-agent.example.com/ws"),
+    &CallPlacementOptions {
+        caller_id: Some(caller_id.phone_number.clone()),
+        ..Default::default()
+    },
+)?;
+// `None` when the line's own number was presented.
+println!("{:?} on {:?}", call.call.caller_id, call.call.local_phone_number);
+
+// Or save it as this identity's Voice AI default, so hosted-agent calls present
+// it unless the call names its own caller ID.
+let saved = identity.hosted_agent_config()?;
+identity.set_hosted_agent_config_with_options(HostedAgentConfigSetOptions {
+    voice: saved.voice,
+    instructions: saved.instructions,
+    default_caller_id: Some(Some("+14155550102".into())),
+    ..Default::default()
+})?;
+```
+
+Like the answer delay, the saved default is kept when `default_caller_id` is
+`None`; `Some(None)` goes back to presenting the line's own number. The
+positional `set_config` and `set_hosted_agent_config` never change it.
+
+Things to know:
+
+- US and Canada numbers only, and the number must be able to receive texts. A
+  number that is already an Inkbox line cannot be added.
+- People who call or text the presented number back reach that number's
+  owner, not the agent. Texts the identity sends still come from its own line.
+- The call is billed and rate-limited as the line that placed it. Legs added
+  later in the call, such as a transfer, are dialed from the line's own number.
+- On a Voice AI call, leaving the caller ID out presents the identity's saved
+  default. To present the line's own number on that call instead, pass the
+  line's own number as the caller ID. A saved default is not used on a call
+  to that same number; that call presents the line's own number.
+- Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and
+  Enterprise. A pending caller ID holds a slot for 24 hours after its
+  most recent code, so a resend restarts that window.
+- A code lasts 5 minutes and accepts 5 submissions. A number can be sent one
+  code per minute, 3 per hour and 5 per day.
+- A number is a verified caller ID of one organization at a time. If another
+  organization verifies it later, yours loses it. Removing or losing a caller
+  ID clears it from every identity's Voice AI default.
+
+The API refuses with `InkboxError::Api` whose detail object's `error` names the
+reason: `caller_id_country_not_supported`, `caller_id_number_not_eligible`,
+`caller_id_already_verified`, `caller_id_quota_exceeded` (402),
+`caller_id_verification_rate_limited` (429), `caller_id_invalid_code` (400),
+`caller_id_code_expired` (410), `caller_id_too_many_attempts` (429), and, when
+a call or the Voice AI default names a number that is not verified,
+`caller_id_not_verified` (422).
+
 ### Advanced construction
 
 ```rust
@@ -300,7 +386,7 @@ Org-level accessors on `Inkbox` mirror the Python `@property` names:
 | Domain | Accessor |
 |---|---|
 | Mail | `mailboxes()`, `messages()`, `drafts()`, `threads()`, `mail_identity_contact_rules()`, `mail_contact_rules()` *(deprecated)*, `domains()` |
-| Phone | `calls()`, `phone_numbers()`, `texts()`, `hosted_agent()`, `incoming_call_action()`, `phone_identity_contact_rules()`, `phone_contact_rules()` *(deprecated)*, `sms_opt_ins()`, `regulatory_profiles()` *(read-only UK/AU verification status)* |
+| Phone | `calls()`, `phone_numbers()`, `texts()`, `hosted_agent()`, `incoming_call_action()`, `phone_identity_contact_rules()`, `phone_contact_rules()` *(deprecated)*, `sms_opt_ins()`, `caller_ids()`, `regulatory_profiles()` *(read-only UK/AU verification status)* |
 | iMessage | `imessages()`, `imessage_contact_rules()` |
 | Vault / data | `vault()`, `contacts()`, `notes()` |
 | Agent-to-agent discovery and history | `a2a()` |

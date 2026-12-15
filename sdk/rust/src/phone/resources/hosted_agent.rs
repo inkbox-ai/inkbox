@@ -21,6 +21,10 @@ pub struct HostedAgentConfigSetOptions {
     /// Seconds (1-20) an incoming call rings before Voice AI answers. Outer
     /// `None` keeps the saved value; `Some(None)` answers immediately.
     pub answer_delay_seconds: Option<Option<u32>>,
+    /// E.164 verified caller ID that outbound Voice AI calls present unless
+    /// the call names its own. Outer `None` keeps the saved value;
+    /// `Some(None)` presents the line's own number.
+    pub default_caller_id: Option<Option<String>>,
 }
 
 pub struct HostedAgentConfigResource {
@@ -227,8 +231,9 @@ impl HostedAgentConfigResource {
     /// Set the Inkbox Voice AI config.
     ///
     /// Every call replaces voice and instructions and keeps the saved answer
-    /// delay; change the delay with [`Self::set_config_with_options`]. The
-    /// deprecated `model` argument remains accepted but is ignored.
+    /// delay and default caller ID; change those with
+    /// [`Self::set_config_with_options`]. The deprecated `model` argument
+    /// remains accepted but is ignored.
     ///
     /// # Arguments
     /// * `agent_identity_id` - UUID (or string) of the agent identity. `None`
@@ -253,13 +258,19 @@ impl HostedAgentConfigResource {
         })
     }
 
-    /// Set the Inkbox Voice AI config, including the answer delay.
+    /// Set the Inkbox Voice AI config, including the answer delay and the
+    /// default caller ID.
     ///
     /// Every call replaces voice and instructions. In
     /// `options.answer_delay_seconds`, outer `None` omits the field and keeps
     /// its saved value, `Some(Some(n))` lets an incoming call ring `n` seconds
     /// before Voice AI answers so a person can pick up first, and `Some(None)`
     /// sends JSON `null` to answer immediately.
+    ///
+    /// `options.default_caller_id` follows the same pattern: outer `None`
+    /// keeps the saved value, `Some(Some(number))` makes outbound Voice AI
+    /// calls present that verified caller ID, and `Some(None)` sends JSON
+    /// `null` to present the line's own number.
     pub fn set_config_with_options(
         &self,
         options: HostedAgentConfigSetOptions,
@@ -279,6 +290,12 @@ impl HostedAgentConfigResource {
         if let Some(value) = options.answer_delay_seconds {
             body.insert(
                 "answer_delay_seconds".into(),
+                value.map(Value::from).unwrap_or(Value::Null),
+            );
+        }
+        if let Some(value) = options.default_caller_id {
+            body.insert(
+                "default_caller_id".into(),
                 value.map(Value::from).unwrap_or(Value::Null),
             );
         }
@@ -702,6 +719,117 @@ mod tests {
             .unwrap();
         mock.assert();
         assert_eq!(config.answer_delay_seconds, None);
+    }
+
+    #[test]
+    fn get_config_parses_default_caller_id_and_reads_a_missing_one_as_none() {
+        for (wire, expected) in [
+            (Some(json!("+14155550102")), Some("+14155550102")),
+            (Some(json!(null)), None),
+            (None, None),
+        ] {
+            let server = MockServer::start();
+            let mock = server.mock(|when, then| {
+                when.method(GET).path("/api/v1/phone/hosted-agent-config");
+                let mut body = config_json();
+                if let Some(value) = wire.clone() {
+                    body["default_caller_id"] = value;
+                }
+                then.status(200).json_body(body);
+            });
+            let config = client(&server).hosted_agent().get_config(None).unwrap();
+            mock.assert();
+            assert_eq!(config.default_caller_id.as_deref(), expected);
+        }
+    }
+
+    #[test]
+    fn set_config_with_options_sends_default_caller_id() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(PUT)
+                .path("/api/v1/phone/hosted-agent-config")
+                .json_body(json!({
+                    "agent_identity_id": "33333333-3333-3333-3333-333333333333",
+                    "voice": "warm-voice",
+                    "default_caller_id": "+14155550102"
+                }));
+            let mut body = config_json();
+            body["default_caller_id"] = json!("+14155550102");
+            then.status(200).json_body(body);
+        });
+        let config = client(&server)
+            .hosted_agent()
+            .set_config_with_options(HostedAgentConfigSetOptions {
+                agent_identity_id: Some("33333333-3333-3333-3333-333333333333".into()),
+                voice: Some("warm-voice".into()),
+                default_caller_id: Some(Some("+14155550102".into())),
+                ..Default::default()
+            })
+            .unwrap();
+        mock.assert();
+        assert_eq!(config.default_caller_id.as_deref(), Some("+14155550102"));
+    }
+
+    #[test]
+    fn set_config_with_options_omits_unset_default_caller_id() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(PUT)
+                .path("/api/v1/phone/hosted-agent-config")
+                .json_body(json!({"voice": "warm-voice"}));
+            let mut body = config_json();
+            body["default_caller_id"] = json!("+14155550102");
+            then.status(200).json_body(body);
+        });
+        let config = client(&server)
+            .hosted_agent()
+            .set_config_with_options(HostedAgentConfigSetOptions {
+                voice: Some("warm-voice".into()),
+                ..Default::default()
+            })
+            .unwrap();
+        mock.assert();
+        assert_eq!(config.default_caller_id.as_deref(), Some("+14155550102"));
+    }
+
+    #[test]
+    fn set_config_with_options_clears_default_caller_id_with_null() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(PUT)
+                .path("/api/v1/phone/hosted-agent-config")
+                .json_body(json!({"voice": "warm-voice", "default_caller_id": null}));
+            let mut body = config_json();
+            body["default_caller_id"] = json!(null);
+            then.status(200).json_body(body);
+        });
+        let config = client(&server)
+            .hosted_agent()
+            .set_config_with_options(HostedAgentConfigSetOptions {
+                voice: Some("warm-voice".into()),
+                default_caller_id: Some(None),
+                ..Default::default()
+            })
+            .unwrap();
+        mock.assert();
+        assert_eq!(config.default_caller_id, None);
+    }
+
+    #[test]
+    fn positional_set_config_never_sends_default_caller_id() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(PUT)
+                .path("/api/v1/phone/hosted-agent-config")
+                .json_body(json!({"voice": "warm-voice"}));
+            then.status(200).json_body(config_json());
+        });
+        client(&server)
+            .hosted_agent()
+            .set_config(None, Some("warm-voice"), None, None)
+            .unwrap();
+        mock.assert();
     }
 
     #[test]

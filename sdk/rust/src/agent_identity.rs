@@ -893,6 +893,9 @@ impl AgentIdentity {
     }
 
     /// Place an outbound call with optional call controls.
+    ///
+    /// Set `options.caller_id` to a verified caller ID of your organization to
+    /// present it instead of this identity's line.
     pub fn place_call_with_options(
         &self,
         to_number: &str,
@@ -1003,6 +1006,14 @@ impl AgentIdentity {
     }
 
     /// Place an outbound hosted-agent call with optional call controls.
+    ///
+    /// Set `options.caller_id` to a verified caller ID of your organization to
+    /// present it instead of this identity's line. Without it the call
+    /// presents the saved default caller ID, or the line's own number when
+    /// none is saved. To present the line's own number when a default is
+    /// saved, set `options.caller_id` to the line's own number. A saved
+    /// default is not used on a call to that same number; that call presents
+    /// the line's own number.
     pub fn place_hosted_call_with_options(
         &self,
         to_number: &str,
@@ -1113,8 +1124,8 @@ impl AgentIdentity {
     /// Set this identity's Inkbox Voice AI config.
     ///
     /// Voice and instructions left `None` reset to their defaults; the saved
-    /// answer delay is kept. The model argument remains accepted for
-    /// compatibility but is ignored.
+    /// answer delay and default caller ID are kept. The model argument
+    /// remains accepted for compatibility but is ignored.
     pub fn set_hosted_agent_config(
         &self,
         voice: Option<&str>,
@@ -1129,12 +1140,14 @@ impl AgentIdentity {
         )
     }
 
-    /// Set this identity's Inkbox Voice AI config, including the answer delay.
+    /// Set this identity's Inkbox Voice AI config, including the answer delay
+    /// and the default caller ID.
     ///
     /// `options.agent_identity_id` is overwritten with this identity. Voice and
     /// instructions are replaced; see
     /// [`HostedAgentConfigSetOptions`](crate::phone::HostedAgentConfigSetOptions)
-    /// for how `answer_delay_seconds` keeps, sets, or clears the saved delay.
+    /// for how `answer_delay_seconds` and `default_caller_id` each keep, set,
+    /// or clear the saved value.
     pub fn set_hosted_agent_config_with_options(
         &self,
         mut options: crate::phone::HostedAgentConfigSetOptions,
@@ -2991,6 +3004,7 @@ mod tests {
                     voicemail_detection: Some(VoicemailDetection::Disabled),
                     on_voicemail: None,
                     voicemail_message: None,
+                    caller_id: None,
                 },
             )
             .unwrap();
@@ -3120,6 +3134,7 @@ mod tests {
                     voicemail_detection: Some(VoicemailDetection::Disabled),
                     on_voicemail: None,
                     voicemail_message: None,
+                    caller_id: None,
                 },
             )
             .unwrap();
@@ -3246,6 +3261,110 @@ mod tests {
             mock.assert();
             assert_eq!(config.answer_delay_seconds, delay);
         }
+    }
+
+    #[test]
+    fn set_hosted_agent_config_with_options_forwards_default_caller_id_and_own_identity_id() {
+        for (number, wire) in [
+            (Some("+14155550102".to_string()), json!("+14155550102")),
+            (None, json!(null)),
+        ] {
+            let server = MockServer::start();
+            let mock = server.mock(|when, then| {
+                when.method(PUT)
+                    .path("/api/v1/phone/hosted-agent-config")
+                    .json_body(json!({
+                        "agent_identity_id": IDENTITY_ID,
+                        "voice": "warm-voice",
+                        "default_caller_id": wire
+                    }));
+                then.status(200).json_body(json!({
+                    "agent_identity_id": IDENTITY_ID,
+                    "voice": "warm-voice",
+                    "model": null,
+                    "effective_voice": "warm-voice",
+                    "effective_model": "realtime-default",
+                    "instructions": null,
+                    "default_caller_id": wire
+                }));
+            });
+            let identity = identity_at(&server.base_url(), false);
+            let config = identity
+                .set_hosted_agent_config_with_options(crate::phone::HostedAgentConfigSetOptions {
+                    voice: Some("warm-voice".into()),
+                    default_caller_id: Some(number.clone()),
+                    ..Default::default()
+                })
+                .unwrap();
+            mock.assert();
+            assert_eq!(config.default_caller_id, number);
+        }
+    }
+
+    #[test]
+    fn place_call_with_options_forwards_caller_id() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/phone/place-call")
+                .json_body(json!({
+                    "to_number": "+15550002222",
+                    "origination": "dedicated_number",
+                    "from_number": "+15550001111",
+                    "caller_id": "+14155550102"
+                }));
+            let mut body = call_json("dedicated_number", json!("+15550001111"));
+            body["caller_id"] = json!("+14155550102");
+            then.status(200).json_body(body);
+        });
+        let identity = identity_at(&server.base_url(), true);
+        let placed = identity
+            .place_call_with_options(
+                "+15550002222",
+                CallOrigin::DedicatedNumber,
+                None,
+                &CallPlacementOptions {
+                    caller_id: Some("+14155550102".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        mock.assert();
+        assert_eq!(placed.call.caller_id.as_deref(), Some("+14155550102"));
+    }
+
+    #[test]
+    fn place_hosted_call_with_options_forwards_caller_id() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/phone/place-call")
+                .json_body(json!({
+                    "to_number": "+15550002222",
+                    "origination": "shared_imessage_number",
+                    "mode": "hosted_agent",
+                    "reason": "Confirm the appointment",
+                    "agent_identity_id": IDENTITY_ID,
+                    "caller_id": "+14155550102"
+                }));
+            let mut body = call_json("shared_imessage_number", serde_json::Value::Null);
+            body["caller_id"] = json!("+14155550102");
+            then.status(200).json_body(body);
+        });
+        let identity = identity_at(&server.base_url(), false);
+        let placed = identity
+            .place_hosted_call_with_options(
+                "+15550002222",
+                CallOrigin::SharedImessageNumber,
+                "Confirm the appointment",
+                &HostedCallPlacementOptions {
+                    caller_id: Some("+14155550102".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        mock.assert();
+        assert_eq!(placed.call.caller_id.as_deref(), Some("+14155550102"));
     }
 
     #[test]

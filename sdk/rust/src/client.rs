@@ -43,6 +43,7 @@ use crate::mail::resources::messages::MessagesResource;
 use crate::mail::resources::threads::ThreadsResource;
 use crate::message_sends::MessageSendsResource;
 use crate::notes::resources::notes::NotesResource;
+use crate::phone::resources::caller_ids::CallerIdsResource;
 use crate::phone::resources::calls::CallsResource;
 use crate::phone::resources::contact_rules::PhoneContactRulesResource;
 use crate::phone::resources::hosted_agent::HostedAgentConfigResource;
@@ -167,6 +168,7 @@ pub struct Inkbox {
     hosted_agent: HostedAgentConfigResource,
     phone_contact_rules: PhoneContactRulesResource,
     sms_opt_ins: SmsOptInsResource,
+    caller_ids: CallerIdsResource,
 
     // Identity-keyed contact rules (forward-looking; ride the api-root transport).
     mail_identity_contact_rules: MailIdentityContactRulesResource,
@@ -309,6 +311,7 @@ impl Inkbox {
             hosted_agent: HostedAgentConfigResource::new(phone_http.clone()),
             phone_contact_rules: PhoneContactRulesResource::new(phone_http.clone()),
             sms_opt_ins: SmsOptInsResource::new(phone_http.clone()),
+            caller_ids: CallerIdsResource::new(phone_http.clone()),
 
             // Identity-keyed contact rules ride the api-root transport (base
             // /api/v1) so they reach both /identities/{handle}/...-contact-rules
@@ -457,6 +460,13 @@ impl Inkbox {
     }
     pub fn sms_opt_ins(&self) -> &SmsOptInsResource {
         &self.sms_opt_ins
+    }
+    /// Verified caller IDs: numbers you control that outbound calls can
+    /// present. Verify a number with a code texted to it, then set it as
+    /// `caller_id` in the call placement options or save it as an identity's
+    /// Voice AI `default_caller_id`. US and Canada numbers only.
+    pub fn caller_ids(&self) -> &CallerIdsResource {
+        &self.caller_ids
     }
 
     /// Mail per-identity allow/block rules (+ org-wide list), keyed by

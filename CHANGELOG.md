@@ -1,5 +1,32 @@
 # Changelog
 
+## 0.7.56
+
+### Added
+
+- Verified caller IDs. An outbound call can present a phone number your organization controls that is not an Inkbox line, such as a founder's mobile or an office line. Verify the number once with a one-time code texted to it, then name it when placing a call or save it as an identity's Voice AI default. Caller IDs belong to the organization, so every identity can use them. US and Canada numbers only, and the number must be able to receive texts; a number that is already an Inkbox line cannot be added.
+- Python: `inkbox.caller_ids` with `create(phone_number)`, `list()`, `get(caller_id_id)`, `verify(caller_id_id, code)` and `delete(caller_id_id)`, plus the `CallerId`, `CallerIdList` and `CallerIdStatus` types. `create` texts the code and is also how to send a new one. `list()` returns the caller IDs with the plan's `limit`.
+- TypeScript: `inkbox.callerIds` with `create(phoneNumber)`, `list()`, `get(callerIdId)`, `verify(callerIdId, code)` and `delete(callerIdId)`, plus the `CallerId` and `CallerIdList` types and the `CallerIdStatus` enum.
+- Rust: `inkbox.caller_ids()` with `create(phone_number)`, `list()`, `get(caller_id_id)`, `verify(caller_id_id, code)` and `delete(caller_id_id)`, plus `phone::CallerId`, `phone::CallerIdList` and `phone::CallerIdStatus`.
+- Present a caller ID on one call. Python: `caller_id=` on `identity.place_call(...)` and `inkbox.calls.place(...)`. TypeScript: `callerId` on `identity.placeCall(...)` and `inkbox.calls.place(...)`. Rust: `caller_id` in `CallPlacementOptions` and `HostedCallPlacementOptions`, used by `place_with_options`, `place_hosted_with_options`, `place_call_with_options` and `place_hosted_call_with_options`. It works with every origination and with client-driven and Voice AI calls, and is left out of the request when not given.
+- The call record has `caller_id` (Python/Rust) / `callerId` (TypeScript): the verified caller ID the call presented, or null when it presented the line's own number. `local_phone_number` is still the line the call ran on.
+- Voice AI default caller ID. The hosted agent config has a new `default_caller_id`: what the identity's outbound Voice AI calls present unless the call names its own caller ID. Python: `HostedAgentConfig.default_caller_id`, and `default_caller_id=` on `identity.set_hosted_agent_config(...)` and `inkbox.hosted_agent.set_config(...)`. TypeScript: `HostedAgentConfig.defaultCallerId`, and `defaultCallerId` on `identity.setHostedAgentConfig(...)` and `inkbox.hostedAgent.setConfig(...)`. Rust: `HostedAgentConfig::default_caller_id`, and `default_caller_id` in `HostedAgentConfigSetOptions`, where `Some(Some(number))` sets it, `Some(None)` clears it and `None` keeps the saved value. In Python and TypeScript, pass a number to set it, `None` / `null` to present the line's own number, or leave it out to keep the saved value.
+- CLI: `inkbox phone caller-id add <number>`, `verify <id> --code <code>`, `list`, `get <id>` and `remove <id>`. These take no `-i`. `list` prints the plan limit above the table and `{ callerIds, limit }` with `--json`.
+- CLI: `inkbox phone call ... --caller-id <number>` presents a verified caller ID, and the printed call includes `callerId`.
+- CLI: `inkbox phone hosted-agent set ... --default-caller-id <number>` saves the Voice AI default and `--clear-default-caller-id` goes back to the line's own number. `hosted-agent get` and `hosted-agent set` show `defaultCallerId`.
+
+### Compatibility
+
+- People who call or text a presented caller ID back reach that number's owner, not the agent. Texts an identity sends still come from its own line. The call is billed and rate-limited as the line that placed it, and legs added later in a call, such as a transfer, are dialed from the line's own number.
+- Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and Enterprise. A pending caller ID holds a slot for 24 hours after its most recent code, so a resend restarts that window. A code lasts 5 minutes and accepts 5 submissions; a number can be sent one code per minute, 3 per hour and 5 per day.
+- On a Voice AI call, leaving the caller ID out presents the identity's saved default. To present the line's own number on that call instead, pass the line's own number as the caller ID. A saved default is not used on a call to that same number; that call presents the line's own number.
+- A number is a verified caller ID of one organization at a time; the newest verification wins. Removing or losing a caller ID clears it from every identity's Voice AI default.
+- Refusals are API errors whose detail names the reason, such as `caller_id_quota_exceeded` (402), `caller_id_verification_rate_limited` (429), `caller_id_invalid_code` (400) and `caller_id_not_verified` (422). The SDKs send values as given and surface these unchanged. The CLI rejects a `--code` that is not 4 to 8 digits before sending anything.
+- Saving the hosted agent config still replaces the voice and instructions. Like the answer delay, the default caller ID is kept unless you pass a new value or clear it, so existing code and earlier SDK and CLI versions that save the config do not reset it. The default applies only to Voice AI calls.
+- A response from an API version without these fields reads as no caller ID (`None` / `null`). Such a version rejects a config save that includes `default_caller_id`, so leave it out until the API supports it.
+- TypeScript code that builds `HostedAgentConfig` object literals must add `defaultCallerId`, and code that builds `PhoneCall` object literals must add `callerId`. Python's new fields have defaults, and `PhoneCall.caller_id` is keyword-only, so existing constructors, including positional `PhoneCallWithRateLimit(...)` calls, bind as before.
+- Rust: `PhoneCall` adds a public `caller_id: Option<String>` field, `HostedAgentConfig` adds `default_caller_id: Option<String>`, and `CallPlacementOptions`, `HostedCallPlacementOptions` and `HostedAgentConfigSetOptions` each add one optional field. JSON deserialization stays backward-compatible (a missing field becomes `None`), but struct literals that list every field and exhaustive patterns must now include the new field; literals that end with `..Default::default()` are unchanged. The positional `place`, `place_hosted`, `set_config` and `set_hosted_agent_config` signatures are unchanged and never send a caller ID.
+
 ## 0.7.55
 
 ### Fixed

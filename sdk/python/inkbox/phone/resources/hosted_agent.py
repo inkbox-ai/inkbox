@@ -126,12 +126,14 @@ class HostedAgentConfigResource:
         instructions: str | None = None,
         agent_identity_id: UUID | str | None = None,
         answer_delay_seconds: int | None = _UNSET,  # type: ignore[assignment]
+        default_caller_id: str | None = _UNSET,  # type: ignore[assignment]
     ) -> HostedAgentConfig:
         """Set the Inkbox Voice AI config for an identity.
 
-        Every call replaces voice and instructions. The answer delay is kept
-        unless you pass a new value or ``None``. The deprecated ``model``
-        argument remains accepted but is ignored.
+        Every call replaces voice and instructions. The answer delay and the
+        default caller ID are each kept unless you pass a new value or
+        ``None``. The deprecated ``model`` argument remains accepted but is
+        ignored.
 
         Args:
             voice: Voice override, or ``None`` for the server default.
@@ -144,6 +146,10 @@ class HostedAgentConfigResource:
                 before Voice AI answers, so a person can pick up first.
                 Pass ``None`` to answer immediately or omit to keep the
                 saved value.
+            default_caller_id: E.164 verified caller ID (see
+                ``inkbox.caller_ids``) that outbound Voice AI calls present
+                unless the call names its own. Pass ``None`` to present the
+                line's own number or omit to keep the saved value.
         """
         body: dict[str, Any] = {}
         if agent_identity_id is not None:
@@ -156,6 +162,8 @@ class HostedAgentConfigResource:
             body["instructions"] = instructions
         if answer_delay_seconds is not _UNSET:
             body["answer_delay_seconds"] = answer_delay_seconds
+        if default_caller_id is not _UNSET:
+            body["default_caller_id"] = default_caller_id
         data = self._http.put("/hosted-agent-config", json=body)
         return HostedAgentConfig._from_dict(data)
 

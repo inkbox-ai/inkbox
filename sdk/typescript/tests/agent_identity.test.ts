@@ -610,6 +610,7 @@ describe("AgentIdentity phone helpers", () => {
       instructions: null,
       authorityMode: HostedAgentAuthorityMode.CONTACT_SCOPED,
       answerDelaySeconds: null,
+      defaultCallerId: null,
     });
     const identity = new AgentIdentity(makeData(), ink);
 
@@ -631,6 +632,7 @@ describe("AgentIdentity phone helpers", () => {
       instructions: "Be brief.",
       authorityMode: HostedAgentAuthorityMode.CONTACT_SCOPED,
       answerDelaySeconds: null,
+      defaultCallerId: null,
     });
     const identity = new AgentIdentity(makeData(), ink);
 
@@ -658,6 +660,7 @@ describe("AgentIdentity phone helpers", () => {
       instructions: null,
       authorityMode: HostedAgentAuthorityMode.CONTACT_SCOPED,
       answerDelaySeconds: seconds,
+      defaultCallerId: null,
     });
     const identity = new AgentIdentity(makeData(), ink);
 
@@ -685,6 +688,45 @@ describe("AgentIdentity phone helpers", () => {
       .not.toHaveProperty("answerDelaySeconds");
   });
 
+  it.each(["+14155550102", null])("setHostedAgentConfig forwards a default caller ID of %s", async (number) => {
+    const ink = mockInkbox();
+    vi.mocked(ink._hostedAgent.setConfig).mockResolvedValue({
+      agentIdentityId: "id-1",
+      voice: "warm-voice",
+      model: null,
+      effectiveVoice: "warm-voice",
+      effectiveModel: "model-default",
+      instructions: null,
+      authorityMode: HostedAgentAuthorityMode.CONTACT_SCOPED,
+      answerDelaySeconds: null,
+      defaultCallerId: number,
+    });
+    const identity = new AgentIdentity(makeData(), ink);
+
+    await identity.setHostedAgentConfig({
+      voice: "warm-voice",
+      defaultCallerId: number,
+    });
+
+    expect(vi.mocked(ink._hostedAgent.setConfig).mock.calls[0][0]).toStrictEqual({
+      voice: "warm-voice",
+      model: undefined,
+      instructions: undefined,
+      agentIdentityId: identity.id,
+      defaultCallerId: number,
+    });
+  });
+
+  it("setHostedAgentConfig leaves an omitted default caller ID unset", async () => {
+    const ink = mockInkbox();
+    const identity = new AgentIdentity(makeData(), ink);
+
+    await identity.setHostedAgentConfig({ voice: "warm-voice" });
+
+    expect(vi.mocked(ink._hostedAgent.setConfig).mock.calls[0][0])
+      .not.toHaveProperty("defaultCallerId");
+  });
+
   it("setHostedAgentAuthorityMode delegates with identity id", async () => {
     const ink = mockInkbox();
     vi.mocked(ink._hostedAgent.setAuthorityMode).mockResolvedValue({
@@ -696,6 +738,7 @@ describe("AgentIdentity phone helpers", () => {
       instructions: null,
       authorityMode: HostedAgentAuthorityMode.YOLO,
       answerDelaySeconds: null,
+      defaultCallerId: null,
     });
     const identity = new AgentIdentity(makeData(), ink);
 
@@ -1094,4 +1137,20 @@ it.each(Object.values(CallOrigin))("forwards a zero opening timeout for %s", asy
   await identity.placeCall({ toNumber: "+15551234567", origination, mode: CallMode.HOSTED_AGENT,
     reason: "Confirm an appointment.", outboundGreetingWaitSeconds: 0 });
   expect(ink._calls.place).toHaveBeenCalledWith(expect.objectContaining({ outboundGreetingWaitSeconds: 0 }));
+});
+
+it.each(Object.values(CallOrigin))("forwards a caller ID for %s", async (origination) => {
+  const ink = mockInkbox();
+  vi.mocked(ink._calls.place).mockResolvedValue({ id: "call-1" } as never);
+  const identity = new AgentIdentity(makeData(), ink);
+  await identity.placeCall({ toNumber: "+15551234567", origination, callerId: "+14155550102" });
+  expect(ink._calls.place).toHaveBeenCalledWith(expect.objectContaining({ callerId: "+14155550102" }));
+});
+
+it.each(Object.values(CallOrigin))("passes no caller ID for %s when none is given", async (origination) => {
+  const ink = mockInkbox();
+  vi.mocked(ink._calls.place).mockResolvedValue({ id: "call-1" } as never);
+  const identity = new AgentIdentity(makeData(), ink);
+  await identity.placeCall({ toNumber: "+15551234567", origination });
+  expect(vi.mocked(ink._calls.place).mock.calls[0][0].callerId).toBeUndefined();
 });

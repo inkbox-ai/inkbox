@@ -202,6 +202,28 @@ describe("HostedAgentConfigResource.getConfig", () => {
 
     expect(config.answerDelaySeconds).toBeNull();
   });
+
+  it("parses the default caller ID", async () => {
+    const http = mockHttp();
+    vi.mocked(http.get).mockResolvedValue({
+      ...RAW_HOSTED_AGENT_CONFIG,
+      default_caller_id: "+14155550102",
+    });
+
+    const config = await new HostedAgentConfigResource(http).getConfig();
+
+    expect(config.defaultCallerId).toBe("+14155550102");
+  });
+
+  it("reads a response without the default caller ID as null", async () => {
+    const http = mockHttp();
+    const { default_caller_id: _omitted, ...legacy } = RAW_HOSTED_AGENT_CONFIG;
+    vi.mocked(http.get).mockResolvedValue(legacy);
+
+    const config = await new HostedAgentConfigResource(http).getConfig();
+
+    expect(config.defaultCallerId).toBeNull();
+  });
 });
 
 describe("HostedAgentConfigResource.setConfig", () => {
@@ -330,6 +352,64 @@ describe("HostedAgentConfigResource.setConfig", () => {
       answer_delay_seconds: null,
     });
     expect(config.answerDelaySeconds).toBeNull();
+  });
+
+  it("sends a default caller ID", async () => {
+    const http = mockHttp();
+    vi.mocked(http.put).mockResolvedValue({
+      ...RAW_HOSTED_AGENT_CONFIG,
+      default_caller_id: "+14155550102",
+    });
+    const res = new HostedAgentConfigResource(http);
+
+    const config = await res.setConfig({
+      voice: "warm-voice",
+      agentIdentityId: IDENTITY_ID,
+      defaultCallerId: "+14155550102",
+    });
+
+    expect(vi.mocked(http.put).mock.calls[0]).toStrictEqual([
+      "/hosted-agent-config",
+      {
+        agent_identity_id: IDENTITY_ID,
+        voice: "warm-voice",
+        default_caller_id: "+14155550102",
+      },
+    ]);
+    expect(config.defaultCallerId).toBe("+14155550102");
+  });
+
+  it("keeps an omitted default caller ID off the wire", async () => {
+    const http = mockHttp();
+    vi.mocked(http.put).mockResolvedValue({
+      ...RAW_HOSTED_AGENT_CONFIG,
+      default_caller_id: "+14155550102",
+    });
+    const res = new HostedAgentConfigResource(http);
+
+    const config = await res.setConfig({ voice: "warm-voice" });
+
+    expect(vi.mocked(http.put).mock.calls[0][1]).toStrictEqual({
+      voice: "warm-voice",
+    });
+    expect(config.defaultCallerId).toBe("+14155550102");
+  });
+
+  it("sends an explicit null to clear the default caller ID", async () => {
+    const http = mockHttp();
+    vi.mocked(http.put).mockResolvedValue(RAW_HOSTED_AGENT_CONFIG);
+    const res = new HostedAgentConfigResource(http);
+
+    const config = await res.setConfig({
+      voice: "warm-voice",
+      defaultCallerId: null,
+    });
+
+    expect(vi.mocked(http.put).mock.calls[0][1]).toStrictEqual({
+      voice: "warm-voice",
+      default_caller_id: null,
+    });
+    expect(config.defaultCallerId).toBeNull();
   });
 
   it.each([NaN, Infinity, -Infinity])(

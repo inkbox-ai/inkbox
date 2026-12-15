@@ -218,7 +218,8 @@ TypeScript and CLI JSON). Each voice has `id`, `name`, `description`,
 remain in the catalog; choose an entry with `available: true` and pass its
 string ID to the existing hosted-agent config setter. Setters replace the
 voice and instructions, so preserve the saved instructions when changing only
-the voice; the answer delay is kept unless you pass a new value or clear it.
+the voice; the answer delay and the default caller ID are each kept unless you
+pass a new value or clear them.
 Discovery requires an API that supports the catalog endpoint;
 existing string-based voice selection does not require this new method.
 
@@ -810,6 +811,88 @@ Saving the config still replaces the voice and instructions, so keep passing
 them. The answer delay is the exception: leave it out and the saved value
 stays. It applies only to incoming calls answered by Inkbox Voice AI, and does
 not affect outbound calls or other incoming-call actions.
+
+### Verified caller IDs
+
+An outbound call can present a phone number you control that is not an Inkbox
+line, such as a founder's mobile or an office line. Verify the number once
+with a one-time code texted to it, then name it when placing a call or save it as
+an identity's Voice AI default. Caller IDs belong to the organization, so every
+identity can use them. US and Canada numbers only, and the number must be able
+to receive texts. A number that is already an Inkbox line cannot be added.
+
+| Step | Python | TypeScript | Rust | CLI |
+|---|---|---|---|---|
+| Request a code | `inkbox.caller_ids.create("+14155550102")` | `await inkbox.callerIds.create("+14155550102")` | `inkbox.caller_ids().create("+14155550102")?` | `inkbox phone caller-id add +14155550102` |
+| Submit the code | `inkbox.caller_ids.verify(caller_id.id, "123456")` | `await inkbox.callerIds.verify(callerId.id, "123456")` | `inkbox.caller_ids().verify(&id, "123456")?` | `inkbox phone caller-id verify <id> --code 123456` |
+| List with the plan limit | `inkbox.caller_ids.list()` | `await inkbox.callerIds.list()` | `inkbox.caller_ids().list()?` | `inkbox phone caller-id list` |
+| Get one | `inkbox.caller_ids.get(id)` | `await inkbox.callerIds.get(id)` | `inkbox.caller_ids().get(&id)?` | `inkbox phone caller-id get <id>` |
+| Remove | `inkbox.caller_ids.delete(id)` | `await inkbox.callerIds.delete(id)` | `inkbox.caller_ids().delete(&id)?` | `inkbox phone caller-id remove <id>` |
+
+A caller ID is `pending` until its code is submitted, then `verified`. Only a
+verified caller ID can be used. To send a new code, request one again for the
+same number.
+
+Present it on one call with `caller_id` (Python), `callerId` (TypeScript),
+`caller_id` in `CallPlacementOptions` or `HostedCallPlacementOptions` (Rust),
+or `--caller-id` (CLI). It works with every origination and with both
+client-driven and Voice AI calls. The call record's `caller_id` / `callerId` is
+the number the call presented, or `null` when it presented the line's own
+number; `local_phone_number` is still the line the call ran on.
+
+| Client | Present it on one call |
+|---|---|
+| Python | `identity.place_call(to_number="+15551234567", client_websocket_url=url, caller_id="+14155550102")` |
+| TypeScript | `await identity.placeCall({ toNumber: "+15551234567", clientWebsocketUrl: url, callerId: "+14155550102" })` |
+| Rust | `identity.place_call_with_options("+15551234567", CallOrigin::DedicatedNumber, Some(url), &CallPlacementOptions { caller_id: Some("+14155550102".into()), ..Default::default() })?` |
+| CLI | `inkbox phone call -i <handle> --to +15551234567 --ws-url <url> --caller-id +14155550102` |
+
+To have an identity's Voice AI calls present it without naming it each time,
+save it as `default_caller_id` (Python/Rust), `defaultCallerId` (TypeScript),
+or `--default-caller-id` (CLI) on the hosted-agent config. A call that names
+its own caller ID uses that one instead. Like the answer delay, the saved
+default is kept when you leave it out, and an explicit null clears it.
+
+| Client | Set the Voice AI default | Present the line's own number again |
+|---|---|---|
+| Python | `identity.set_hosted_agent_config(voice=..., instructions=..., default_caller_id="+14155550102")` | `default_caller_id=None` |
+| TypeScript | `await identity.setHostedAgentConfig({ voice, instructions, defaultCallerId: "+14155550102" })` | `defaultCallerId: null` |
+| Rust | `identity.set_hosted_agent_config_with_options(HostedAgentConfigSetOptions { voice, instructions, default_caller_id: Some(Some("+14155550102".into())), ..Default::default() })?` | `default_caller_id: Some(None)` |
+| CLI | `inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --default-caller-id +14155550102` | `--clear-default-caller-id` |
+
+Things to know:
+
+- People who call or text the presented number back reach that number's
+  owner, not the agent. Texts the identity sends still come from its own line.
+- The call is billed and rate-limited as the line that placed it. Legs added
+  later in the call, such as a transfer, are dialed from the line's own number.
+- Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and
+  Enterprise. `list` returns the plan's `limit`. A pending caller ID holds a
+  slot for 24 hours after its most recent code, so a resend restarts that
+  window.
+- A code lasts 5 minutes and accepts 5 submissions. A number can be sent one
+  code per minute, 3 per hour and 5 per day; an organization can request 10
+  per hour and 30 per day. After 3 verifications in a row that are not
+  completed, new ones pause for an hour, doubling up to 24 hours.
+- A number is a verified caller ID of one organization at a time. If another
+  organization verifies it later, yours loses it.
+- Removing a caller ID, or losing it, clears it from every identity's Voice AI
+  default.
+- The default applies only to Voice AI calls. A client-driven call presents
+  the line's own number unless the call names a caller ID.
+- On a Voice AI call, leaving the caller ID out presents the identity's saved
+  default. To present the line's own number on that call instead, pass the
+  line's own number as the caller ID. A saved default is not used on a call
+  to that same number; that call presents the line's own number.
+
+Refusals are API errors whose `detail.error` names the reason, for example
+`caller_id_country_not_supported`, `caller_id_number_not_eligible`,
+`caller_id_quota_exceeded` (402), `caller_id_verification_rate_limited` (429,
+with `retry_after_seconds`), `caller_id_invalid_code` (400, with
+`attempts_remaining`), `caller_id_code_expired` (410), and, when a call or the
+Voice AI default names a number that is not verified, `caller_id_not_verified`
+(422). A call whose caller ID equals its destination is refused with
+`caller_id_matches_destination`.
 
 ## License
 

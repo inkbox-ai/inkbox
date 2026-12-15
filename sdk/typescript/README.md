@@ -649,6 +649,88 @@ for (const t of hits) {
 }
 ```
 
+### Verified caller IDs
+
+An outbound call can present a phone number you control that is not an Inkbox
+line, such as a founder's mobile or an office line. Verify the number once with
+a one-time code texted to it. Caller IDs belong to the organization, so every
+identity can use them.
+
+```ts
+import { CallerIdStatus, InkboxAPIError } from "@inkbox/sdk";
+
+// 1. Request a code. It is texted to the number and lasts 5 minutes.
+let callerId = await inkbox.callerIds.create("+14155550102");
+console.log(callerId.status, callerId.codeExpiresAt); // "pending" ...
+
+// To send a new code, request one again for the same number (after a minute):
+// callerId = await inkbox.callerIds.create("+14155550102");
+
+// 2. Submit the code from the text.
+try {
+  callerId = await inkbox.callerIds.verify(callerId.id, "123456");
+} catch (err) {
+  // detail is { error: "caller_id_invalid_code", attempts_remaining: 4, ... }
+  if (err instanceof InkboxAPIError) console.error(err.statusCode, err.detail);
+  throw err;
+}
+console.log(callerId.status === CallerIdStatus.VERIFIED);
+
+// List every caller ID with the plan's limit, get one, or remove one.
+const listing = await inkbox.callerIds.list();
+console.log(listing.callerIds.length, "of", listing.limit);
+callerId = await inkbox.callerIds.get(callerId.id);
+// await inkbox.callerIds.delete(callerId.id);
+
+// 3. Present it on one call. Works with every origination and call mode.
+const presented = await identity.placeCall({
+  toNumber: "+15551234567",
+  clientWebsocketUrl: "wss://your-agent.example.com/ws",
+  callerId: "+14155550102",
+});
+console.log(presented.callerId);         // "+14155550102"; null when the line's own number was presented
+console.log(presented.localPhoneNumber); // still the line the call ran on
+
+// Or save it as this identity's Voice AI default, so hosted-agent calls present
+// it unless the call names its own callerId. Like the answer delay, it is kept
+// when omitted; pass defaultCallerId: null to present the line's number again.
+const current = await identity.getHostedAgentConfig();
+await identity.setHostedAgentConfig({
+  voice: current.voice ?? undefined,
+  instructions: current.instructions ?? undefined,
+  defaultCallerId: "+14155550102",
+});
+```
+
+Things to know:
+
+- US and Canada numbers only, and the number must be able to receive texts. A
+  number that is already an Inkbox line cannot be added.
+- People who call or text the presented number back reach that number's
+  owner, not the agent. Texts the identity sends still come from its own line.
+- The call is billed and rate-limited as the line that placed it. Legs added
+  later in the call, such as a transfer, are dialed from the line's own number.
+- On a Voice AI call, leaving the caller ID out presents the identity's saved
+  default. To present the line's own number on that call instead, pass the
+  line's own number as the caller ID. A saved default is not used on a call
+  to that same number; that call presents the line's own number.
+- Plans allow 0 caller IDs on Free, 1 on Developer, and 10 on Startup and
+  Enterprise. A pending caller ID holds a slot for 24 hours after its
+  most recent code, so a resend restarts that window.
+- A code lasts 5 minutes and accepts 5 submissions. A number can be sent one
+  code per minute, 3 per hour and 5 per day.
+- A number is a verified caller ID of one organization at a time. If another
+  organization verifies it later, yours loses it. Removing or losing a caller
+  ID clears it from every identity's Voice AI default.
+
+The API refuses with an `InkboxAPIError` whose `detail.error` names the reason:
+`caller_id_country_not_supported`, `caller_id_number_not_eligible`,
+`caller_id_already_verified`, `caller_id_quota_exceeded` (402),
+`caller_id_verification_rate_limited` (429), `caller_id_invalid_code` (400),
+`caller_id_code_expired` (410), `caller_id_too_many_attempts` (429), and, when
+a call or the Voice AI default names a number that is not verified,
+`caller_id_not_verified` (422).
+
 ---
 
 ## Text Messages (SMS/MMS)

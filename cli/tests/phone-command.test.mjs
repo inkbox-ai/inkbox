@@ -193,6 +193,15 @@ test("phone help exposes authority controls", () => {
   );
   assert.match(help("phone", "hosted-agent", "set"), /--answer-delay-seconds <seconds>/);
   assert.match(help("phone", "hosted-agent", "set"), /--clear-answer-delay\s+Answer incoming calls immediately/);
+  assert.match(help("phone", "hosted-agent", "set"), /--default-caller-id <number>/);
+  assert.match(help("phone", "hosted-agent", "set"), /--clear-default-caller-id\s+Present the line's own number/);
+  assert.match(help("phone", "call"), /--caller-id <number>/);
+  const callerIdHelp = help("phone", "caller-id");
+  for (const command of ["add <number>", "list", "get <caller-id-id>", "verify \\[options\\] <caller-id-id>",
+    "remove <caller-id-id>"]) {
+    assert.match(callerIdHelp, new RegExp(command));
+  }
+  assert.match(help("phone", "caller-id", "verify"), /--code <code>/);
   const authorityHelp = help("phone", "hosted-agent", "authority-mode");
   assert.match(authorityHelp, /admin API key/);
   const incomingHelp = help("phone", "incoming-action");
@@ -1241,6 +1250,338 @@ test("hosted-agent set rejects an out-of-range answer delay before any request",
     assert.equal(result.error?.code, 1);
     assert.match(result.stderr, /must be a whole number from 1 to 20/);
     assert.equal(hits, 0);
+  } finally {
+    mock.server.close();
+  }
+});
+
+
+test("buildPlaceCallOptions forwards --caller-id and leaves it off when omitted", () => {
+  const given = buildPlaceCallOptions({ identity: "support-bot", to: "+15551234567",
+    callerId: "+14155550102" });
+  assert.equal(given.callOptions.callerId, "+14155550102");
+  const hosted = buildPlaceCallOptions({ identity: "support-bot", to: "+15551234567",
+    hosted: true, reason: "Confirm an appointment.", callerId: "+14155550102" });
+  assert.equal(hosted.callOptions.callerId, "+14155550102");
+  const omitted = buildPlaceCallOptions({ identity: "support-bot", to: "+15551234567" });
+  assert.equal(Object.hasOwn(omitted.callOptions, "callerId"), false);
+  for (const value of ["", " "]) {
+    assert.match(buildPlaceCallOptions({ identity: "support-bot", to: "+15551234567",
+      callerId: value }).error, /--caller-id must be a phone number/);
+  }
+});
+
+test("hosted-agent default caller ID is set, kept when omitted, and cleared", () => {
+  const set = buildHostedAgentSetOptions({ voice: "warm-voice", defaultCallerId: "+14155550102" });
+  assert.equal(set.configOptions.defaultCallerId, "+14155550102");
+  const omitted = buildHostedAgentSetOptions({ voice: "warm-voice" });
+  assert.equal(Object.hasOwn(omitted.configOptions, "defaultCallerId"), false);
+  const cleared = buildHostedAgentSetOptions({ voice: "warm-voice", clearDefaultCallerId: true });
+  assert.equal(cleared.configOptions.defaultCallerId, null);
+  // Each kept-when-omitted setting is independent of the other.
+  assert.equal(Object.hasOwn(cleared.configOptions, "answerDelaySeconds"), false);
+  assert.match(buildHostedAgentSetOptions({ defaultCallerId: "+14155550102",
+    clearDefaultCallerId: true }).error, /mutually exclusive/);
+  for (const value of ["", " "]) {
+    assert.match(buildHostedAgentSetOptions({ defaultCallerId: value }).error,
+      /--default-caller-id must be a phone number/);
+  }
+});
+
+for (const [name, flags, sent, saved] of [
+  ["sets", ["--default-caller-id", "+14155550102"], { default_caller_id: "+14155550102" }, "+14155550102"],
+  ["clears", ["--clear-default-caller-id"], { default_caller_id: null }, null],
+  ["keeps", [], {}, "+14155550102"],
+]) {
+  test(`hosted-agent set ${name} the default caller ID and prints the saved config`, async () => {
+    const requests = [];
+    const mock = await listen(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      requests.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (req.url === "/api/v1/identities/support-bot") {
+        res.end(JSON.stringify(IDENTITY));
+        return;
+      }
+      res.end(JSON.stringify({
+        agent_identity_id: IDENTITY.id,
+        voice: "warm-voice",
+        model: null,
+        effective_voice: "warm-voice",
+        effective_model: "model-default",
+        instructions: null,
+        authority_mode: "contact_scoped",
+        answer_delay_seconds: null,
+        default_caller_id: saved,
+      }));
+    });
+    try {
+      const result = await runCli([
+        "--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+        "--json", "phone", "hosted-agent", "set", "-i", "support-bot",
+        "--voice", "warm-voice", ...flags,
+      ]);
+      assert.ifError(result.error);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(requests, [
+        { method: "GET", url: "/api/v1/identities/support-bot", body: null },
+        {
+          method: "PUT",
+          url: "/api/v1/phone/hosted-agent-config",
+          body: { agent_identity_id: IDENTITY.id, voice: "warm-voice", ...sent },
+        },
+      ]);
+      assert.equal(JSON.parse(result.stdout).defaultCallerId, saved);
+    } finally {
+      mock.server.close();
+    }
+  });
+}
+
+test("hosted-agent get shows the default caller ID and reads a missing one as null", async () => {
+  for (const [fields, expected] of [[{ default_caller_id: "+14155550102" }, "+14155550102"], [{}, null]]) {
+    const mock = await listen((req, res) => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (req.url === "/api/v1/identities/support-bot") {
+        res.end(JSON.stringify(IDENTITY));
+        return;
+      }
+      res.end(JSON.stringify({
+        agent_identity_id: IDENTITY.id,
+        voice: null,
+        model: null,
+        effective_voice: "voice-default",
+        effective_model: "model-default",
+        instructions: null,
+        authority_mode: "contact_scoped",
+        ...fields,
+      }));
+    });
+    try {
+      const result = await runCli([
+        "--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+        "--json", "phone", "hosted-agent", "get", "-i", "support-bot",
+      ]);
+      assert.ifError(result.error);
+      assert.equal(JSON.parse(result.stdout).defaultCallerId, expected);
+    } finally {
+      mock.server.close();
+    }
+  }
+});
+
+const PLACED_CALL = {
+  id: "22222222-2222-2222-2222-222222222222",
+  local_phone_number: "+15550000001",
+  remote_phone_number: "+15551234567",
+  direction: "outbound",
+  status: "initiated",
+  client_websocket_url: "wss://agent.example.com/audio",
+  use_inkbox_tts: null,
+  use_inkbox_stt: null,
+  hangup_reason: null,
+  started_at: null,
+  ended_at: null,
+  is_blocked: false,
+  origin: "dedicated_number",
+  mode: "client_websocket",
+  hosted_agent_authority_mode: "contact_scoped",
+  voicemail_detection: "enabled",
+  on_voicemail: "hang_up",
+  reason: null,
+  post_call_action_items: [],
+  created_at: "2026-07-29T00:00:00Z",
+  updated_at: "2026-07-29T00:00:00Z",
+  rate_limit: {
+    calls_used: 1,
+    calls_remaining: 99,
+    calls_limit: 100,
+    minutes_used: 0,
+    minutes_remaining: 1000,
+    minutes_limit: 1000,
+  },
+};
+
+for (const [name, flags, sent, presented] of [
+  ["sends --caller-id and prints the presented number", ["--caller-id", "+14155550102"],
+    { caller_id: "+14155550102" }, "+14155550102"],
+  ["leaves the caller ID off the request when the flag is omitted", [], {}, null],
+]) {
+  test(`phone call ${name}`, async () => {
+    const requests = [];
+    const mock = await listen(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      requests.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (req.url === "/api/v1/identities/support-bot") {
+        res.end(JSON.stringify(IDENTITY));
+        return;
+      }
+      res.end(JSON.stringify(presented === null ? PLACED_CALL : { ...PLACED_CALL, caller_id: presented }));
+    });
+    try {
+      const result = await runCli([
+        "--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+        "--json", "phone", "call", "-i", "support-bot", "--to", "+15551234567",
+        "--ws-url", "wss://agent.example.com/audio", ...flags,
+      ]);
+      assert.ifError(result.error);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(requests.at(-1), {
+        method: "POST",
+        url: "/api/v1/phone/place-call",
+        body: {
+          from_number: "+15550000001",
+          to_number: "+15551234567",
+          client_websocket_url: "wss://agent.example.com/audio",
+          mode: "client_websocket",
+          origination: "dedicated_number",
+          ...sent,
+        },
+      });
+      const printed = JSON.parse(result.stdout);
+      assert.equal(printed.callerId, presented);
+      // The line the call ran on is still reported as `from`.
+      assert.equal(printed.from, "+15550000001");
+    } finally {
+      mock.server.close();
+    }
+  });
+}
+
+const CALLER_ID_ID = "aaaa1111-0000-0000-0000-000000000030";
+const PENDING_CALLER_ID = {
+  id: CALLER_ID_ID,
+  phone_number: "+14155550102",
+  status: "pending",
+  verified_at: null,
+  code_expires_at: "2026-12-14T12:05:00Z",
+  created_at: "2026-12-14T12:00:00Z",
+  updated_at: "2026-12-14T12:00:00Z",
+};
+const VERIFIED_CALLER_ID = {
+  ...PENDING_CALLER_ID,
+  status: "verified",
+  verified_at: "2026-12-14T12:02:00Z",
+  code_expires_at: null,
+  updated_at: "2026-12-14T12:02:00Z",
+};
+
+function callerIdServer(requests) {
+  return listen(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    requests.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
+    if (req.method === "DELETE") {
+      res.writeHead(204);
+      res.end();
+      return;
+    }
+    const base = "/api/v1/phone/caller-ids";
+    res.writeHead(req.method === "POST" && req.url === base ? 201 : 200,
+      { "Content-Type": "application/json" });
+    if (req.method === "GET" && req.url === base) {
+      res.end(JSON.stringify({ caller_ids: [VERIFIED_CALLER_ID], limit: 10 }));
+    } else if (req.method === "POST" && req.url === base) {
+      res.end(JSON.stringify(PENDING_CALLER_ID));
+    } else {
+      res.end(JSON.stringify(VERIFIED_CALLER_ID));
+    }
+  });
+}
+
+test("caller-id add, verify, get and remove call the caller ID endpoints without an identity", async () => {
+  const requests = [];
+  const mock = await callerIdServer(requests);
+  const args = ["--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+    "--json", "phone", "caller-id"];
+  try {
+    const added = await runCli([...args, "add", "+14155550102"]);
+    assert.ifError(added.error);
+    assert.equal(JSON.parse(added.stdout).status, "pending");
+    assert.equal(JSON.parse(added.stdout).phoneNumber, "+14155550102");
+    assert.ok(JSON.parse(added.stdout).codeExpiresAt);
+
+    const verified = await runCli([...args, "verify", CALLER_ID_ID, "--code", "012345"]);
+    assert.ifError(verified.error);
+    assert.equal(JSON.parse(verified.stdout).status, "verified");
+
+    const fetched = await runCli([...args, "get", CALLER_ID_ID]);
+    assert.ifError(fetched.error);
+    assert.equal(JSON.parse(fetched.stdout).id, CALLER_ID_ID);
+
+    const removed = await runCli([...args, "remove", CALLER_ID_ID]);
+    assert.ifError(removed.error);
+    assert.match(removed.stdout, new RegExp(`Removed caller ID '${CALLER_ID_ID}'`));
+
+    assert.deepEqual(requests, [
+      { method: "POST", url: "/api/v1/phone/caller-ids", body: { phone_number: "+14155550102" } },
+      { method: "POST", url: `/api/v1/phone/caller-ids/${CALLER_ID_ID}/verify`, body: { code: "012345" } },
+      { method: "GET", url: `/api/v1/phone/caller-ids/${CALLER_ID_ID}`, body: null },
+      { method: "DELETE", url: `/api/v1/phone/caller-ids/${CALLER_ID_ID}`, body: null },
+    ]);
+  } finally {
+    mock.server.close();
+  }
+});
+
+test("caller-id list prints the plan limit with the table and the full listing as JSON", async () => {
+  const requests = [];
+  const mock = await callerIdServer(requests);
+  const options = ["--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`];
+  try {
+    const table = await runCli([...options, "phone", "caller-id", "list"]);
+    assert.ifError(table.error);
+    assert.match(table.stdout, /Plan limit: 10/);
+    assert.match(table.stdout, /\+14155550102.*verified/);
+
+    const json = await runCli([...options, "--json", "phone", "caller-id", "list"]);
+    assert.ifError(json.error);
+    const parsed = JSON.parse(json.stdout);
+    assert.equal(parsed.limit, 10);
+    assert.equal(parsed.callerIds.length, 1);
+    assert.equal(parsed.callerIds[0].status, "verified");
+    assert.equal(requests.every((request) => request.url === "/api/v1/phone/caller-ids"), true);
+  } finally {
+    mock.server.close();
+  }
+});
+
+test("caller-id verify rejects a code that is not 4 to 8 digits before any request", async () => {
+  const requests = [];
+  const mock = await callerIdServer(requests);
+  try {
+    for (const code of ["123", "123456789", "12a456", " 123456", "1234.5"]) {
+      const result = await runCli([
+        "--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+        "phone", "caller-id", "verify", CALLER_ID_ID, "--code", code,
+      ]);
+      assert.equal(result.error?.code, 1);
+      assert.match(result.stderr, /4 to 8 digit code/);
+    }
+    assert.equal(requests.length, 0);
+  } finally {
+    mock.server.close();
+  }
+});
+
+test("caller-id verify surfaces a wrong code as an API error", async () => {
+  const mock = await listen((_req, res) => {
+    res.writeHead(400, { "Content-Type": "application/json" });
+    res.end(JSON.stringify({ detail: {
+      error: "caller_id_invalid_code", message: "That code is not correct.", attempts_remaining: 4,
+    } }));
+  });
+  try {
+    const result = await runCli([
+      "--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+      "phone", "caller-id", "verify", CALLER_ID_ID, "--code", "000000",
+    ]);
+    assert.ok(result.error);
+    assert.equal(result.stdout, "");
+    assert.match(result.stderr, /That code is not correct|caller_id_invalid_code/);
   } finally {
     mock.server.close();
   }

@@ -157,6 +157,7 @@ class CallsResource:
         voicemail_message: str | None = None,
         outbound_greeting_wait_seconds: float | None = None,
         reason: str | None = None,
+        caller_id: str | None = None,
     ) -> PhoneCallWithRateLimit:
         """Place an outbound call.
 
@@ -203,6 +204,16 @@ class CallsResource:
             reason: Voice AI's task brief for the call — what to
                 accomplish. Required with ``mode=hosted_agent``, invalid
                 otherwise.
+            caller_id: E.164 number the recipient sees instead of the line's
+                own. Must be a verified caller ID of your organization (see
+                ``inkbox.caller_ids``); the server answers 422 otherwise.
+                Omit to present the line's own number, or, on a hosted-agent
+                call, the identity's saved default caller ID. To present
+                the line's own number on a hosted-agent call when a default
+                is saved, pass the line's own number here. A saved default
+                is not used on a call to that same number; that call
+                presents the line's own number. Callbacks and texts to a
+                caller ID reach that number's owner, not the agent.
 
         Returns:
             The created call record with current rate limit info.
@@ -248,5 +259,7 @@ class CallsResource:
             body["outbound_greeting_wait_seconds"] = outbound_greeting_wait_seconds
         if reason is not None:
             body["reason"] = reason
+        if caller_id is not None:
+            body["caller_id"] = caller_id
         data = self._http.post("/place-call", json=body)
         return PhoneCallWithRateLimit._from_dict(data)

@@ -26,6 +26,7 @@ interface PlaceCallCommandOptions {
   onVoicemail?: string;
   voicemailMessage?: string;
   outboundGreetingWaitSeconds?: string;
+  callerId?: string;
 }
 
 interface PlaceCallOptions {
@@ -39,6 +40,7 @@ interface PlaceCallOptions {
   onVoicemail?: OnVoicemail;
   voicemailMessage?: string;
   outboundGreetingWaitSeconds?: number;
+  callerId?: string;
 }
 
 export function buildPlaceCallOptions(
@@ -103,6 +105,9 @@ export function buildPlaceCallOptions(
       || !Number.isFinite(timeout) || timeout < 0 || timeout > 60)) {
     return { error: "--outbound-greeting-wait-seconds must be a number from 0 to 60." };
   }
+  if (cmdOpts.callerId !== undefined && !cmdOpts.callerId.trim()) {
+    return { error: "--caller-id must be a phone number in E.164 format." };
+  }
   const callOptions: PlaceCallOptions = { toNumber: cmdOpts.to };
   if (timeout !== undefined) {
     callOptions.outboundGreetingWaitSeconds = timeout;
@@ -130,6 +135,11 @@ export function buildPlaceCallOptions(
   if (cmdOpts.voicemailMessage !== undefined) {
     callOptions.voicemailMessage = cmdOpts.voicemailMessage;
   }
+  // Left off entirely when the flag is not given, so the call presents the
+  // line's own number (or, with --hosted, the saved default caller ID).
+  if (cmdOpts.callerId !== undefined) {
+    callOptions.callerId = cmdOpts.callerId;
+  }
   return { callOptions };
 }
 
@@ -139,6 +149,8 @@ interface HostedAgentSetCommandOptions {
   instructions?: string;
   answerDelaySeconds?: string;
   clearAnswerDelay?: boolean;
+  defaultCallerId?: string;
+  clearDefaultCallerId?: boolean;
 }
 
 interface HostedAgentSetOptions {
@@ -146,6 +158,7 @@ interface HostedAgentSetOptions {
   model?: string;
   instructions?: string;
   answerDelaySeconds?: number | null;
+  defaultCallerId?: string | null;
 }
 
 export function buildHostedAgentSetOptions(
@@ -161,6 +174,12 @@ export function buildHostedAgentSetOptions(
       && (!/^\d{1,2}$/.test(raw) || delay < 1 || delay > 20)) {
     return { error: "--answer-delay-seconds must be a whole number from 1 to 20." };
   }
+  if (cmdOpts.defaultCallerId !== undefined && cmdOpts.clearDefaultCallerId) {
+    return { error: "--default-caller-id and --clear-default-caller-id are mutually exclusive." };
+  }
+  if (cmdOpts.defaultCallerId !== undefined && !cmdOpts.defaultCallerId.trim()) {
+    return { error: "--default-caller-id must be a phone number in E.164 format." };
+  }
   const configOptions: HostedAgentSetOptions = {
     voice: cmdOpts.voice,
     model: cmdOpts.model,
@@ -172,7 +191,102 @@ export function buildHostedAgentSetOptions(
   } else if (cmdOpts.clearAnswerDelay) {
     configOptions.answerDelaySeconds = null;
   }
+  // Same rule: left off when neither flag is given, so the saved default
+  // caller ID is kept.
+  if (cmdOpts.defaultCallerId !== undefined) {
+    configOptions.defaultCallerId = cmdOpts.defaultCallerId;
+  } else if (cmdOpts.clearDefaultCallerId) {
+    configOptions.defaultCallerId = null;
+  }
   return { configOptions };
+}
+
+function registerCallerIdCommands(phone: Command): void {
+  const callerId = phone
+    .command("caller-id")
+    .description(
+      "Verified caller IDs: numbers you control, outside Inkbox, that outbound " +
+        "calls can present. US and Canada numbers only; shared by the whole organization",
+    );
+
+  callerId
+    .command("add <number>")
+    .description(
+      "Text a one-time code to a number (E.164) to start verifying it; " +
+        "run again with the same number to send a new code",
+    )
+    .action(
+      withErrorHandler(async function (this: Command, number: string) {
+        const opts = getGlobalOpts(this);
+        const added = await createClient(opts).callerIds.create(number);
+        output(added, { json: !!opts.json });
+      }),
+    );
+
+  callerId
+    .command("list")
+    .description("List your organization's caller IDs, newest first, with the plan limit")
+    .action(
+      withErrorHandler(async function (this: Command) {
+        const opts = getGlobalOpts(this);
+        const listing = await createClient(opts).callerIds.list();
+        if (opts.json) {
+          output(listing, { json: true });
+          return;
+        }
+        printStatus(`Plan limit: ${listing.limit}`);
+        output(listing.callerIds, {
+          json: false,
+          columns: ["id", "phoneNumber", "status", "verifiedAt", "createdAt"],
+        });
+      }),
+    );
+
+  callerId
+    .command("get <caller-id-id>")
+    .description("Show one caller ID")
+    .action(
+      withErrorHandler(async function (this: Command, callerIdId: string) {
+        const opts = getGlobalOpts(this);
+        const found = await createClient(opts).callerIds.get(callerIdId);
+        output(found, { json: !!opts.json });
+      }),
+    );
+
+  callerId
+    .command("verify <caller-id-id>")
+    .description("Submit the code texted to the number")
+    .requiredOption("--code <code>", "The 4-8 digit code from the text")
+    .action(
+      withErrorHandler(async function (
+        this: Command,
+        callerIdId: string,
+        cmdOpts: { code: string },
+      ) {
+        // Digits only, kept as a string so a leading zero survives.
+        if (!/^\d{4,8}$/.test(cmdOpts.code)) {
+          console.error("--code must be the 4 to 8 digit code from the text.");
+          process.exit(1);
+        }
+        const opts = getGlobalOpts(this);
+        const verified = await createClient(opts).callerIds.verify(callerIdId, cmdOpts.code);
+        output(verified, { json: !!opts.json });
+      }),
+    );
+
+  callerId
+    .command("remove <caller-id-id>")
+    .description(
+      "Remove a caller ID; identities that used it as their Voice AI default " +
+        "go back to their line's own number",
+    )
+    .action(
+      withErrorHandler(async function (this: Command, callerIdId: string) {
+        const opts = getGlobalOpts(this);
+        await createClient(opts).callerIds.delete(callerIdId);
+        printStatus(`Removed caller ID '${callerIdId}'.`);
+      }),
+    );
 }
 
 export function registerPhoneCommands(program: Command): void {
@@ -213,6 +327,12 @@ export function registerPhoneCommands(program: Command): void {
       "--no-voicemail-detection",
       "Deprecated; use --on-voicemail ignore. Keep the call connected when voicemail is detected",
     )
+    .option(
+      "--caller-id <number>",
+      "Verified caller ID (E.164) to present instead of the line's own number; "
+        + "see 'inkbox phone caller-id'. With --hosted, leaving it out presents the "
+        + "saved default caller ID; pass the line's own number to present the line instead",
+    )
     .action(
       withErrorHandler(async function (
         this: Command,
@@ -240,6 +360,7 @@ export function registerPhoneCommands(program: Command): void {
             authorityMode: call.hostedAgentAuthorityMode,
             voicemailDetection: call.voicemailDetection,
             onVoicemail: call.onVoicemail,
+            callerId: call.callerId,
             callsRemaining: call.rateLimit.callsRemaining,
           },
           { json: !!opts.json },
@@ -485,6 +606,8 @@ export function registerPhoneCommands(program: Command): void {
       }),
     );
 
+  registerCallerIdCommands(phone);
+
   const hostedAgent = phone
     .command("hosted-agent")
     .description("Inkbox Voice AI configuration and voice discovery");
@@ -533,6 +656,7 @@ export function registerPhoneCommands(program: Command): void {
             instructions: config.instructions,
             authorityMode: config.authorityMode,
             answerDelaySeconds: config.answerDelaySeconds,
+            defaultCallerId: config.defaultCallerId,
           },
           { json: !!opts.json },
         );
@@ -544,7 +668,8 @@ export function registerPhoneCommands(program: Command): void {
     .description(
       "Set this identity's Inkbox Voice AI config. An omitted --voice or " +
         "--instructions resets that field to the server default; the " +
-        "answer delay is kept unless you set or clear it",
+        "answer delay and the default caller ID are each kept unless you " +
+        "set or clear them",
     )
     .requiredOption("-i, --identity <handle>", "Agent identity handle")
     .option("--voice <voice>", "Voice override")
@@ -555,6 +680,11 @@ export function registerPhoneCommands(program: Command): void {
       "Let an incoming call ring 1–20 seconds before Voice AI answers; omit to keep the saved value",
     )
     .option("--clear-answer-delay", "Answer incoming calls immediately")
+    .option(
+      "--default-caller-id <number>",
+      "Verified caller ID (E.164) that outbound Voice AI calls present; omit to keep the saved value",
+    )
+    .option("--clear-default-caller-id", "Present the line's own number on outbound Voice AI calls")
     .action(
       withErrorHandler(async function (
         this: Command,
@@ -579,6 +709,7 @@ export function registerPhoneCommands(program: Command): void {
             instructions: config.instructions,
             authorityMode: config.authorityMode,
             answerDelaySeconds: config.answerDelaySeconds,
+            defaultCallerId: config.defaultCallerId,
           },
           { json: !!opts.json },
         );

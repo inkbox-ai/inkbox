@@ -42,6 +42,7 @@ Inkbox (admin-only client)
 ├── .mailContactRules         → MailContactRulesResource    (DEPRECATED — per-mailbox)
 ├── .phoneContactRules        → PhoneContactRulesResource   (DEPRECATED — per-number)
 ├── .smsOptIns                → SmsOptInsResource
+├── .callerIds                → CallerIdsResource  (verified caller IDs for outbound calls)
 ├── .contacts                 → ContactsResource   (.communicationPolicy, .permissions, .facts, .correspondence, .access, .vcards)
 ├── .notes                    → NotesResource      (.access)
 ├── .vault                    → VaultResource
@@ -431,6 +432,65 @@ await identity.setIncomingCallAction({
 });
 console.log((await identity.getIncomingCallAction()).incomingCallAction);
 ```
+
+### Verified caller IDs
+
+An outbound call can present a phone number the organization controls that is
+not an Inkbox line (a founder's mobile, an office line). Verify it once with a
+one-time code texted to it.
+
+```typescript
+import { CallerIdStatus } from "@inkbox/sdk";
+
+// Request a code (also how to resend one), then submit what the user reads back.
+let callerId = await inkbox.callerIds.create("+14155550102"); // status "pending", codeExpiresAt set
+callerId = await inkbox.callerIds.verify(callerId.id, "123456");
+console.log(callerId.status === CallerIdStatus.VERIFIED);
+
+const listing = await inkbox.callerIds.list(); // .callerIds (newest first) and .limit (plan cap)
+callerId = await inkbox.callerIds.get(callerId.id);
+// await inkbox.callerIds.delete(callerId.id);
+
+// Present it on one call (any origination, client-driven or Voice AI).
+const presented = await identity.placeCall({
+  toNumber: "+15551234567",
+  clientWebsocketUrl: "wss://agent.example.com/ws",
+  callerId: "+14155550102",
+});
+console.log(presented.callerId); // null when the line's own number was presented
+
+// Or make it the identity's Voice AI default. Kept when omitted, like
+// answerDelaySeconds; defaultCallerId: null presents the line's number again.
+const current = await identity.getHostedAgentConfig();
+await identity.setHostedAgentConfig({
+  voice: current.voice ?? undefined,
+  instructions: current.instructions ?? undefined,
+  defaultCallerId: "+14155550102",
+});
+```
+
+- US and Canada numbers that can receive texts only. A number that is already
+  an Inkbox line cannot be added. Caller IDs belong to the organization, so any
+  identity can use a verified one.
+- People who call or text the presented number back reach that number's
+  owner, not the agent. Tell the user this before using one. Texts the
+  identity sends still come from its own line.
+- Ask the user for the code; never guess one. A code lasts 5 minutes and
+  accepts 5 submissions. A number can be sent one code per minute, 3 per hour
+  and 5 per day (`429 caller_id_verification_rate_limited`; wait rather than
+  retrying).
+- Plan limit: 0 on Free, 1 on Developer, 10 on Startup and Enterprise
+  (`402 caller_id_quota_exceeded` when reached). A pending caller ID holds a
+  slot for 24 hours after its most recent code, so a resend restarts that
+  window.
+- On a Voice AI call, leaving the caller ID out presents the identity's saved
+  default. To present the line's own number on that call instead, pass the
+  line's own number as the caller ID. A saved default is not used on a call
+  to that same number; that call presents the line's own number.
+- A call or Voice AI default that names an unverified number is refused with
+  `422 caller_id_not_verified`. Removing a caller ID clears it from every
+  identity's Voice AI default.
+- The call is billed and rate-limited as the line that placed it.
 
 ## Text Messages (SMS/MMS)
 

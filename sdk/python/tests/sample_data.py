@@ -265,6 +265,7 @@ HOSTED_AGENT_CONFIG_DICT = {
     "instructions": "Always offer to text a summary after the call.",
     "authority_mode": "contact_scoped",
     "answer_delay_seconds": None,
+    "default_caller_id": None,
 }
 
 # Slim wire shape: surfaced inline on the call resource, open items only.
