@@ -2589,7 +2589,7 @@ impl AgentIdentity {
         Ok(())
     }
 
-    /// Send a typing indicator in an existing direct conversation.
+    /// Send a typing indicator in an existing direct or group conversation.
     pub fn send_whatsapp_typing(&self, conversation_id: &Uuid) -> Result<serde_json::Value> {
         self.inkbox
             .whatsapp()

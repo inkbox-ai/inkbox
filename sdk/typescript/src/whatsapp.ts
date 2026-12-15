@@ -838,7 +838,7 @@ export class WhatsAppResource {
     return { number: r.number, connectCommand: r.connect_command, whatsappLink: r.whatsapp_link,
       connectQrPngDataUrl: r.connect_qr_png_data_url };
   }
-  /** Send a typing indicator in an existing direct conversation. */
+  /** Send a typing indicator in an existing direct or group conversation. */
   async sendTyping(conversationId: string, o: { agentIdentityId?: string } = {}): Promise<{ status: string }> {
     return this.http.post("/typing", { conversation_id: conversationId }, { params: owner(o.agentIdentityId) });
   }

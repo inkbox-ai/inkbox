@@ -259,7 +259,7 @@ class AgentIdentity:
         return self._inkbox.whatsapp.get_media(media_id, agent_identity_id=self.id)
 
     def send_whatsapp_typing(self, conversation_id: UUID | str) -> dict[str, str]:
-        """Send a typing indicator in an existing direct conversation."""
+        """Send a typing indicator in an existing direct or group conversation."""
         return self._inkbox.whatsapp.send_typing(conversation_id, agent_identity_id=self.id)
 
     def mark_whatsapp_read(

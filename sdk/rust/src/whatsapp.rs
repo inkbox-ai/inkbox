@@ -991,7 +991,7 @@ impl WhatsAppResource {
             self.http.get("/triage-number", &owner(identity))?,
         )?)
     }
-    /// Send a typing indicator in an existing direct conversation.
+    /// Send a typing indicator in an existing direct or group conversation.
     pub fn send_typing(
         &self,
         conversation_id: &Uuid,

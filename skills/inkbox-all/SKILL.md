@@ -366,7 +366,7 @@ Read quote chains with the thread helpers. React with named love/like/dislike/la
 emphasize/question/eyes or exclusive custom emoji and an explicit stable key.
 Keep pending/uncertain receipts separate from live applied reactions. Remove only
 the selected receipt version. Reaction notifications are not new text-reply turns.
-Typing and read receipts are supported for eligible direct conversations. WhatsApp calls are not supported.
+Typing and read receipts are supported for eligible direct and group conversations. WhatsApp calls are not supported.
 
 Groups on shared numbers: an agent without a dedicated number joins a group through
 a group connection. Group connections can be created, read, changed and removed only

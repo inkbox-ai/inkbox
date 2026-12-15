@@ -443,7 +443,7 @@ export function registerWhatsAppCommands(program: Command): void {
       output({ released: true }, { json: !!global.json });
     }));
 
-  identityCommand("typing <conversation-id>", "Send a typing indicator in an existing direct conversation")
+  identityCommand("typing <conversation-id>", "Send a typing indicator in an existing direct or group conversation")
     .action(withErrorHandler(async function (this: Command, conversationId: string, opts) {
       const global = getGlobalOpts(this), identity = await createClient(global).getIdentity(opts.identity);
       output(await identity.sendWhatsAppTyping(conversationId), { json: !!global.json });
