@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.59
+
+### Added
+
+- SMS senders. A sender is the 10DLC registration a US local number texts through. Every organization has the shared Inkbox sender (id `"inkbox"`) and can register its own in the Inkbox Console under Phone → Compliance. Each sender has its own sending limits, STOP/HELP replies and opt-in records.
+- Python: `inkbox.senders` with `list(limit=, offset=)`, `get(sender_id)`, `set_default(sender_id)` and `move_numbers(sender_id, phone_number_ids=... | from_sender_id=..., acknowledge_sms_pause=)`, plus the `Sender`, `SenderBusiness`, `SenderCampaign`, `SenderNumberMoveResult`, `SenderKind` and `SenderStatus` types and `SHARED_SENDER_ID`. `inkbox.phone_numbers.move_to_sender(phone_number_id, sender_id, acknowledge_sms_pause=)`, `sender_id=` on `phone_numbers.provision(...)`, `phone_numbers.list(sender_id=)`, `identity.provision_phone_number(...)` and `IdentityPhoneNumberCreateOptions`.
+- TypeScript: `inkbox.senders` with `list({ limit, offset })`, `get(senderId)`, `setDefault(senderId)` and `moveNumbers(senderId, { phoneNumberIds | fromSenderId, acknowledgeSmsPause })`, plus the `Sender`, `SenderBusiness`, `SenderCampaign` and `SenderNumberMoveResult` types, the `SenderKind` and `SenderStatus` enums and `SHARED_SENDER_ID`. `inkbox.phoneNumbers.moveToSender(phoneNumberId, senderId, { acknowledgeSmsPause })`, and `senderId` on `phoneNumbers.provision(...)`, `phoneNumbers.list(...)`, `identity.provisionPhoneNumber(...)` and identity phone creation options.
+- Rust: `inkbox.senders()` with `list(limit, offset)`, `get(sender_id)`, `set_default(sender_id)` and `move_numbers(sender_id, SenderNumberSelection, acknowledge_sms_pause)`, plus `phone::Sender`, `SenderBusiness`, `SenderCampaign`, `SenderNumberMoveResult`, `SenderKind`, `SenderStatus` and `SHARED_SENDER_ID`. `phone_numbers().move_to_sender(...)`, `list_by_sender(...)`, `provision_with_sender(...)`, `identity.provision_phone_number_with_sender(...)`, and `sender_id` on `IdentityPhoneNumberCreateOptions`.
+- Phone numbers carry `sender_id`, `sender_status` and `sms_resumes_at` (`senderId`, `senderStatus`, `smsResumesAt` in TypeScript). A number on a sender that is not approved yet waits with `sms_error_code` `sender_not_approved`; a number moved between registered senders pauses texting for about 24 hours with `sender_move_hold`.
+- SMS opt-ins are kept per sender. Records carry `sender_id` / `senderId`, and list, get, opt-in and opt-out take an optional sender (Python `sender_id=`, TypeScript `{ senderId }`, Rust `list_with_sender`, `get_with_sender`, `opt_in_with_sender` and `opt_out_with_sender`). Without one, opt-out applies to every sender and get and opt-in use the organization's one registered sender.
+- CLI: `inkbox sender list|get|set-default`, `inkbox number move-sender <id> --sender <id> [--acknowledge-sms-pause]`, `--sender` on `number provision`, `number list` and every `sms-opt-in` command. `number provision` and `number get` print the sender and when texting starts or resumes. Hints for `sms_pause_not_acknowledged`, `sender_id_required` and `sms_sender_not_found`.
+
+### Compatibility
+
+- Existing calls are unchanged: requests without a sender behave as before.
+- Rust: `PhoneNumber`, `IdentityPhoneNumber` and `SmsOptIn` gain public fields, so struct literals of them must add `sender_id`, `sender_status` and `sms_resumes_at` (`sender_id` only for `SmsOptIn`). `IdentityPhoneNumberCreateOptions` gains `sender_id`; literals that use `..Default::default()` keep compiling.
+- TypeScript: the new `PhoneNumber`, `IdentityPhoneNumber` and `SmsOptIn` fields are optional, so object literals of those types keep compiling.
+- Moving a working number to a sender that is not approved, or between registered senders, stops its texting. Those moves fail with `409 sms_pause_not_acknowledged` unless you acknowledge the pause. Calls are unaffected.
+
 ## 0.7.58
 
 ### Changed
