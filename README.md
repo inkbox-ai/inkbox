@@ -6,12 +6,15 @@ https://inkbox.ai
 [![npm](https://img.shields.io/npm/v/@inkbox/sdk)](https://www.npmjs.com/package/@inkbox/sdk)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-API-first communication infrastructure for AI agents — email (with custom sending domains), phone, identities, encrypted vault (login credentials, API keys, key pairs, SSH keys, OTP, etc.), and tunnels (expose a local server at a public URL via outbound HTTP/2).
+Give your agents a computer to run on, with their own email, phone, iMessage, and WhatsApp.
+
+[Host your agent on Inkbox](https://inkbox.ai/docs/capabilities/hosted-agents) or run it on your own infrastructure. Either way, your agent can use separate [sandbox computers](https://inkbox.ai/docs/capabilities/computers) to run commands and work with files.
 
 | Package | Language | Install |
 |---|---|---|
 | [`inkbox`](./sdk/python/) | Python ≥ 3.11 | `pip install inkbox` |
 | [`@inkbox/sdk`](./sdk/typescript/) | TypeScript / Node ≥ 22 | `npm install @inkbox/sdk` |
+| [`inkbox`](./sdk/rust/) | Rust | `cargo add inkbox` |
 | [`@inkbox/cli`](./cli/) | CLI / Node ≥ 22 | `npm install -g @inkbox/cli` |
 | [`@inkbox/chat-sdk-adapter`](./adapters/chat-sdk/) | Chat SDK / Node ≥ 22 | `npm install @inkbox/chat-sdk-adapter chat` |
 
@@ -899,6 +902,8 @@ Voice AI default names a number that is not verified, `caller_id_not_verified`
 MIT
 
 ## Dedicated WhatsApp
+
+Shared and dedicated WhatsApp numbers require a [paid plan](https://inkbox.ai/pricing).
 
 From version 0.7.29, `identity.get_whatsapp_onboarding()` (Python),
 `await identity.getWhatsAppOnboarding()` (TypeScript),

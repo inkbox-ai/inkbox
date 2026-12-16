@@ -1,12 +1,12 @@
 ---
 name: inkbox-all
-description: Index of all Inkbox skills in this repository, including the example skills under `examples/`, with GitHub links and short guidance on when to use each one.
+description: Choose an Inkbox skill for hosting agents, managing sandbox computers, setting up communication channels, or using the SDKs, CLI, and examples.
 user-invocable: false
 ---
 
 # Inkbox Skills Index
 
-Inkbox is an identity layer for AI agents. It gives agents a persistent identity with a real inbox, phone number, and secure vault, so they can send emails, receive replies, answer calls, store credentials, and manage conversations as a single, consistent entity. Learn more at https://inkbox.ai.
+Give your agents a computer to run on, with their own email, phone, iMessage, and WhatsApp.
 
 Useful links:
 
@@ -14,7 +14,7 @@ Useful links:
 - LLMs: https://inkbox.ai/llms.txt
 - OpenAPI: https://inkbox.ai/api/openapi.json
 
-This skill is just a directory of the other Inkbox skills in this repository. Use it when you want to see the full menu before choosing a more specific skill. In practice, `inkbox-onboarding` covers channel setup and readiness, the SDK skills are the main references for application code, `inkbox-agent-self-signup` covers the self-registration flow, `inkbox-cli` covers shell usage, and the example skills under `examples/` are prompt templates for browser-capable agents.
+Use `inkbox-cli`, `inkbox-python`, or `inkbox-ts` to configure [hosted agents](https://inkbox.ai/docs/capabilities/hosted-agents), run commands on [sandbox computers](https://inkbox.ai/docs/capabilities/computers), or work with messages and calls. Start with `inkbox-agent-self-signup` for registration or `inkbox-onboarding` for channel setup.
 
 ## Core Skills
 

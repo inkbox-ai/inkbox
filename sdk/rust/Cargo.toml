@@ -8,10 +8,10 @@
 
 [package]
 name = "inkbox"
-version = "0.7.57"
+version = "0.7.58"
 edition = "2021"
 rust-version = "1.74"
-description = "Rust SDK for the Inkbox API"
+description = "Rust SDK for Inkbox: agent computers, email, phone, iMessage, and WhatsApp"
 readme = "README.md"
 license = "MIT"
 homepage = "https://inkbox.ai"

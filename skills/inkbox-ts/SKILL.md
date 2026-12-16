@@ -1,12 +1,12 @@
 ---
 name: inkbox-ts
-description: Use when writing TypeScript or JavaScript code that imports from `@inkbox/sdk`, uses `npm install @inkbox/sdk`, or when adding email, mailbox imports, phone, text/SMS, iMessage, A2A task/message history, contacts, notes, contact rules, vault, tunnels, computers, mailbox storage, mail clients (IMAP/SMTP), or agent identity features using the Inkbox TypeScript SDK.
+description: Use when writing TypeScript or JavaScript code that imports from `@inkbox/sdk`, uses `npm install @inkbox/sdk`, or when adding email, mailbox imports, phone, text/SMS, iMessage, WhatsApp, A2A task/message history, contacts, notes, contact rules, vault, tunnels, hosted agents, computers, mailbox storage, mail clients (IMAP/SMTP), or agent identity features using the Inkbox TypeScript SDK.
 user-invocable: false
 ---
 
 # Inkbox TypeScript SDK
 
-API-first communication infrastructure for AI agents — email, phone, encrypted vault, and identities.
+Use the Inkbox TypeScript SDK to run agents on their own computers and manage their email, phone, iMessage, and WhatsApp.
 
 ## Install & Init
 
@@ -90,7 +90,7 @@ await identity.delete();                             // cascades: mailbox + tunn
 ## Channel Management
 
 ```typescript
-// Identity is created with a mailbox AND tunnel atomically — both are on the response
+// With hosted: true, identity.tunnel starts as null.
 console.log(identity.emailAddress);            // e.g. "sales-agent@inkboxmail.com"
 console.log(identity.tunnel?.publicHost);      // e.g. "sales-agent.inkboxwire.com"
 

@@ -5,13 +5,13 @@
     "email": "hello@inkbox.ai"
   },
   "metadata": {
-    "description": "Give Cursor an Inkbox identity for email, SMS, iMessage, WhatsApp, Slack, voice calls, contacts, notes, and agent-to-agent tasks."
+    "description": "Give your Cursor agent its own email, phone, iMessage, and WhatsApp. Connect Slack, manage contacts and notes, and send tasks to other agents."
   },
   "plugins": [
     {
       "name": "inkbox",
       "source": ".",
-      "description": "Give Cursor an Inkbox identity for email, SMS, iMessage, WhatsApp, Slack, voice calls, contacts, notes, and agent-to-agent tasks.",
+      "description": "Give your Cursor agent its own email, phone, iMessage, and WhatsApp. Connect Slack, manage contacts and notes, and send tasks to other agents.",
       "category": "Productivity"
     }
   ]

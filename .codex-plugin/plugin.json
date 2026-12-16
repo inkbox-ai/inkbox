@@ -1,7 +1,7 @@
 {
   "name": "inkbox",
-  "version": "0.1.13",
-  "description": "Inkbox communication tools and SDK skills.",
+  "version": "0.1.14",
+  "description": "Inkbox tools and SDK skills for agent computers, email, phone, iMessage, and WhatsApp.",
   "author": {
     "name": "Inkbox AI",
     "email": "hello@inkbox.ai",
@@ -16,8 +16,8 @@
   },
   "interface": {
     "displayName": "Inkbox",
-    "shortDescription": "Email, messaging, and calls for AI agents.",
-    "longDescription": "Give agents an Inkbox identity and use its communications through live tools or SDK guidance.",
+    "shortDescription": "Agent computers, email, phone, iMessage, and WhatsApp.",
+    "longDescription": "Connect Codex to email, phone, iMessage, and WhatsApp. Use SDK skills to host agents and manage sandbox computers.",
     "developerName": "Inkbox AI",
     "category": "Productivity",
     "capabilities": ["Email", "Messaging", "Calls"],

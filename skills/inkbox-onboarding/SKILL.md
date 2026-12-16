@@ -1,6 +1,6 @@
 ---
 name: inkbox-onboarding
-description: Use when setting up an existing Inkbox identity for email, SMS, iMessage, calls, inbound handling, and recurring communications triage with the API, CLI, Python SDK, or TypeScript SDK.
+description: Use when setting up an existing Inkbox identity for email, SMS, iMessage, WhatsApp, calls, inbound handling, and recurring communications triage with the API, CLI, Python SDK, or TypeScript SDK.
 user-invocable: true
 ---
 
@@ -16,7 +16,7 @@ API key, use `inkbox-agent-self-signup` first.
 2. Inspect the authenticated principal and current identities before creating or
    changing anything.
 3. Check each requested channel independently. A working mailbox does not imply
-   that SMS, calls, or iMessage are ready.
+   that SMS, calls, iMessage, or WhatsApp are ready.
 4. Ask before provisioning a number, enabling a channel, changing inbound
    routing, creating a webhook, or sending test traffic.
 5. Complete any recipient-side connection or consent step.
@@ -36,8 +36,9 @@ API key, use `inkbox-agent-self-signup` first.
 | Calls | The identity has a phone number, or a supported connected shared iMessage line is selected for the call | Shared-line calls require an existing iMessage connection |
 | iMessage, shared service | iMessage is enabled for the identity | The person texts the runtime-provided `connect @handle` command to the current router number |
 | iMessage, dedicated line | iMessage is enabled and a dedicated line is attached | Server-side contact policy must allow the send |
+| [WhatsApp](https://inkbox.ai/docs/capabilities/whatsapp) | WhatsApp is enabled for the identity (paid plans) | On shared numbers, the recipient must connect and message the assigned number first. On dedicated numbers, the recipient messages first by default. |
 
-Identity creation provisions a mailbox and tunnel together. A phone number is
+Identity creation provisions a mailbox and, by default, a tunnel. Hosted identities start without a tunnel. A phone number is
 optional and must be local; do not request a toll-free number. Numbers default
 to the US; pass country `CA` with a province or territory code as the state for
 a Canadian number. New US local numbers can remain pending while messaging

@@ -1,6 +1,6 @@
 # @inkbox/sdk
 
-TypeScript SDK for the [Inkbox API](https://inkbox.ai/docs) — API-first communication infrastructure for AI agents (email, phone, identities, encrypted vault — login credentials, API keys, key pairs, SSH keys, OTP, etc.).
+Use the [Inkbox TypeScript SDK](https://inkbox.ai/docs) to run agents on their own computers and manage their email, phone, iMessage, and WhatsApp.
 
 ## Install
 
@@ -159,6 +159,29 @@ optional metadata never changes the primary result. Errors still throw their
 ordinary exceptions, including `agentSupport` guidance; they are not returned as
 successful metadata envelopes.
 
+## Hosted agents and sandbox computers
+
+With an admin API key, create a new identity without a tunnel and configure its [hosted agent](https://inkbox.ai/docs/capabilities/hosted-agents):
+
+```typescript
+import { Inkbox } from "@inkbox/sdk";
+
+const inkbox = new Inkbox();
+await inkbox.createIdentity("my-agent", { hosted: true });
+const hosting = await inkbox.identities.updateHosting("my-agent", {
+  expectedGeneration: 0,
+  harness: "codex",
+});
+console.log(hosting.state);
+```
+
+To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
+
+```typescript
+const result = await inkbox.computers.exec("sandbox-id", "uname -s");
+console.log(result.stdout);
+```
+
 ## Quick start
 
 ```ts
@@ -269,8 +292,7 @@ console.log(status.restrictions.maxSendsPerDay);    // Effective 24-hour recipie
 
 ```ts
 // Create and fully provision an identity
-// createIdentity atomically provisions the mailbox AND the tunnel —
-// both come back on the response. Phone numbers stay opt-in.
+// By default, identities get a mailbox and tunnel. Phone numbers are optional.
 const identity = await inkbox.createIdentity("sales-bot", {
   displayName: "Sales Bot",
   description: "Sales-outreach agent",

@@ -5,7 +5,7 @@
     "email": "hello@inkbox.ai"
   },
   "metadata": {
-    "description": "Inkbox communication tools and SDK skills."
+    "description": "Inkbox tools and SDK skills for agent computers, email, phone, iMessage, and WhatsApp."
   },
   "plugins": [
     {
@@ -15,7 +15,7 @@
         "url": "https://github.com/inkbox-ai/inkbox.git",
         "ref": "main"
       },
-      "description": "Inkbox communication tools and SDK skills for Claude Code.",
+      "description": "Connect Claude Code to email, phone, iMessage, and WhatsApp. Use SDK skills to host agents and manage sandbox computers.",
       "category": "Productivity"
     }
   ]
