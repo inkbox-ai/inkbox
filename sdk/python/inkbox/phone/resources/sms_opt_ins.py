@@ -1,15 +1,15 @@
 """
 inkbox/phone/resources/sms_opt_ins.py
 
-SMS opt-in / opt-out registry (per-(org, receiver) consent state).
+SMS opt-in / opt-out registry, kept per SMS sender.
 
-Reads (``list``, ``get``) are available to any admin or JWT caller.
-Writes (``opt_in``, ``opt_out``) are gated server-side to orgs that
-run their own active, customer-managed 10DLC campaign — orgs on the
-Inkbox-default campaign share consent state and can't override it
-through this API. Calling ``opt_in`` / ``opt_out`` from a
-default-campaign org will raise an :class:`InkboxAPIError` with a
-409 status.
+Each sender has its own consent list; on the shared sender (``"inkbox"``)
+the list covers all of the organization's shared-sender numbers. Reads
+(``list``, ``get``) are available to any admin or JWT caller. Writes are
+admin-only. Opt-ins can be recorded only on an approved registered sender:
+the shared sender accepts opt-ins by keyword only (409
+``sms_sender_keyword_only``) and an unapproved sender returns 409
+``sms_sender_not_approved``. Opt-outs can be recorded on any sender.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ def _path(receiver_number: str | None = None, action: str | None = None) -> str:
 
 
 class SmsOptInsResource:
-    """Per-(org, receiver) SMS opt-in / opt-out state."""
+    """Per-sender SMS opt-in / opt-out state."""
 
     def __init__(self, http: HttpTransport) -> None:
         self._http = http
@@ -44,6 +44,7 @@ class SmsOptInsResource:
         status: SmsOptInStatus | str | None = None,
         limit: int | None = None,
         offset: int | None = None,
+        sender_id: str | None = None,
     ) -> list[SmsOptIn]:
         """List the calling org's SMS opt-in rows, newest-updated first.
 
@@ -51,6 +52,7 @@ class SmsOptInsResource:
             status: Filter to ``opted_in`` or ``opted_out``. Omit for both.
             limit: Max rows to return (1-200; server rejects values above 200).
             offset: Number of rows to skip for pagination.
+            sender_id: Only rows for this sender. Omit for every sender.
         """
         params: dict[str, Any] = {}
         if status is not None:
@@ -61,32 +63,51 @@ class SmsOptInsResource:
             params["limit"] = limit
         if offset is not None:
             params["offset"] = offset
+        if sender_id is not None:
+            params["sender_id"] = sender_id
         data = self._http.get(_path(), params=params)
         return [SmsOptIn._from_dict(r) for r in data]
 
-    def get(self, receiver_number: str) -> SmsOptIn:
+    def get(self, receiver_number: str, *, sender_id: str | None = None) -> SmsOptIn:
         """Get the opt-in row for one E.164 recipient.
 
+        Without ``sender_id`` this reads the organization's one registered
+        sender; with several, the API returns 400 ``sender_id_required``.
         Raises :class:`InkboxAPIError` with status 404 if no row exists.
         """
-        data = self._http.get(_path(receiver_number))
+        if sender_id is None:
+            data = self._http.get(_path(receiver_number))
+        else:
+            data = self._http.get(_path(receiver_number), params={"sender_id": sender_id})
         return SmsOptIn._from_dict(data)
 
-    def opt_in(self, receiver_number: str) -> SmsOptIn:
-        """Mark a recipient as opted in (admin-only, customer-campaign orgs only).
+    def opt_in(self, receiver_number: str, *, sender_id: str | None = None) -> SmsOptIn:
+        """Mark a recipient as opted in on an approved registered sender (admin-only).
 
-        Server records an audit event with ``source=api``.
-        Raises :class:`InkboxAPIError` with status 409 (error
-        ``customer_campaign_required``) when the calling org is on
-        the Inkbox-default campaign rather than its own.
+        Without ``sender_id`` this uses the organization's one registered
+        sender: with none the API returns 409 ``customer_campaign_required``,
+        with several 400 ``sender_id_required``. A recipient who opted out by
+        texting a keyword returns 409 ``recipient_opted_out``. Server records
+        an audit event with ``source=api``.
         """
-        data = self._http.post(_path(receiver_number, "opt-in"))
+        if sender_id is None:
+            data = self._http.post(_path(receiver_number, "opt-in"))
+        else:
+            data = self._http.post(
+                _path(receiver_number, "opt-in"), params={"sender_id": sender_id}
+            )
         return SmsOptIn._from_dict(data)
 
-    def opt_out(self, receiver_number: str) -> SmsOptIn:
-        """Mark a recipient as opted out (admin-only, customer-campaign orgs only).
+    def opt_out(self, receiver_number: str, *, sender_id: str | None = None) -> SmsOptIn:
+        """Mark a recipient as opted out (admin-only).
 
-        Same auth + campaign gate as :meth:`opt_in`.
+        Without ``sender_id`` the opt-out applies to every sender of the
+        organization. Any sender accepts opt-outs, including the shared one.
         """
-        data = self._http.post(_path(receiver_number, "opt-out"))
+        if sender_id is None:
+            data = self._http.post(_path(receiver_number, "opt-out"))
+        else:
+            data = self._http.post(
+                _path(receiver_number, "opt-out"), params={"sender_id": sender_id}
+            )
         return SmsOptIn._from_dict(data)

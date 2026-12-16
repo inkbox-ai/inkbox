@@ -23,9 +23,17 @@ class PhoneNumbersResource:
     def __init__(self, http: HttpTransport) -> None:
         self._http = http
 
-    def list(self) -> list[PhoneNumber]:
-        """List all phone numbers for your organisation."""
-        data = self._http.get(_BASE)
+    def list(self, *, sender_id: str | None = None) -> list[PhoneNumber]:
+        """List all phone numbers for your organisation.
+
+        Args:
+            sender_id: Only numbers on this SMS sender (``"inkbox"`` for the
+                shared sender).
+        """
+        if sender_id is None:
+            data = self._http.get(_BASE)
+        else:
+            data = self._http.get(_BASE, params={"sender_id": sender_id})
         return [PhoneNumber._from_dict(n) for n in data]
 
     def get(self, phone_number_id: UUID | str) -> PhoneNumber:
@@ -130,6 +138,7 @@ class PhoneNumbersResource:
         state: str | None = None,
         country: str | None = None,
         area_code: str | None = None,
+        sender_id: str | None = None,
     ) -> PhoneNumber:
         """Provision a new phone number and link it to an agent identity.
 
@@ -148,6 +157,12 @@ class PhoneNumbersResource:
             area_code: Optional 3-digit area code (US/CA) or 3-digit mobile
                 prefix (``7xx`` for GB, ``4xx`` for AU). Cannot be combined
                 with ``state``.
+            sender_id: SMS sender for a US local number. Omit to use the
+                organization's default sender. A number on a sender that is
+                not approved yet waits (``sms_error_code="sender_not_approved"``)
+                and starts texting once it is. Refused with 409
+                ``sms_sender_full``, ``sms_sender_incomplete`` or, for other
+                number types, ``sms_sender_not_editable``.
 
         Returns:
             The provisioned phone number (``status="active"`` or ``"pending"``).
@@ -165,7 +180,43 @@ class PhoneNumbersResource:
             body["country"] = country
         if area_code is not None:
             body["area_code"] = area_code
+        if sender_id is not None:
+            body["sender_id"] = sender_id
         data = self._http.post(_BASE, json=body)
+        return PhoneNumber._from_dict(data)
+
+    def move_to_sender(
+        self,
+        phone_number_id: UUID | str,
+        sender_id: str,
+        *,
+        acknowledge_sms_pause: bool = False,
+    ) -> PhoneNumber:
+        """Move a US local number to another SMS sender. Requires an admin API key.
+
+        A number that has been texting pauses for about 24 hours while
+        carriers switch it over; ``sms_resumes_at`` on the result says when
+        texting resumes. Calls are unaffected. Opt-ins recorded on the old
+        sender do not carry over. Other refusals are 409
+        ``sms_sender_move_in_progress``, ``sms_sender_full``,
+        ``sms_sender_incomplete`` and ``sms_sender_not_editable`` (numbers
+        other than US local always use the shared sender).
+
+        Args:
+            phone_number_id: UUID of the phone number.
+            sender_id: The target sender's ID, or ``"inkbox"`` for the shared
+                sender.
+            acknowledge_sms_pause: Accept that a number that can text now
+                stops until the target sender is approved. Without it that
+                move is refused with 409 ``sms_pause_not_acknowledged``.
+
+        Returns:
+            The number, with its new ``sender_id``.
+        """
+        data = self._http.put(
+            f"{_BASE}/{phone_number_id}/sender",
+            json={"sender_id": sender_id, "acknowledge_sms_pause": acknowledge_sms_pause},
+        )
         return PhoneNumber._from_dict(data)
 
     def release(

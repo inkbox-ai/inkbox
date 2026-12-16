@@ -161,6 +161,21 @@ class TestIdentityPhoneNumberParsing:
 
         assert p.state == "NY"
 
+    def test_parses_sender_fields(self):
+        p = IdentityPhoneNumber._from_dict(
+            {
+                **IDENTITY_PHONE_DICT,
+                "sender_id": "snd_client_one",
+                "sender_status": "in_review",
+                "sms_resumes_at": "2026-03-10T00:00:00+00:00",
+            }
+        )
+
+        assert p.sender_id == "snd_client_one"
+        assert p.sender_status == "in_review"
+        assert p.sms_resumes_at == datetime(2026, 3, 10, tzinfo=timezone.utc)
+        assert IdentityPhoneNumber._from_dict(IDENTITY_PHONE_DICT).sender_id is None
+
 
 class TestIdentityIMessageFields:
     def test_summary_parses_imessage_fields(self):

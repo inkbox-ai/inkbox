@@ -154,6 +154,15 @@ class TestIdentitiesCreate:
             "area_code": "415",
         }
 
+    def test_phone_number_options_serialize_sender_id(self) -> None:
+        assert "sender_id" not in IdentityPhoneNumberCreateOptions().to_wire()
+        wire = IdentityPhoneNumberCreateOptions(sender_id="snd_client_one").to_wire()
+        assert wire == {
+            "type": "local",
+            "incoming_call_action": "auto_reject",
+            "sender_id": "snd_client_one",
+        }
+
     @pytest.mark.parametrize(
         "options",
         [

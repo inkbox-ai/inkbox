@@ -560,6 +560,7 @@ class AgentIdentity:
         state: str | None = None,
         country: str | None = None,
         area_code: str | None = None,
+        sender_id: str | None = None,
     ) -> IdentityPhoneNumber:
         """Provision a new phone number and link it to this identity.
 
@@ -577,6 +578,8 @@ class AgentIdentity:
             area_code: Optional 3-digit area code (``US``/``CA``) or 3-digit
                 mobile prefix (``7xx`` for ``GB``, ``4xx`` for ``AU``). Cannot
                 be combined with ``state``.
+            sender_id: SMS sender for a US local number (``"inkbox"`` for the
+                shared sender). Omit to use the organization's default sender.
 
         Returns:
             The newly provisioned and linked phone number.
@@ -587,6 +590,7 @@ class AgentIdentity:
             state=state,
             country=country,
             area_code=area_code,
+            sender_id=sender_id,
         )
         data = self._inkbox._ids_resource.get(self.agent_handle)
         self._phone_number = data.phone_number
