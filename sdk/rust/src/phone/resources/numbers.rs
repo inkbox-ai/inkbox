@@ -42,6 +42,14 @@ impl PhoneNumbersResource {
         Ok(serde_json::from_value(data)?)
     }
 
+    /// List the phone numbers on one SMS sender (`"inkbox"` for the shared
+    /// sender).
+    pub fn list_by_sender(&self, sender_id: &str) -> Result<Vec<PhoneNumber>> {
+        let params = [("sender_id", sender_id.to_string())];
+        let data = self.http.get(BASE, &params)?;
+        Ok(serde_json::from_value(data)?)
+    }
+
     /// Get a phone number by ID.
     pub fn get(&self, phone_number_id: &str) -> Result<PhoneNumber> {
         let data = self
@@ -225,6 +233,28 @@ impl PhoneNumbersResource {
         country: Option<&str>,
         area_code: Option<&str>,
     ) -> Result<PhoneNumber> {
+        self.provision_with_sender(agent_handle, type_, state, country, area_code, None)
+    }
+
+    /// Provision a new phone number on an SMS sender.
+    ///
+    /// Takes the same arguments as
+    /// [`provision_with_options`](Self::provision_with_options) plus
+    /// `sender_id`, the sender for a US local number (`None` uses the
+    /// organization's default sender). A number on a sender that is not
+    /// approved yet waits (`sms_error_code = "sender_not_approved"`) and starts
+    /// texting once it is. Refused with 409 `sms_sender_full`,
+    /// `sms_sender_incomplete` or, for other number types,
+    /// `sms_sender_not_editable`.
+    pub fn provision_with_sender(
+        &self,
+        agent_handle: &str,
+        type_: &str,
+        state: Option<&str>,
+        country: Option<&str>,
+        area_code: Option<&str>,
+        sender_id: Option<&str>,
+    ) -> Result<PhoneNumber> {
         let resolved_type = if type_.is_empty() {
             match country.map(|c| c.trim().to_ascii_uppercase()).as_deref() {
                 Some("GB") | Some("AU") => "mobile",
@@ -245,7 +275,39 @@ impl PhoneNumbersResource {
         if let Some(ac) = area_code {
             body.insert("area_code".into(), ac.into());
         }
+        if let Some(sender) = sender_id {
+            body.insert("sender_id".into(), sender.into());
+        }
         let data = self.http.post(BASE, Some(&body), crate::http::NO_QUERY)?;
+        Ok(serde_json::from_value(data)?)
+    }
+
+    /// Move a US local number to another SMS sender. Requires an admin API key.
+    ///
+    /// A number that has been texting pauses for about 24 hours while
+    /// carriers switch it over; `sms_resumes_at` on the result says when
+    /// texting resumes. Calls are unaffected. Opt-ins recorded on the old
+    /// sender do not carry over.
+    ///
+    /// Set `acknowledge_sms_pause` to accept that a number that can text now
+    /// stops until the target sender is approved; without it that move is
+    /// refused with 409 `sms_pause_not_acknowledged`. Other refusals are 409
+    /// `sms_sender_move_in_progress`, `sms_sender_full`,
+    /// `sms_sender_incomplete` and `sms_sender_not_editable` (numbers other
+    /// than US local always use the shared sender).
+    pub fn move_to_sender(
+        &self,
+        phone_number_id: &str,
+        sender_id: &str,
+        acknowledge_sms_pause: bool,
+    ) -> Result<PhoneNumber> {
+        let body = serde_json::json!({
+            "sender_id": sender_id,
+            "acknowledge_sms_pause": acknowledge_sms_pause,
+        });
+        let data = self
+            .http
+            .put(&format!("{BASE}/{phone_number_id}/sender"), &body)?;
         Ok(serde_json::from_value(data)?)
     }
 

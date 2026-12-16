@@ -119,6 +119,9 @@ fn response_literals_include_current_required_fields() {
         state: None,
         country: "US".into(),
         activation: None,
+        sender_id: None,
+        sender_status: None,
+        sms_resumes_at: None,
         agent_identity_id: None,
         filter_mode_change_notice: None,
     };

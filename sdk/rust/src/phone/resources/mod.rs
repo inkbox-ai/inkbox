@@ -7,5 +7,6 @@ pub mod hosted_agent;
 pub mod identity_contact_rules;
 pub mod incoming_call_action;
 pub mod numbers;
+pub mod senders;
 pub mod sms_opt_ins;
 pub mod texts;

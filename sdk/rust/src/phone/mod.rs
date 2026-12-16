@@ -1,5 +1,5 @@
 //! Phone domain: numbers, calls, texts, transcripts, contact rules, SMS opt-ins,
-//! verified caller IDs.
+//! SMS senders, verified caller IDs.
 //!
 //! Faithful port of `inkbox/phone/`. The wire shape (JSON field names, enum
 //! string values, request bodies, query params, paths) matches the Python and
@@ -22,5 +22,6 @@ pub use resources::incoming_call_action::{
     IncomingCallActionResource, IncomingCallActionSetOptions,
 };
 pub use resources::numbers::PhoneNumbersResource;
+pub use resources::senders::{SenderNumberSelection, SendersResource};
 pub use resources::sms_opt_ins::SmsOptInsResource;
 pub use resources::texts::TextsResource;

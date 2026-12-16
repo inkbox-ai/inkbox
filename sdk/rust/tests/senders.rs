@@ -1,0 +1,281 @@
+//! SMS senders, sender fields on numbers, and per-sender opt-ins.
+
+use httpmock::prelude::*;
+use inkbox::phone::{SenderKind, SenderNumberSelection, SenderStatus, SHARED_SENDER_ID};
+use inkbox::Inkbox;
+use serde_json::{json, Value};
+
+fn client(server: &MockServer) -> std::sync::Arc<Inkbox> {
+    Inkbox::builder("synthetic-test-key")
+        .base_url(server.base_url())
+        .build()
+        .unwrap()
+}
+
+fn shared_sender() -> Value {
+    json!({
+        "id": "inkbox", "kind": "shared", "name": "Shared sender (Inkbox)",
+        "description": "Shared with other Inkbox customers.", "status": "approved",
+        "status_reason": null, "is_default": false, "phone_number_count": 3,
+        "max_phone_numbers": null, "opt_in_methods": ["keyword"],
+        "opt_in_keywords": ["START"], "opt_out_keywords": ["STOP"],
+        "business": null, "campaign": null, "created_at": null, "updated_at": null
+    })
+}
+
+fn registered_sender(status: &str) -> Value {
+    json!({
+        "id": "4b2001a0-28b1-d22a-dfdc-8619b18694da", "kind": "registered",
+        "name": "My Company", "description": null, "status": status,
+        "status_reason": null, "is_default": true, "phone_number_count": 5,
+        "max_phone_numbers": 49, "opt_in_methods": ["keyword", "api"],
+        "opt_in_keywords": ["START"], "opt_out_keywords": ["STOP"],
+        "business": {"tcr_brand_id": "BEXAMPL", "status": "verified"},
+        "campaign": {"campaign_id": "4b3001a1-0000-0000-0000-000000000000",
+                     "tcr_campaign_id": "CEXAMPL", "status": "pending"},
+        "created_at": "2026-10-01T12:00:00Z", "updated_at": "2026-12-01T12:00:00Z"
+    })
+}
+
+fn phone_number(extra: Value) -> Value {
+    let mut number = json!({
+        "id": "aaaa1111-0000-0000-0000-000000000001",
+        "number": "+12125550123",
+        "type": "local",
+        "status": "active",
+        "sms_status": "ready",
+        "incoming_call_action": "auto_reject",
+        "created_at": "2026-03-09T00:00:00Z",
+        "updated_at": "2026-03-09T00:00:00Z"
+    });
+    for (key, value) in extra.as_object().unwrap() {
+        number[key] = value.clone();
+    }
+    number
+}
+
+fn opt_in() -> Value {
+    json!({
+        "id": "aaaa1111-0000-0000-0000-000000000020", "organization_id": "org_test",
+        "receiver_number": "+15551234567", "status": "opted_in", "source": "api",
+        "opted_in_at": "2026-05-15T12:00:00Z", "opted_out_at": null,
+        "created_at": "2026-05-15T12:00:00Z", "updated_at": "2026-05-15T12:00:00Z",
+        "sender_id": "snd_client_one"
+    })
+}
+
+#[test]
+fn list_get_and_set_default() {
+    let server = MockServer::start();
+    let list = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/compliance/senders")
+            .query_param("limit", "10");
+        then.status(200).json_body(json!([
+            shared_sender(),
+            registered_sender("action_required")
+        ]));
+    });
+    let get = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/compliance/senders/4b2001a0-28b1-d22a-dfdc-8619b18694da");
+        then.status(200)
+            .json_body(registered_sender("future_state"));
+    });
+    let set_default = server.mock(|when, then| {
+        when.method(PUT)
+            .path("/api/v1/compliance/senders/default")
+            .json_body(json!({"sender_id": "inkbox"}));
+        then.status(200).json_body(shared_sender());
+    });
+    let inkbox = client(&server);
+
+    let senders = inkbox.senders().list(Some(10), None).unwrap();
+    let found = inkbox
+        .senders()
+        .get("4b2001a0-28b1-d22a-dfdc-8619b18694da")
+        .unwrap();
+    let default = inkbox.senders().set_default(SHARED_SENDER_ID).unwrap();
+
+    list.assert();
+    get.assert();
+    set_default.assert();
+    assert_eq!(senders[0].kind, SenderKind::Shared);
+    assert_eq!(senders[0].max_phone_numbers, None);
+    assert!(senders[0].business.is_none());
+    assert_eq!(senders[1].status, SenderStatus::ActionRequired);
+    assert_eq!(senders[1].max_phone_numbers, Some(49));
+    assert_eq!(
+        senders[1]
+            .campaign
+            .as_ref()
+            .unwrap()
+            .tcr_campaign_id
+            .as_deref(),
+        Some("CEXAMPL")
+    );
+    assert_eq!(found.status, SenderStatus::Unknown);
+    assert_eq!(default.id, "inkbox");
+}
+
+#[test]
+fn move_numbers_by_ids_and_from_sender() {
+    let server = MockServer::start();
+    let by_ids = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/compliance/senders/snd_target/numbers")
+            .json_body(json!({"acknowledge_sms_pause": false, "phone_number_ids": ["n1", "n2"]}));
+        then.status(200).json_body(json!({"results": [
+            {"phone_number_id": "n1", "moved": true, "sms_resumes_at": "2026-12-02T12:00:00Z"},
+            {"phone_number_id": "n2", "error": "sms_sender_move_in_progress", "message": "Already moving."}
+        ]}));
+    });
+    let from_sender = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/compliance/senders/inkbox/numbers")
+            .json_body(json!({"acknowledge_sms_pause": true, "from_sender_id": "snd_old"}));
+        then.status(200).json_body(json!([]));
+    });
+    let inkbox = client(&server);
+
+    let results = inkbox
+        .senders()
+        .move_numbers(
+            "snd_target",
+            SenderNumberSelection::PhoneNumbers(vec!["n1".into(), "n2".into()]),
+            false,
+        )
+        .unwrap();
+    let none = inkbox
+        .senders()
+        .move_numbers(
+            "inkbox",
+            SenderNumberSelection::FromSender("snd_old".into()),
+            true,
+        )
+        .unwrap();
+
+    by_ids.assert();
+    from_sender.assert();
+    assert!(results[0].was_moved());
+    assert!(!results[1].was_moved());
+    assert_eq!(
+        results[1].error.as_deref(),
+        Some("sms_sender_move_in_progress")
+    );
+    assert!(none.is_empty());
+}
+
+#[test]
+fn numbers_filter_provision_and_move_by_sender() {
+    let server = MockServer::start();
+    let list = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/phone/numbers")
+            .query_param("sender_id", "snd_client_one");
+        then.status(200).json_body(json!([phone_number(json!({
+            "sms_status": "pending", "sms_error_code": "sender_not_approved",
+            "sender_id": "snd_client_one", "sender_status": "in_review"
+        }))]));
+    });
+    let provision = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/phone/numbers")
+            .json_body(json!({
+                "agent_handle": "sales-agent", "type": "local", "sender_id": "snd_client_one"
+            }));
+        then.status(201)
+            .json_body(phone_number(json!({"sender_id": "snd_client_one"})));
+    });
+    let move_number = server.mock(|when, then| {
+        when.method(PUT)
+            .path("/api/v1/phone/numbers/aaaa1111-0000-0000-0000-000000000001/sender")
+            .json_body(json!({"sender_id": "inkbox", "acknowledge_sms_pause": true}));
+        then.status(200).json_body(phone_number(json!({
+            "sender_id": "inkbox", "sms_resumes_at": "2026-03-10T00:00:00Z"
+        })));
+    });
+    let inkbox = client(&server);
+
+    let numbers = inkbox
+        .phone_numbers()
+        .list_by_sender("snd_client_one")
+        .unwrap();
+    let provisioned = inkbox
+        .phone_numbers()
+        .provision_with_sender("sales-agent", "", None, None, None, Some("snd_client_one"))
+        .unwrap();
+    let moved = inkbox
+        .phone_numbers()
+        .move_to_sender("aaaa1111-0000-0000-0000-000000000001", "inkbox", true)
+        .unwrap();
+
+    list.assert();
+    provision.assert();
+    move_number.assert();
+    assert_eq!(numbers[0].sender_status, Some(SenderStatus::InReview));
+    assert_eq!(provisioned.sender_id.as_deref(), Some("snd_client_one"));
+    assert_eq!(
+        moved.sms_resumes_at.as_deref(),
+        Some("2026-03-10T00:00:00Z")
+    );
+}
+
+#[test]
+fn older_number_responses_leave_sender_fields_empty() {
+    let number: inkbox::phone::PhoneNumber =
+        serde_json::from_value(phone_number(json!({}))).unwrap();
+    assert_eq!(number.sender_id, None);
+    assert_eq!(number.sender_status, None);
+    assert_eq!(number.sms_resumes_at, None);
+}
+
+#[test]
+fn opt_ins_send_sender_id_as_query() {
+    let server = MockServer::start();
+    let list = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/phone/sms-opt-ins")
+            .query_param("sender_id", "snd_client_one");
+        then.status(200).json_body(json!([opt_in()]));
+    });
+    let get = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/phone/sms-opt-ins/+15551234567")
+            .query_param("sender_id", "inkbox");
+        then.status(200).json_body(opt_in());
+    });
+    let write_in = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/phone/sms-opt-ins/+15551234567/opt-in")
+            .query_param("sender_id", "snd_client_one");
+        then.status(200).json_body(opt_in());
+    });
+    let write_out = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/phone/sms-opt-ins/+15551234567/opt-out")
+            .query_param("sender_id", "inkbox");
+        then.status(200).json_body(opt_in());
+    });
+    let inkbox = client(&server);
+    let opt_ins = inkbox.sms_opt_ins();
+
+    let rows = opt_ins
+        .list_with_sender(None, None, None, Some("snd_client_one"))
+        .unwrap();
+    opt_ins
+        .get_with_sender("+15551234567", Some("inkbox"))
+        .unwrap();
+    opt_ins
+        .opt_in_with_sender("+15551234567", Some("snd_client_one"))
+        .unwrap();
+    opt_ins
+        .opt_out_with_sender("+15551234567", Some("inkbox"))
+        .unwrap();
+
+    list.assert();
+    get.assert();
+    write_in.assert();
+    write_out.assert();
+    assert_eq!(rows[0].sender_id.as_deref(), Some("snd_client_one"));
+}
