@@ -410,12 +410,13 @@ All text commands are identity-scoped and require `-i <handle>`.
 **Outbound SMS limits and gates (current):**
 
 - Allowed only from **local** numbers, not toll-free.
-- **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
+- **Rolling 24-hour recipient cap.** Your organization's US local numbers on the shared Inkbox sender share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
 - A freshly provisioned US local number needs **~10-15 min** for 10DLC carrier propagation. Inspect with `inkbox number get <id>`; sending is gated until `smsStatus` reads `ready` (otherwise `409 sender_sms_pending`). Canadian numbers are `ready` as soon as they are provisioned.
-- A recipient with a US number must have texted **`START`** to any number in the org; otherwise → `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. `STOP` from any recipient → `403 recipient_opted_out`. Inspect / override consent state via `inkbox sms-opt-in` (see below).
-- **Carrier support varies:** Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
+- A number on a sender that is not approved yet stays pending with `smsErrorCode` `sender_not_approved`. Moving a number between registered senders (`inkbox number move-sender`) pauses its texting ~24h (`sender_move_hold`, see `smsResumesAt`). Calls are unaffected.
+- A recipient with a US number must have texted **`START`** to one of your numbers on the same sender; otherwise → `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. `STOP` from any recipient → `403 recipient_opted_out`. Inspect / override consent state via `inkbox sms-opt-in` (see below).
+- **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
-Customer-managed 10DLC brands/campaigns lift the default cap to the carrier-assigned tier. Toll-free SMS sending is still coming soon.
+Numbers on your own registered sender are not subject to the shared cap; they use the carrier-assigned tier. Toll-free SMS sending is still coming soon.
 
 ```bash
 inkbox text send -i <handle> --to +15551234567 --text "Hello from Inkbox"
@@ -479,22 +480,29 @@ one-to-one only.
 Group creation and conversation-id replies accept the same 13 expressive styles
 as one-to-one sends, with or without `--media-url`.
 
-## SMS Opt-Ins
+## SMS Senders and Opt-Ins
 
-Per-recipient SMS consent state, keyed by `(your org, recipient number)`. The registry is updated automatically when recipients text `START` / `STOP` to any of your numbers (`source=sms`). Reads work for any admin caller; writes require your org to be on its own active, customer-managed 10DLC campaign — default-campaign orgs share consent state and get `409 customer_campaign_required` on writes (audit event recorded with `source=api`).
+A sender is the 10DLC registration a US local number texts through. Every org has the shared Inkbox sender (id `inkbox`); orgs can register their own in the Inkbox Console (Phone → Compliance). Statuses: `incomplete`, `in_review`, `action_required`, `approved`, `rejected`, `suspended`; only `approved` senders text. Mutations are admin-only.
 
 ```bash
-# List your org's consent rows, newest-updated first
-inkbox sms-opt-in list
-inkbox sms-opt-in list --status opted_out --limit 100
+inkbox sender list
+inkbox sender get <sender-id>
+inkbox sender set-default <sender-id>            # new numbers only; existing numbers stay put
+inkbox number provision --handle <handle> --sender <sender-id>
+inkbox number list --sender <sender-id>
+inkbox number move-sender <number-id> --sender <sender-id> [--acknowledge-sms-pause]
+```
+
+A move that stops a working number from texting (to an unapproved sender, or between registered senders: ~24h hold, see `smsResumesAt`) needs `--acknowledge-sms-pause`, else `409 sms_pause_not_acknowledged`.
+
+Consent is kept per sender and updated automatically when recipients text `START` / `STOP` to one of your numbers (`source=sms`). Without `--sender`, `opt-out` applies to every sender, `list` shows all rows, and `get` / `opt-in` use your one registered sender (none → `409 customer_campaign_required`; several → `400 sender_id_required`). API opt-ins work only on your own approved sender (`409 sms_sender_keyword_only` on the shared one) and never override a recipient's `STOP` (`409 recipient_opted_out`).
+
+```bash
+inkbox sms-opt-in list [--status opted_out] [--limit 100] [--sender <sender-id>]
 inkbox --json sms-opt-in list
-
-# Look up one recipient — 404 if no row exists
-inkbox sms-opt-in get +15551234567
-
-# Programmatic writes (customer-managed 10DLC campaign only)
-inkbox sms-opt-in opt-in  +15551234567
-inkbox sms-opt-in opt-out +15551234567
+inkbox sms-opt-in get +15551234567 [--sender <sender-id>]     # 404 if no row
+inkbox sms-opt-in opt-in  +15551234567 --sender <sender-id>
+inkbox sms-opt-in opt-out +15551234567                        # every sender
 ```
 
 ## Agent-to-Agent (A2A)

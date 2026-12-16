@@ -406,12 +406,13 @@ for the full reference.
 ### Outbound SMS — current limits
 
 - Outbound SMS works only from **local** numbers (not toll-free).
-- **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send fails with `429 sender_rate_limited`.
-- A new US local number waits **~10-15 minutes** for the 10DLC campaign to propagate at the carrier; until then `phone_number.sms_status` (Python) / `phoneNumber.smsStatus` (TS) is `"pending"` and sends fail with `409 sender_sms_pending`. Canadian numbers are `"ready"` as soon as they are provisioned.
-- Recipients with US numbers must text **`START`** to any number in your organization to opt in; until then sends to them fail with `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. Any recipient who texts `STOP` is opted out, and sends to them return `403 recipient_opted_out`.
-- **Carrier support varies:** Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
+- **Rolling 24-hour recipient cap.** Your organization's US local numbers on the shared Inkbox sender share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send fails with `429 sender_rate_limited`.
+- A new US local number waits **~10-15 minutes** for the 10DLC registration to propagate at the carrier; until then `phone_number.sms_status` (Python) / `phoneNumber.smsStatus` (TS) is `"pending"` and sends fail with `409 sender_sms_pending`. Canadian numbers are `"ready"` as soon as they are provisioned.
+- A number on a sender that is not approved yet stays `"pending"` with `sms_error_code` `"sender_not_approved"`. Moving a number from one registered sender to another pauses its texting for about 24 hours (`"sender_move_hold"`; `sms_resumes_at` says when). Calls are unaffected.
+- Recipients with US numbers must text **`START`** to one of your numbers on the same sender to opt in; until then sends to them fail with `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. Any recipient who texts `STOP` is opted out, and sends to them return `403 recipient_opted_out`.
+- **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
-Customer-managed 10DLC brands and campaigns lift the default cap to the carrier-assigned tier. Toll-free SMS sending is still coming soon.
+Numbers on your own registered sender are not subject to the shared cap; they use the carrier-assigned tier. Toll-free SMS sending is still coming soon.
 
 ---
 

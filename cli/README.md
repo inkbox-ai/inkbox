@@ -558,12 +558,13 @@ Text message (SMS/MMS) operations, scoped to an identity. Requires `-i <handle>`
 **Outbound SMS rules:**
 
 - Allowed only from **local** numbers (not toll-free).
-- **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
+- **Rolling 24-hour recipient cap.** Your organization's US local numbers on the shared Inkbox sender share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
 - A freshly provisioned US local number needs **~10-15 minutes** for 10DLC carrier propagation. Check `inkbox number get <id>`: send is gated until `smsStatus` reaches `ready`. Canadian numbers are `ready` as soon as they are provisioned.
-- Recipients with US numbers must opt in by texting **`START`** to any number in your organization; until then sends to them fail with `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. Any recipient who texts `STOP` is opted out, and sends to them return `403 recipient_opted_out`.
-- **Carrier support varies:** Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
+- A number on a sender that is not approved yet stays pending with `smsErrorCode` `sender_not_approved`. Moving a number between registered senders (`inkbox number move-sender`) pauses its texting about 24 hours (`sender_move_hold`; `smsResumesAt` says when). Calls are unaffected.
+- Recipients with US numbers must opt in by texting **`START`** to one of your numbers on the same sender; until then sends to them fail with `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. Any recipient who texts `STOP` is opted out, and sends to them return `403 recipient_opted_out`.
+- **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
-Customer-managed 10DLC brands/campaigns lift the default cap to the carrier-assigned tier. Toll-free SMS sending is still coming soon.
+Numbers on your own registered sender are not subject to the shared cap; they use the carrier-assigned tier. Toll-free SMS sending is still coming soon.
 
 ```bash
 inkbox text send -i <handle>                # Send an outbound SMS/MMS
@@ -1009,6 +1010,7 @@ Org-level phone number management.
 
 ```bash
 inkbox number list                           # List all phone numbers
+  --sender <sender-id>                       #   Only numbers on this SMS sender
 inkbox number get <id>                       # Get phone number details
 inkbox number provision                      # Provision a new number
   --handle <handle>                          #   Agent handle (required)
@@ -1016,6 +1018,11 @@ inkbox number provision                      # Provision a new number
                                              #     toll_free is no longer offered (422)
   --state <state>                            #   State or province code, US/CA only (e.g. NY, or ON with --country CA)
   --country <country>                        #   US (default), CA, GB or AU
+  --sender <sender-id>                       #   SMS sender for a US local number (default: the org's default sender)
+inkbox number move-sender <id>               # Move a number to another SMS sender
+  --sender <sender-id>                       #   Target sender (required)
+  --acknowledge-sms-pause                    #   Accept that texting stops until the sender is approved,
+                                             #     or ~24h when moving between registered senders
 inkbox number regulatory-profiles list       # UK/AU verification status (read-only)
 inkbox number regulatory-profiles get <country>  # GB or AU; submit in the Console under Phone → Compliance
 inkbox number update <id>                    # Update phone number config
@@ -1027,6 +1034,36 @@ inkbox number release <number-id>             # Release a phone number, or cance
   --expected-status <status>                 #   Require this status first: pending or active (409 otherwise)
 # To attach a text-webhook receiver, use `inkbox webhook subscription
 # create --agent-identity-id <id> --url <url> --event-type text.received ...`.
+```
+
+### sender
+
+SMS senders: the 10DLC registrations your US local numbers text through. The shared Inkbox sender has id `inkbox`; register your own in the Console under Phone → Compliance. Changing the default or moving numbers needs an admin key.
+
+```bash
+inkbox sender list                           # List senders
+  --limit <n>                                #   Page size
+  --offset <n>                               #   Pagination offset
+inkbox sender get <sender-id>                # Status, limits, opt-in keywords, number count
+inkbox sender set-default <sender-id>        # Sender for new numbers; existing numbers stay put
+```
+
+### sms-opt-in
+
+Recipient consent, kept per sender. Without `--sender`, `get` and `opt-in` use your one registered sender, `list` shows every sender, and `opt-out` applies to every sender.
+
+```bash
+inkbox sms-opt-in list                       # List consent rows
+  --status <status>                          #   opted_in or opted_out
+  --limit <n>                                #   1-200
+  --offset <n>                               #   Pagination offset
+  --sender <sender-id>                       #   Only rows for this sender
+inkbox sms-opt-in get <number>               # One recipient's consent
+  --sender <sender-id>
+inkbox sms-opt-in opt-in <number>            # Record consent (your own approved sender only)
+  --sender <sender-id>
+inkbox sms-opt-in opt-out <number>           # Record an opt-out
+  --sender <sender-id>                       #   Omit for every sender
 ```
 
 ### whoami
