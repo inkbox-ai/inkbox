@@ -36,7 +36,7 @@ API key, use `inkbox-agent-self-signup` first.
 | Calls | The identity has a phone number, or a supported connected shared iMessage line is selected for the call | Shared-line calls require an existing iMessage connection |
 | iMessage, shared service | iMessage is enabled for the identity | The person texts the runtime-provided `connect @handle` command to the current router number |
 | iMessage, dedicated line | iMessage is enabled and a dedicated line is attached | Server-side contact policy must allow the send |
-| [WhatsApp](https://inkbox.ai/docs/capabilities/whatsapp) | WhatsApp is enabled for the identity (paid plans) | The recipient messages first by default |
+| [WhatsApp](https://inkbox.ai/docs/capabilities/whatsapp) | WhatsApp is enabled for the identity (paid plans) | On shared numbers, the recipient must connect and message the assigned number first. On dedicated numbers, the recipient messages first by default. |
 
 Identity creation provisions a mailbox and, by default, a tunnel. Hosted identities start without a tunnel. A phone number is
 optional and must be local; do not request a toll-free number. Numbers default
