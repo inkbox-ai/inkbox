@@ -1,12 +1,12 @@
 ---
 name: inkbox-python
-description: Use when writing Python code that imports from `inkbox`, uses `pip install inkbox`, or when adding email, mailbox imports, phone, text/SMS, iMessage, A2A task/message history, contacts, notes, contact rules, vault, tunnels, computers, mailbox storage, mail clients (IMAP/SMTP), or agent identity features using the Inkbox Python SDK.
+description: Use when writing Python code that imports from `inkbox`, uses `pip install inkbox`, or when adding email, mailbox imports, phone, text/SMS, iMessage, WhatsApp, A2A task/message history, contacts, notes, contact rules, vault, tunnels, hosted agents, computers, mailbox storage, mail clients (IMAP/SMTP), or agent identity features using the Inkbox Python SDK.
 user-invocable: false
 ---
 
 # Inkbox Python SDK
 
-API-first communication infrastructure for AI agents — email, phone, encrypted vault, and identities.
+Use the Inkbox Python SDK to run agents on their own computers and manage their email, phone, iMessage, and WhatsApp.
 
 ## Install & Init
 
@@ -91,9 +91,10 @@ identity.delete()                        # cascades: mailbox + tunnel + phone-nu
 ## Channel Management
 
 ```python
-# Identity is created with a mailbox AND tunnel atomically — both come back on the response
+# With hosted=True, identity.tunnel starts as None.
 print(identity.email_address)            # e.g. "sales-agent@inkboxmail.com"
-print(identity.tunnel.public_host)       # e.g. "sales-agent.inkboxwire.com"
+if identity.tunnel:
+    print(identity.tunnel.public_host)   # e.g. "sales-agent.inkboxwire.com"
 
 # Phone numbers are still opt-in
 phone = identity.provision_phone_number(type="local", state="NY")  # local is the US/CA default; toll_free is rejected (422)

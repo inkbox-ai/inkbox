@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.7.58
+
+### Changed
+
+- Added hosted agent and sandbox command examples to the Python, TypeScript, Rust, and CLI guides. Updated package descriptions and plugin listings to highlight agent computers and messaging channels.
+- Updated the bundled skills to distinguish hosted identities from default tunnel setup and explain WhatsApp readiness.
+
 ## 0.7.57
 
 ### Changed

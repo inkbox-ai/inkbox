@@ -1,6 +1,6 @@
 # @inkbox/cli
 
-Command-line interface for the [Inkbox API](https://inkbox.ai/docs) — identities, email, phone, and encrypted vault for AI agents.
+Use the [Inkbox CLI](https://inkbox.ai/docs) to run agents on their own computers and manage their email, phone, iMessage, and WhatsApp.
 
 ## Install
 
@@ -86,6 +86,22 @@ export INKBOX_VAULT_KEY="my-vault-key"    # only needed for vault decrypt/create
 ```
 
 Get your API key at [inkbox.ai/console](https://inkbox.ai/console).
+
+## Hosted agents and sandbox computers
+
+With an admin API key, create a new identity for a [hosted agent](https://inkbox.ai/docs/capabilities/hosted-agents). `--hosted` skips tunnel creation. The `configure` command starts provisioning the agent's computer.
+
+```bash
+inkbox identity create my-agent --hosted
+inkbox identity hosting configure my-agent --expected-generation 0 --harness codex
+inkbox identity hosting get my-agent
+```
+
+To run a command on a separate [sandbox](https://inkbox.ai/docs/capabilities/computers), set `SANDBOX_ID` to the ID of a running sandbox from `inkbox computer list`:
+
+```bash
+inkbox computer exec "$SANDBOX_ID" 'uname -s'
+```
 
 ## Quick start
 
@@ -962,10 +978,9 @@ confidence and source links; changing only the kind preserves them.
 
 ### tunnel
 
-Tunnel read + update + sign-csr. Tunnels are provisioned atomically by
-`inkbox identity create` and removed by `inkbox identity delete`
-(cascade) — there is no standalone create / delete / restore /
-rotate-secret surface.
+`inkbox identity create` provisions a tunnel unless you pass `--hosted`.
+Use `inkbox tunnel create <handle>` to add one later. Deleting the identity
+also removes its tunnel.
 
 ```bash
 inkbox tunnel list                                          # List org tunnels

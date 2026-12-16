@@ -1,6 +1,6 @@
 # inkbox
 
-Python SDK for the [Inkbox API](https://inkbox.ai/docs) — API-first communication infrastructure for AI agents (email, phone, identities, encrypted vault — login credentials, API keys, key pairs, SSH keys, OTP, etc.).
+Use the [Inkbox Python SDK](https://inkbox.ai/docs) to run agents on their own computers and manage their email, phone, iMessage, and WhatsApp.
 
 ## Install
 
@@ -111,6 +111,27 @@ You'll need an API key to use this SDK. Get one at [inkbox.ai/console](https://i
 
 `Inkbox(...)` resolves `api_key` / `base_url` / `vault_key` from the explicit argument, then the matching env var (`INKBOX_API_KEY` / `INKBOX_BASE_URL` / `INKBOX_VAULT_KEY`), then a `~/.inkbox/config` file (`key = value` lines). The file fallback is handy for background/agent processes that don't inherit the shell's env, so `Inkbox()` with no arguments works once the file is in place.
 
+## Hosted agents and sandbox computers
+
+With an admin API key, create a new identity without a tunnel and configure its [hosted agent](https://inkbox.ai/docs/capabilities/hosted-agents):
+
+```python
+from inkbox import Inkbox
+
+with Inkbox() as inkbox:
+    inkbox.create_identity("my-agent", hosted=True)
+    hosting = inkbox.identities.update_hosting("my-agent", {"expected_generation": 0, "harness": "codex"})
+    print(hosting.state)
+```
+
+To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
+
+```python
+with Inkbox() as inkbox:
+    result = inkbox.computers.exec("sandbox-id", "uname -s")
+    print(result["stdout"])
+```
+
 ## Quick start
 
 ```python
@@ -220,8 +241,7 @@ print(status.restrictions.max_sends_per_day)  # Effective 24-hour recipient-send
 `inkbox.create_identity()` and `inkbox.get_identity()` return an `AgentIdentity` object that holds the identity's channels and exposes convenience methods scoped to those channels.
 
 ```python
-# create_identity atomically provisions the mailbox AND the tunnel —
-# both come back on the response. Phone numbers stay opt-in.
+# By default, identities get a mailbox and tunnel. Phone numbers are optional.
 identity = inkbox.create_identity(
     "sales-bot",
     display_name="Sales Bot",
@@ -1557,9 +1577,8 @@ Synchronous `close()` raises `TimeoutError` if the runtime thread does not stop
 within 30 seconds; avoid calling it from a `finally` block if that exception
 would mask another error.
 
-Tunnels are provisioned atomically by `inkbox.create_identity(...)`;
-there is no standalone `create` / `delete` / `restore` /
-`rotate_secret` surface. Read + edit on the resource:
+`inkbox.create_identity(...)` provisions a tunnel unless you pass `hosted=True`.
+Use `inkbox.identities.create_tunnel("my-agent")` to add one later.
 
 ```python
 inkbox.tunnels.list()

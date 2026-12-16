@@ -1,7 +1,6 @@
 # inkbox — Rust SDK
 
-Rust SDK for the [Inkbox](https://inkbox.ai) API — email, SMS/MMS, iMessage,
-voice, contacts, notes, an encrypted vault, and inbound tunnels for AI agents.
+Use the [Inkbox Rust SDK](https://inkbox.ai/docs) to run agents on their own computers and manage their email, phone, iMessage, and WhatsApp.
 
 This crate is a faithful port of the [Python](https://github.com/inkbox-ai/inkbox/tree/main/sdk/python) (`inkbox` on PyPI) and
 [TypeScript](https://github.com/inkbox-ai/inkbox/tree/main/sdk/typescript) (`@inkbox/sdk` on npm) SDKs. The public surface is
@@ -13,14 +12,40 @@ match the other SDKs exactly — they all speak to the same server.
 
 ```toml
 [dependencies]
-inkbox = "0.7.16"
+inkbox = "0.7.57"
 ```
 
 The tunnels data-plane runtime is behind an optional feature:
 
 ```toml
 [dependencies]
-inkbox = { version = "0.7.16", features = ["tunnels-runtime"] }
+inkbox = { version = "0.7.57", features = ["tunnels-runtime"] }
+```
+
+## Hosted agents and sandbox computers
+
+With an admin API key, create a new identity without a tunnel and configure its [hosted agent](https://inkbox.ai/docs/capabilities/hosted-agents):
+
+```rust
+use inkbox::{identities::HostingUpdate, Inkbox};
+
+let inkbox = Inkbox::new(std::env::var("INKBOX_API_KEY").expect("Set INKBOX_API_KEY"))?;
+inkbox.create_hosted_identity("my-agent")?;
+let hosting = inkbox.identities().update_hosting("my-agent", &HostingUpdate {
+    expected_generation: 0,
+    harness: Some("codex".into()),
+    ..Default::default()
+})?;
+println!("{}", hosting.state);
+```
+
+To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
+
+```rust
+use inkbox::computers::ComputerExec;
+
+let result = inkbox.computers().exec("sandbox-id", &ComputerExec::shell("uname -s"), None)?;
+print!("{}", result.stdout);
 ```
 
 ## Quickstart

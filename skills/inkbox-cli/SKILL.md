@@ -1,12 +1,12 @@
 ---
 name: inkbox-cli
-description: Use when running or writing shell commands with the Inkbox CLI (`inkbox` / `@inkbox/cli`) for identities, email, mailbox imports, phone, text/SMS, iMessage, A2A task/message history, contacts, notes, contact rules, vault, computers, mailbox storage, mail clients (IMAP/SMTP), phone number, webhook, or signup workflows.
+description: Use when running or writing shell commands with the Inkbox CLI (`inkbox` / `@inkbox/cli`) for identities, email, mailbox imports, phone, text/SMS, iMessage, WhatsApp, A2A task/message history, contacts, notes, contact rules, vault, hosted agents, computers, mailbox storage, mail clients (IMAP/SMTP), phone number, webhook, or signup workflows.
 user-invocable: false
 ---
 
 # Inkbox CLI
 
-Command-line interface for the Inkbox API — identities, email, phone, text/SMS, encrypted vault, mailboxes, phone numbers, signing keys, and webhook utilities.
+Use the Inkbox CLI to run agents on their own computers and manage their email, phone, iMessage, and WhatsApp.
 
 ## Auth & Runtime
 
@@ -133,7 +133,7 @@ inkbox identity refresh <handle>
 
 `--url-management owner_only` lets only an admin API key or a console user change the agent's public URLs (ports, their public flag, default port and tokens, on every computer it owns) and its inbound URLs; `agent` (the default) lets the agent change them too. Agent keys cannot change this setting, and their URL changes on an `owner_only` identity fail with 403 `url_management_owner_only`.
 
-`identity create` atomically provisions the mailbox AND the tunnel. The JSON output includes both (`mailbox`, `tunnel.publicHost`, `tunnel.tlsMode`).
+`identity create` provisions a mailbox and tunnel by default. With `--hosted`, `tunnel` is null.
 
 New identities default contact sharing to enabled. If a personal iMessage
 line is attached, it automatically offers the identity's display name (or
@@ -1393,6 +1393,8 @@ Add `--no-plain-reply-fallback` to `imessage send` to require a native reply
 instead.
 
 ## WhatsApp dedicated and shared numbers
+
+WhatsApp requires a paid plan. For `402 whatsapp_plan_limit`, check the plan and how many agents already have WhatsApp enabled.
 
 WhatsApp never starts a conversation by default: the agent replies after the
 recipient messages first. Shared numbers never start conversations; dedicated
