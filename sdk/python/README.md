@@ -786,10 +786,11 @@ print(number.sender_id, number.sender_status, number.sms_status, number.sms_erro
 moved = inkbox.phone_numbers.move_to_sender(number.id, "snd_def456", acknowledge_sms_pause=True)
 print(moved.sms_resumes_at)
 
-# Move several numbers at once, by id or everything on another sender
+# Move several numbers at once, all or nothing: by id, everything on another
+# sender, or both (only the named numbers on that sender)
 results = inkbox.senders.move_numbers("snd_def456", from_sender_id="inkbox", acknowledge_sms_pause=True)
 for r in results:
-    print(r.phone_number_id, r.moved, r.error)
+    print(r.phone_number_id, r.moved, r.sms_resumes_at, r.message)
 
 on_sender = inkbox.phone_numbers.list(sender_id="snd_def456")
 ```

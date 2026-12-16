@@ -6,6 +6,7 @@
 
 use std::sync::Arc;
 
+use serde::Deserialize;
 use serde_json::{Map, Value};
 
 use crate::error::{InkboxError, Result};
@@ -21,6 +22,25 @@ pub enum SenderNumberSelection {
     PhoneNumbers(Vec<String>),
     /// Every number on this sender.
     FromSender(String),
+    /// Only these phone number IDs among the numbers on this sender.
+    PhoneNumbersOnSender {
+        phone_number_ids: Vec<String>,
+        from_sender_id: String,
+    },
+}
+
+#[derive(Deserialize)]
+struct MoveNumbersResponse {
+    results: Vec<SenderNumberMoveResult>,
+}
+
+fn require_sender_id(from: String) -> Result<Value> {
+    if from.is_empty() {
+        return Err(InkboxError::InvalidArgument(
+            "from sender ID must not be empty".into(),
+        ));
+    }
+    Ok(from.into())
 }
 
 /// List SMS senders, set the default, and move numbers between them.
@@ -45,8 +65,9 @@ impl SendersResource {
         Ok(serde_json::from_value(self.http.get(BASE, &params)?)?)
     }
 
-    /// Get one sender by ID, or `"inkbox"` for the shared sender. Unknown IDs
-    /// return 404 `sms_sender_not_found`.
+    /// Get one sender by ID, or `"inkbox"` for the shared sender, with its full
+    /// registration records (`business_details`, `campaign_details`). Unknown
+    /// IDs return 404 `sms_sender_not_found`.
     pub fn get(&self, sender_id: &str) -> Result<Sender> {
         Ok(serde_json::from_value(
             self.http.get(&format!("{BASE}/{sender_id}"), NO_QUERY)?,
@@ -65,12 +86,13 @@ impl SendersResource {
         )?)
     }
 
-    /// Move several numbers to a sender. Requires an admin API key.
+    /// Move several numbers to a sender, all or nothing. Requires an admin API key.
     ///
     /// Each number moves as with
-    /// [`PhoneNumbersResource::move_to_sender`](crate::phone::PhoneNumbersResource::move_to_sender)
-    /// and is reported separately. `acknowledge_sms_pause` accepts that
-    /// numbers that can text now stop until the target sender is approved.
+    /// [`PhoneNumbersResource::move_to_sender`](crate::phone::PhoneNumbersResource::move_to_sender);
+    /// if any cannot, the request fails and none move. Returns one result per
+    /// selected number. `acknowledge_sms_pause` accepts that numbers that can
+    /// text now pause: about 24 hours, or until the target sender is approved.
     pub fn move_numbers(
         &self,
         sender_id: &str,
@@ -87,12 +109,14 @@ impl SendersResource {
                 body.insert("phone_number_ids".into(), ids.into());
             }
             SenderNumberSelection::FromSender(from) => {
-                if from.is_empty() {
-                    return Err(InkboxError::InvalidArgument(
-                        "from sender ID must not be empty".into(),
-                    ));
-                }
-                body.insert("from_sender_id".into(), from.into());
+                body.insert("from_sender_id".into(), require_sender_id(from)?);
+            }
+            SenderNumberSelection::PhoneNumbersOnSender {
+                phone_number_ids,
+                from_sender_id,
+            } => {
+                body.insert("phone_number_ids".into(), phone_number_ids.into());
+                body.insert("from_sender_id".into(), require_sender_id(from_sender_id)?);
             }
         }
         let data = self.http.post(
@@ -100,10 +124,7 @@ impl SendersResource {
             Some(&body),
             NO_QUERY,
         )?;
-        let rows = match data {
-            Value::Object(mut object) => object.remove("results").unwrap_or(Value::Array(vec![])),
-            other => other,
-        };
-        Ok(serde_json::from_value(rows)?)
+        let response: MoveNumbersResponse = serde_json::from_value(data)?;
+        Ok(response.results)
     }
 }

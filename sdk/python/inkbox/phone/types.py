@@ -76,8 +76,9 @@ class SenderStatus(StrEnum):
 
     Only an ``approved`` sender's numbers can text. ``action_required``
     means you need to act in the Inkbox Console, for example to enter a
-    verification code. ``suspended`` means the sender was approved and no
-    longer is. Values this SDK version does not know are kept as strings.
+    verification code; only ``senders.get`` reports it. ``suspended`` means
+    the sender was approved and no longer is. Values this SDK version does
+    not know are kept as strings.
     """
 
     INCOMPLETE = "incomplete"
@@ -1157,14 +1158,15 @@ class SenderBusiness:
     """The registered business behind a sender.
 
     ``tcr_brand_id`` is the carrier registry's brand ID, once assigned.
+    ``status`` is the verification status, e.g. ``VERIFIED``.
     """
 
-    status: str
+    status: str | None = None
     tcr_brand_id: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> SenderBusiness:
-        return cls(status=d["status"], tcr_brand_id=d.get("tcr_brand_id"))
+        return cls(status=d.get("status"), tcr_brand_id=d.get("tcr_brand_id"))
 
 
 @dataclass
@@ -1172,17 +1174,18 @@ class SenderCampaign:
     """The registered campaign (what the sender texts) behind a sender.
 
     ``tcr_campaign_id`` is the carrier registry's campaign ID, once assigned.
+    ``status`` is the carrier review status, e.g. ``TCR_PENDING``.
     """
 
     campaign_id: str
-    status: str
+    status: str | None = None
     tcr_campaign_id: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> SenderCampaign:
         return cls(
             campaign_id=d["campaign_id"],
-            status=d["status"],
+            status=d.get("status"),
             tcr_campaign_id=d.get("tcr_campaign_id"),
         )
 
@@ -1199,7 +1202,9 @@ class Sender:
 
     ``max_phone_numbers`` is ``None`` for the shared sender.
     ``business`` and ``campaign`` are ``None`` for the shared sender, as
-    are ``created_at`` and ``updated_at``.
+    are ``created_at`` and ``updated_at``. ``business_details`` and
+    ``campaign_details`` are the full registration records; only
+    ``senders.get`` returns them.
     """
 
     id: str
@@ -1218,6 +1223,8 @@ class Sender:
     campaign: SenderCampaign | None = None
     created_at: datetime | None = None
     updated_at: datetime | None = None
+    business_details: dict[str, Any] | None = None
+    campaign_details: dict[str, Any] | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> Sender:
@@ -1240,6 +1247,8 @@ class Sender:
             campaign=SenderCampaign._from_dict(campaign) if isinstance(campaign, dict) else None,
             created_at=_dt(d.get("created_at")),
             updated_at=_dt(d.get("updated_at")),
+            business_details=d.get("business_details"),
+            campaign_details=d.get("campaign_details"),
         )
 
 
@@ -1247,9 +1256,9 @@ class Sender:
 class SenderNumberMoveResult:
     """The outcome of one number in a bulk move to a sender.
 
-    ``error`` is the reason code when the number was not moved (for example
-    ``sms_sender_move_in_progress``), with ``message`` explaining it.
-    ``sms_resumes_at`` is when texting resumes after a move that pauses it.
+    ``moved`` is ``False`` when the number was already on the sender.
+    ``message`` says why the number cannot text yet when it waits after the
+    move, and ``sms_resumes_at`` when texting resumes, if known.
     """
 
     phone_number_id: str
@@ -1260,11 +1269,10 @@ class SenderNumberMoveResult:
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> SenderNumberMoveResult:
-        error = d.get("error")
         return cls(
             phone_number_id=str(d["phone_number_id"]),
-            moved=bool(d["moved"]) if "moved" in d else error is None,
-            error=error,
+            moved=bool(d["moved"]),
+            error=d.get("error"),
             message=d.get("message"),
             sms_resumes_at=_dt(d.get("sms_resumes_at")),
         )

@@ -1111,8 +1111,9 @@ impl SenderKind {
 ///
 /// Only an `Approved` sender's numbers can text. `ActionRequired` means you
 /// need to act in the Inkbox Console, for example to enter a verification
-/// code. `Suspended` means the sender was approved and no longer is. A status
-/// this SDK version does not know deserializes as `Unknown`.
+/// code; only `SendersResource::get` reports it. `Suspended` means the sender
+/// was approved and no longer is. A status this SDK version does not know
+/// deserializes as `Unknown`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
@@ -1148,7 +1149,9 @@ pub struct SenderBusiness {
     /// The carrier registry's brand ID, once assigned.
     #[serde(default)]
     pub tcr_brand_id: Option<String>,
-    pub status: String,
+    /// Verification status, e.g. `VERIFIED`.
+    #[serde(default)]
+    pub status: Option<String>,
 }
 
 /// The registered campaign (what the sender texts) behind a sender.
@@ -1158,7 +1161,9 @@ pub struct SenderCampaign {
     /// The carrier registry's campaign ID, once assigned.
     #[serde(default)]
     pub tcr_campaign_id: Option<String>,
-    pub status: String,
+    /// Carrier review status, e.g. `TCR_PENDING`.
+    #[serde(default)]
+    pub status: Option<String>,
 }
 
 /// A business your US local numbers text as.
@@ -1202,31 +1207,28 @@ pub struct Sender {
     pub created_at: Option<String>,
     #[serde(default)]
     pub updated_at: Option<String>,
+    /// Full business registration record. Only `SendersResource::get` returns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business_details: Option<serde_json::Value>,
+    /// Full campaign registration record. Only `SendersResource::get` returns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub campaign_details: Option<serde_json::Value>,
 }
 
 /// The outcome of one number in a bulk move to a sender.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SenderNumberMoveResult {
     pub phone_number_id: String,
-    /// When absent, `true` exactly when `error` is `None`.
-    #[serde(default)]
-    pub moved: Option<bool>,
-    /// Reason code when the number was not moved, e.g.
-    /// `sms_sender_move_in_progress`.
+    /// `false` when the number was already on the sender.
+    pub moved: bool,
     #[serde(default)]
     pub error: Option<String>,
+    /// Why the number cannot text yet, when it waits after the move.
     #[serde(default)]
     pub message: Option<String>,
     /// When texting resumes after a move that pauses it.
     #[serde(default)]
     pub sms_resumes_at: Option<String>,
-}
-
-impl SenderNumberMoveResult {
-    /// Whether the number was moved.
-    pub fn was_moved(&self) -> bool {
-        self.moved.unwrap_or(self.error.is_none())
-    }
 }
 
 /// An inbound/outbound allow/block rule scoped to a phone number.

@@ -182,8 +182,8 @@ export class PhoneNumbersResource {
    * @param phoneNumberId - UUID of the phone number.
    * @param senderId - The target sender's ID, or `"inkbox"` for the shared sender.
    * @param options.acknowledgeSmsPause - Accept that a number that can text now
-   *   stops until the target sender is approved. Without it that move rejects
-   *   with 409 `sms_pause_not_acknowledged`.
+   *   pauses: about 24 hours, or until the target sender is approved. Without
+   *   it that move rejects with 409 `sms_pause_not_acknowledged`.
    */
   async moveToSender(
     phoneNumberId: string,

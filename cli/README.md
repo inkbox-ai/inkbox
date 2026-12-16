@@ -1046,6 +1046,10 @@ inkbox sender list                           # List senders
   --offset <n>                               #   Pagination offset
 inkbox sender get <sender-id>                # Status, limits, opt-in keywords, number count
 inkbox sender set-default <sender-id>        # Sender for new numbers; existing numbers stay put
+inkbox sender move-numbers <sender-id>       # Move numbers to this sender, all or nothing
+  --numbers <ids>                            #   Phone number IDs (repeat or comma-separate)
+  --from-sender <sender-id>                  #   The numbers on this sender (with --numbers, only those)
+  --acknowledge-sms-pause                    #   Accept that numbers that can text now pause
 ```
 
 ### sms-opt-in

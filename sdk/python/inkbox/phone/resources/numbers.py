@@ -207,8 +207,9 @@ class PhoneNumbersResource:
             sender_id: The target sender's ID, or ``"inkbox"`` for the shared
                 sender.
             acknowledge_sms_pause: Accept that a number that can text now
-                stops until the target sender is approved. Without it that
-                move is refused with 409 ``sms_pause_not_acknowledged``.
+                pauses: about 24 hours, or until the target sender is
+                approved. Without it that move is refused with 409
+                ``sms_pause_not_acknowledged``.
 
         Returns:
             The number, with its new ``sender_id``.

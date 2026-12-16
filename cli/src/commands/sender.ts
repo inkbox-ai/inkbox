@@ -1,5 +1,5 @@
 import { Command } from "commander";
-import type { Sender } from "@inkbox/sdk";
+import type { Sender, SenderNumberMoveResult } from "@inkbox/sdk";
 import { createClient, getGlobalOpts } from "../client.js";
 import { output, printStatus } from "../output.js";
 import { withErrorHandler } from "../errors.js";
@@ -13,6 +13,19 @@ function senderRow(sender: Sender): Record<string, unknown> {
     isDefault: sender.isDefault,
     phoneNumberCount: sender.phoneNumberCount,
     maxPhoneNumbers: sender.maxPhoneNumbers ?? "",
+  };
+}
+
+function collectIds(value: string, previous: string[] = []): string[] {
+  return [...previous, ...value.split(",").map((part) => part.trim()).filter(Boolean)];
+}
+
+function moveRow(result: SenderNumberMoveResult): Record<string, unknown> {
+  return {
+    phoneNumberId: result.phoneNumberId,
+    moved: result.moved,
+    smsResumesAt: result.smsResumesAt?.toISOString() ?? "",
+    message: result.message ?? "",
   };
 }
 
@@ -86,6 +99,46 @@ export function registerSenderCommands(program: Command): void {
           return;
         }
         printStatus(`Default sender is now '${updated.name}' (${updated.id}). Existing numbers did not move.`);
+      }),
+    );
+
+  sender
+    .command("move-numbers <sender-id>")
+    .description(
+      "Move numbers to this sender, all or nothing (admin-only). Numbers that have been " +
+        "texting pause for about 24 hours; calls are unaffected. Opt-ins do not carry over.",
+    )
+    .option("--numbers <ids>", "Phone number IDs to move (repeat or comma-separate)", collectIds)
+    .option("--from-sender <sender-id>", "Move the numbers on this sender (with --numbers, only those)")
+    .option(
+      "--acknowledge-sms-pause",
+      "Accept that numbers that can text now pause: ~24h, or until the target sender is approved",
+    )
+    .action(
+      withErrorHandler(async function (
+        this: Command,
+        senderId: string,
+        cmdOpts: { numbers?: string[]; fromSender?: string; acknowledgeSmsPause?: boolean },
+      ): Promise<void> {
+        if (!cmdOpts.numbers?.length && cmdOpts.fromSender === undefined) {
+          throw new Error("pass --numbers, --from-sender, or both");
+        }
+        const opts = getGlobalOpts(this);
+        const results = await createClient(opts).senders.moveNumbers(senderId, {
+          ...(cmdOpts.numbers?.length ? { phoneNumberIds: cmdOpts.numbers } : {}),
+          ...(cmdOpts.fromSender !== undefined ? { fromSenderId: cmdOpts.fromSender } : {}),
+          acknowledgeSmsPause: !!cmdOpts.acknowledgeSmsPause,
+        });
+        if (opts.json) {
+          output(results, { json: true });
+          return;
+        }
+        output(results.map(moveRow), {
+          json: false,
+          columns: ["phoneNumberId", "moved", "smsResumesAt", "message"],
+        });
+        const moved = results.filter((r) => r.moved).length;
+        printStatus(`Moved ${moved} of ${results.length} number(s) to '${senderId}'.`);
       }),
     );
 }

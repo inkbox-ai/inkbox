@@ -864,9 +864,10 @@ console.log(number.senderId, number.senderStatus, number.smsStatus, number.smsEr
 const moved = await inkbox.phoneNumbers.moveToSender(number.id, "snd_def456", { acknowledgeSmsPause: true });
 console.log(moved.smsResumesAt);
 
-// Move several numbers at once, by id or everything on another sender
+// Move several numbers at once, all or nothing: by id, everything on another
+// sender, or both (only the named numbers on that sender)
 const results = await inkbox.senders.moveNumbers("snd_def456", { fromSenderId: "inkbox", acknowledgeSmsPause: true });
-for (const r of results) console.log(r.phoneNumberId, r.moved, r.error);
+for (const r of results) console.log(r.phoneNumberId, r.moved, r.smsResumesAt, r.message);
 
 const onSender = await inkbox.phoneNumbers.list({ senderId: "snd_def456" });
 ```

@@ -44,7 +44,8 @@ class SendersResource:
         return [Sender._from_dict(s) for s in data]
 
     def get(self, sender_id: str) -> Sender:
-        """Get one sender.
+        """Get one sender, with its full registration records
+        (``business_details``, ``campaign_details``).
 
         Args:
             sender_id: The sender's ID, or ``"inkbox"`` for the shared sender.
@@ -77,30 +78,31 @@ class SendersResource:
         from_sender_id: str | None = None,
         acknowledge_sms_pause: bool = False,
     ) -> list[SenderNumberMoveResult]:
-        """Move several numbers to a sender. Requires an admin API key.
+        """Move several numbers to a sender, all or nothing. Requires an admin API key.
 
-        Pass either ``phone_number_ids`` or ``from_sender_id`` (every number
-        on that sender). Each number moves as with
-        ``inkbox.phone_numbers.move_to_sender`` and is reported separately.
+        Pass ``phone_number_ids``, ``from_sender_id``, or both (only the named
+        numbers on that sender). Each number moves as with
+        ``inkbox.phone_numbers.move_to_sender``; if any cannot, the request
+        fails and none move.
 
         Args:
             sender_id: The target sender's ID, or ``"inkbox"``.
             phone_number_ids: The numbers to move.
-            from_sender_id: Move every number on this sender instead.
-            acknowledge_sms_pause: Accept that numbers that can text now stop
-                until the target sender is approved. Without it such moves are
-                refused with ``sms_pause_not_acknowledged``.
+            from_sender_id: Move the numbers on this sender.
+            acknowledge_sms_pause: Accept that numbers that can text now
+                pause: about 24 hours while carriers switch them over, or until
+                the target sender is approved. Without it such a move is
+                refused with 409 ``sms_pause_not_acknowledged``.
 
         Returns:
-            One result per number.
+            One result per selected number.
         """
-        if (phone_number_ids is None) == (from_sender_id is None):
-            raise ValueError("pass exactly one of phone_number_ids or from_sender_id")
+        if phone_number_ids is None and from_sender_id is None:
+            raise ValueError("pass phone_number_ids, from_sender_id, or both")
         body: dict[str, Any] = {"acknowledge_sms_pause": acknowledge_sms_pause}
         if phone_number_ids is not None:
             body["phone_number_ids"] = [str(i) for i in phone_number_ids]
-        else:
+        if from_sender_id is not None:
             body["from_sender_id"] = from_sender_id
         data = self._http.post(f"{_BASE}/{sender_id}/numbers", json=body)
-        rows = data.get("results", []) if isinstance(data, dict) else data
-        return [SenderNumberMoveResult._from_dict(r) for r in rows]
+        return [SenderNumberMoveResult._from_dict(r) for r in data["results"]]

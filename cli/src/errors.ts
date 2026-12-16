@@ -29,7 +29,7 @@ function errorCode(err: InkboxAPIError): unknown {
 function senderHint(err: InkboxAPIError): string | null {
   switch (errorCode(err)) {
     case "sms_pause_not_acknowledged":
-      return "Hint: Re-run with --acknowledge-sms-pause to accept that texting stops until the sender is approved.";
+      return "Hint: Re-run with --acknowledge-sms-pause to accept that texting pauses during the move.";
     case "sender_id_required":
       return "Hint: Pass --sender <sender-id>. List senders with 'inkbox sender list'.";
     case "sms_sender_not_found":

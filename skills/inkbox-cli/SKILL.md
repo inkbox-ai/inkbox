@@ -491,6 +491,7 @@ inkbox sender set-default <sender-id>            # new numbers only; existing nu
 inkbox number provision --handle <handle> --sender <sender-id>
 inkbox number list --sender <sender-id>
 inkbox number move-sender <number-id> --sender <sender-id> [--acknowledge-sms-pause]
+inkbox sender move-numbers <sender-id> --numbers <id1,id2> [--from-sender <sender-id>] [--acknowledge-sms-pause]   # all or nothing
 ```
 
 A move that stops a working number from texting (to an unapproved sender, or between registered senders: ~24h hold, see `smsResumesAt`) needs `--acknowledge-sms-pause`, else `409 sms_pause_not_acknowledged`.

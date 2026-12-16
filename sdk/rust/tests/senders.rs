@@ -14,7 +14,7 @@ fn client(server: &MockServer) -> std::sync::Arc<Inkbox> {
 
 fn shared_sender() -> Value {
     json!({
-        "id": "inkbox", "kind": "shared", "name": "Shared sender (Inkbox)",
+        "id": "inkbox", "kind": "shared", "name": "Inkbox shared sender",
         "description": "Shared with other Inkbox customers.", "status": "approved",
         "status_reason": null, "is_default": false, "phone_number_count": 3,
         "max_phone_numbers": null, "opt_in_methods": ["keyword"],
@@ -30,9 +30,9 @@ fn registered_sender(status: &str) -> Value {
         "status_reason": null, "is_default": true, "phone_number_count": 5,
         "max_phone_numbers": 49, "opt_in_methods": ["keyword", "api"],
         "opt_in_keywords": ["START"], "opt_out_keywords": ["STOP"],
-        "business": {"tcr_brand_id": "BEXAMPL", "status": "verified"},
+        "business": {"tcr_brand_id": "BEXAMPL", "status": "UNVERIFIED"},
         "campaign": {"campaign_id": "4b3001a1-0000-0000-0000-000000000000",
-                     "tcr_campaign_id": "CEXAMPL", "status": "pending"},
+                     "tcr_campaign_id": "CEXAMPL", "status": "TCR_PENDING"},
         "created_at": "2026-10-01T12:00:00Z", "updated_at": "2026-12-01T12:00:00Z"
     })
 }
@@ -79,8 +79,11 @@ fn list_get_and_set_default() {
     let get = server.mock(|when, then| {
         when.method(GET)
             .path("/api/v1/compliance/senders/4b2001a0-28b1-d22a-dfdc-8619b18694da");
-        then.status(200)
-            .json_body(registered_sender("future_state"));
+        let mut detail = registered_sender("future_state");
+        detail["business"] = json!({"tcr_brand_id": null, "status": null});
+        detail["business_details"] = json!({"displayName": "My Company"});
+        detail["campaign_details"] = Value::Null;
+        then.status(200).json_body(detail);
     });
     let set_default = server.mock(|when, then| {
         when.method(PUT)
@@ -103,6 +106,11 @@ fn list_get_and_set_default() {
     assert_eq!(senders[0].kind, SenderKind::Shared);
     assert_eq!(senders[0].max_phone_numbers, None);
     assert!(senders[0].business.is_none());
+    assert!(senders[1].business_details.is_none());
+    assert_eq!(
+        senders[1].business.as_ref().unwrap().status.as_deref(),
+        Some("UNVERIFIED")
+    );
     assert_eq!(senders[1].status, SenderStatus::ActionRequired);
     assert_eq!(senders[1].max_phone_numbers, Some(49));
     assert_eq!(
@@ -115,6 +123,12 @@ fn list_get_and_set_default() {
         Some("CEXAMPL")
     );
     assert_eq!(found.status, SenderStatus::Unknown);
+    assert_eq!(found.business.as_ref().unwrap().status, None);
+    assert_eq!(
+        found.business_details,
+        Some(json!({"displayName": "My Company"}))
+    );
+    assert_eq!(found.campaign_details, None);
     assert_eq!(default.id, "inkbox");
 }
 
@@ -126,15 +140,31 @@ fn move_numbers_by_ids_and_from_sender() {
             .path("/api/v1/compliance/senders/snd_target/numbers")
             .json_body(json!({"acknowledge_sms_pause": false, "phone_number_ids": ["n1", "n2"]}));
         then.status(200).json_body(json!({"results": [
-            {"phone_number_id": "n1", "moved": true, "sms_resumes_at": "2026-12-02T12:00:00Z"},
-            {"phone_number_id": "n2", "error": "sms_sender_move_in_progress", "message": "Already moving."}
+            {"phone_number_id": "n1", "moved": true, "error": null,
+             "message": "Texting resumes once the carriers finish moving the number.",
+             "sms_resumes_at": "2026-12-02T12:00:00Z"},
+            {"phone_number_id": "n2", "moved": false, "error": null, "message": null,
+             "sms_resumes_at": null}
         ]}));
     });
     let from_sender = server.mock(|when, then| {
         when.method(POST)
             .path("/api/v1/compliance/senders/inkbox/numbers")
             .json_body(json!({"acknowledge_sms_pause": true, "from_sender_id": "snd_old"}));
-        then.status(200).json_body(json!([]));
+        then.status(200).json_body(json!({"results": []}));
+    });
+    let both = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/compliance/senders/inkbox/numbers")
+            .json_body(json!({
+                "acknowledge_sms_pause": false,
+                "phone_number_ids": ["n1"],
+                "from_sender_id": "snd_old"
+            }));
+        then.status(200).json_body(json!({"results": [
+            {"phone_number_id": "n1", "moved": true, "error": null, "message": null,
+             "sms_resumes_at": null}
+        ]}));
     });
     let inkbox = client(&server);
 
@@ -155,15 +185,27 @@ fn move_numbers_by_ids_and_from_sender() {
         )
         .unwrap();
 
+    let narrowed = inkbox
+        .senders()
+        .move_numbers(
+            "inkbox",
+            SenderNumberSelection::PhoneNumbersOnSender {
+                phone_number_ids: vec!["n1".into()],
+                from_sender_id: "snd_old".into(),
+            },
+            false,
+        )
+        .unwrap();
+
     by_ids.assert();
     from_sender.assert();
-    assert!(results[0].was_moved());
-    assert!(!results[1].was_moved());
-    assert_eq!(
-        results[1].error.as_deref(),
-        Some("sms_sender_move_in_progress")
-    );
+    both.assert();
+    assert!(results[0].moved);
+    assert!(results[0].message.is_some());
+    assert!(!results[1].moved);
+    assert_eq!(results[1].sms_resumes_at, None);
     assert!(none.is_empty());
+    assert!(narrowed[0].moved);
 }
 
 #[test]

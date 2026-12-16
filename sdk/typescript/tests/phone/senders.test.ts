@@ -20,7 +20,7 @@ function mockHttp() {
 const RAW_SHARED = {
   id: "inkbox",
   kind: "shared",
-  name: "Shared sender (Inkbox)",
+  name: "Inkbox shared sender",
   description: "Shared with other Inkbox customers.",
   status: "approved",
   status_reason: null,
@@ -47,11 +47,11 @@ const RAW_REGISTERED = {
   phone_number_count: 5,
   max_phone_numbers: 49,
   opt_in_methods: ["keyword", "api"],
-  business: { tcr_brand_id: "BEXAMPL", status: "verified" },
+  business: { tcr_brand_id: "BEXAMPL", status: "UNVERIFIED" },
   campaign: {
     campaign_id: "4b3001a1-0000-0000-0000-000000000000",
     tcr_campaign_id: "CEXAMPL",
-    status: "pending",
+    status: "TCR_PENDING",
   },
   created_at: "2026-10-01T12:00:00Z",
   updated_at: "2026-12-01T12:00:00Z",
@@ -72,31 +72,46 @@ describe("SendersResource", () => {
     expect(shared.createdAt).toBeNull();
     expect(registered.status).toBe(SenderStatus.ACTION_REQUIRED);
     expect(registered.isDefault).toBe(true);
-    expect(registered.business).toEqual({ tcrBrandId: "BEXAMPL", status: "verified" });
+    expect(registered.business).toEqual({ tcrBrandId: "BEXAMPL", status: "UNVERIFIED" });
+    expect(registered.businessDetails).toBeNull();
     expect(registered.campaign?.tcrCampaignId).toBe("CEXAMPL");
     expect(registered.createdAt).toBeInstanceOf(Date);
   });
 
   it("get and setDefault use the sender ID as given", async () => {
     const http = mockHttp();
-    vi.mocked(http.get).mockResolvedValue(RAW_REGISTERED);
+    vi.mocked(http.get).mockResolvedValue({
+      ...RAW_REGISTERED,
+      business: { tcr_brand_id: null, status: null },
+      business_details: { displayName: "My Company", entityType: "SOLE_PROPRIETOR" },
+      campaign_details: null,
+    });
     vi.mocked(http.put).mockResolvedValue({ ...RAW_SHARED, is_default: true });
     const res = new SendersResource(http);
 
-    await res.get(RAW_REGISTERED.id);
+    const detail = await res.get(RAW_REGISTERED.id);
     const sender = await res.setDefault("inkbox");
 
     expect(http.get).toHaveBeenCalledWith(`/compliance/senders/${RAW_REGISTERED.id}`);
     expect(http.put).toHaveBeenCalledWith("/compliance/senders/default", { sender_id: "inkbox" });
     expect(sender.isDefault).toBe(true);
+    expect(detail.business).toEqual({ tcrBrandId: null, status: null });
+    expect(detail.businessDetails).toEqual({ displayName: "My Company", entityType: "SOLE_PROPRIETOR" });
+    expect(detail.campaignDetails).toBeNull();
   });
 
   it("moveNumbers sends ids or a source sender and parses per-number results", async () => {
     const http = mockHttp();
     vi.mocked(http.post).mockResolvedValue({
       results: [
-        { phone_number_id: "n1", moved: true, sms_resumes_at: "2026-12-02T12:00:00Z" },
-        { phone_number_id: "n2", error: "sms_sender_move_in_progress", message: "Already moving." },
+        {
+          phone_number_id: "n1",
+          moved: true,
+          error: null,
+          message: "Texting resumes once the carriers finish moving the number.",
+          sms_resumes_at: "2026-12-02T12:00:00Z",
+        },
+        { phone_number_id: "n2", moved: false, error: null, message: null, sms_resumes_at: null },
       ],
     });
     const res = new SendersResource(http);
@@ -108,25 +123,32 @@ describe("SendersResource", () => {
       phone_number_ids: ["n1", "n2"],
     });
     expect(results[0]).toMatchObject({ phoneNumberId: "n1", moved: true, error: null });
+    expect(results[0].message).toContain("Texting resumes");
     expect(results[0].smsResumesAt).toBeInstanceOf(Date);
-    expect(results[1]).toMatchObject({ moved: false, error: "sms_sender_move_in_progress" });
+    expect(results[1]).toMatchObject({ moved: false, message: null, smsResumesAt: null });
 
-    vi.mocked(http.post).mockResolvedValue([]);
-    await res.moveNumbers("inkbox", { fromSenderId: "snd_old", acknowledgeSmsPause: true });
+    vi.mocked(http.post).mockResolvedValue({ results: [] });
+    expect(
+      await res.moveNumbers("inkbox", { fromSenderId: "snd_old", acknowledgeSmsPause: true }),
+    ).toEqual([]);
     expect(http.post).toHaveBeenLastCalledWith("/compliance/senders/inkbox/numbers", {
       acknowledge_sms_pause: true,
       from_sender_id: "snd_old",
     });
+
+    await res.moveNumbers("inkbox", { phoneNumberIds: ["n1"], fromSenderId: "snd_old" });
+    expect(http.post).toHaveBeenLastCalledWith("/compliance/senders/inkbox/numbers", {
+      acknowledge_sms_pause: false,
+      phone_number_ids: ["n1"],
+      from_sender_id: "snd_old",
+    });
   });
 
-  it("moveNumbers needs exactly one source", async () => {
+  it("moveNumbers needs ids or a source sender", async () => {
     const http = mockHttp();
     const res = new SendersResource(http);
 
     await expect(res.moveNumbers("inkbox", {})).rejects.toThrow();
-    await expect(
-      res.moveNumbers("inkbox", { phoneNumberIds: [], fromSenderId: "snd_old" }),
-    ).rejects.toThrow();
     expect(http.post).not.toHaveBeenCalled();
   });
 

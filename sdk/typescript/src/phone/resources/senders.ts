@@ -20,14 +20,15 @@ import {
 
 const BASE = "/compliance/senders";
 
+/** Pass `phoneNumberIds`, `fromSenderId`, or both (only the named numbers on that sender). */
 export interface MoveNumbersToSenderOptions {
-  /** The numbers to move. Pass this or `fromSenderId`. */
   phoneNumberIds?: string[];
-  /** Move every number on this sender instead. */
+  /** Move the numbers on this sender. */
   fromSenderId?: string;
   /**
-   * Accept that numbers that can text now stop until the target sender is
-   * approved. Without it such moves are refused with `sms_pause_not_acknowledged`.
+   * Accept that numbers that can text now pause: about 24 hours while
+   * carriers switch them over, or until the target sender is approved.
+   * Without it such a move rejects with 409 `sms_pause_not_acknowledged`.
    */
   acknowledgeSmsPause?: boolean;
 }
@@ -45,7 +46,8 @@ export class SendersResource {
   }
 
   /**
-   * Get one sender.
+   * Get one sender, with its full registration records
+   * (`businessDetails`, `campaignDetails`).
    *
    * @param senderId - The sender's ID, or `"inkbox"` for the shared sender.
    *   Unknown IDs reject with 404 `sms_sender_not_found`.
@@ -70,28 +72,29 @@ export class SendersResource {
   }
 
   /**
-   * Move several numbers to a sender. Requires an admin API key. Each number
-   * moves as with `inkbox.phoneNumbers.moveToSender` and is reported
-   * separately.
+   * Move several numbers to a sender, all or nothing. Requires an admin API
+   * key. Each number moves as with `inkbox.phoneNumbers.moveToSender`; if any
+   * cannot, the request rejects and none move.
    *
    * @param senderId - The target sender's ID, or `"inkbox"`.
+   * @returns One result per selected number.
    */
   async moveNumbers(
     senderId: string,
     options: MoveNumbersToSenderOptions,
   ): Promise<SenderNumberMoveResult[]> {
-    if ((options.phoneNumberIds === undefined) === (options.fromSenderId === undefined)) {
-      throw new Error("pass exactly one of phoneNumberIds or fromSenderId");
+    if (options.phoneNumberIds === undefined && options.fromSenderId === undefined) {
+      throw new Error("pass phoneNumberIds, fromSenderId, or both");
     }
     const body: Record<string, unknown> = {
       acknowledge_sms_pause: options.acknowledgeSmsPause ?? false,
     };
     if (options.phoneNumberIds !== undefined) body["phone_number_ids"] = options.phoneNumberIds;
-    else body["from_sender_id"] = options.fromSenderId;
-    const data = await this.http.post<
-      { results?: RawSenderNumberMoveResult[] } | RawSenderNumberMoveResult[]
-    >(`${BASE}/${senderId}/numbers`, body);
-    const rows = Array.isArray(data) ? data : (data.results ?? []);
-    return rows.map(parseSenderNumberMoveResult);
+    if (options.fromSenderId !== undefined) body["from_sender_id"] = options.fromSenderId;
+    const data = await this.http.post<{ results: RawSenderNumberMoveResult[] }>(
+      `${BASE}/${senderId}/numbers`,
+      body,
+    );
+    return data.results.map(parseSenderNumberMoveResult);
   }
 }

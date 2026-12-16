@@ -53,8 +53,9 @@ export enum SenderKind {
 /**
  * Review state of an SMS sender. Only an `approved` sender's numbers can
  * text. `action_required` means you need to act in the Inkbox Console, for
- * example to enter a verification code. `suspended` means the sender was
- * approved and no longer is. Newer values pass through as strings.
+ * example to enter a verification code; only `senders.get` reports it.
+ * `suspended` means the sender was approved and no longer is. Newer values
+ * pass through as strings.
  */
 export enum SenderStatus {
   INCOMPLETE = "incomplete",
@@ -464,7 +465,8 @@ export interface CallerIdList {
 export interface SenderBusiness {
   /** The carrier registry's brand ID, once assigned. */
   tcrBrandId: string | null;
-  status: string;
+  /** Verification status, e.g. `VERIFIED` or `UNVERIFIED`. */
+  status: string | null;
 }
 
 /** The registered campaign (what the sender texts) behind a sender. */
@@ -472,7 +474,8 @@ export interface SenderCampaign {
   campaignId: string;
   /** The carrier registry's campaign ID, once assigned. */
   tcrCampaignId: string | null;
-  status: string;
+  /** Carrier review status, e.g. `TCR_PENDING` or `MNO_PROVISIONED`. */
+  status: string | null;
 }
 
 /**
@@ -505,14 +508,19 @@ export interface Sender {
   campaign: SenderCampaign | null;
   createdAt: Date | null;
   updatedAt: Date | null;
+  /** Full business registration record. Only `senders.get` returns it. */
+  businessDetails?: Record<string, unknown> | null;
+  /** Full campaign registration record. Only `senders.get` returns it. */
+  campaignDetails?: Record<string, unknown> | null;
 }
 
 /** The outcome of one number in a bulk move to a sender. */
 export interface SenderNumberMoveResult {
   phoneNumberId: string;
+  /** `false` when the number was already on the sender. */
   moved: boolean;
-  /** Reason code when the number was not moved, e.g. `sms_sender_move_in_progress`. */
   error: string | null;
+  /** Why the number cannot text yet, when it waits after the move. */
   message: string | null;
   /** When texting resumes after a move that pauses it. */
   smsResumesAt: Date | null;
@@ -918,15 +926,17 @@ export interface RawSender {
   opt_in_methods?: string[] | null;
   opt_in_keywords?: string[] | null;
   opt_out_keywords?: string[] | null;
-  business?: { tcr_brand_id?: string | null; status: string } | null;
-  campaign?: { campaign_id: string; tcr_campaign_id?: string | null; status: string } | null;
+  business?: { tcr_brand_id?: string | null; status?: string | null } | null;
+  campaign?: { campaign_id: string; tcr_campaign_id?: string | null; status?: string | null } | null;
   created_at?: string | null;
   updated_at?: string | null;
+  business_details?: Record<string, unknown> | null;
+  campaign_details?: Record<string, unknown> | null;
 }
 
 export interface RawSenderNumberMoveResult {
   phone_number_id: string;
-  moved?: boolean;
+  moved: boolean;
   error?: string | null;
   message?: string | null;
   sms_resumes_at?: string | null;
@@ -1271,26 +1281,27 @@ export function parseSender(r: RawSender): Sender {
     optInKeywords: r.opt_in_keywords ?? [],
     optOutKeywords: r.opt_out_keywords ?? [],
     business: r.business
-      ? { tcrBrandId: r.business.tcr_brand_id ?? null, status: r.business.status }
+      ? { tcrBrandId: r.business.tcr_brand_id ?? null, status: r.business.status ?? null }
       : null,
     campaign: r.campaign
       ? {
           campaignId: r.campaign.campaign_id,
           tcrCampaignId: r.campaign.tcr_campaign_id ?? null,
-          status: r.campaign.status,
+          status: r.campaign.status ?? null,
         }
       : null,
     createdAt: r.created_at ? new Date(r.created_at) : null,
     updatedAt: r.updated_at ? new Date(r.updated_at) : null,
+    businessDetails: r.business_details ?? null,
+    campaignDetails: r.campaign_details ?? null,
   };
 }
 
 export function parseSenderNumberMoveResult(r: RawSenderNumberMoveResult): SenderNumberMoveResult {
-  const error = r.error ?? null;
   return {
     phoneNumberId: String(r.phone_number_id),
-    moved: r.moved ?? error === null,
-    error,
+    moved: r.moved,
+    error: r.error ?? null,
     message: r.message ?? null,
     smsResumesAt: r.sms_resumes_at ? new Date(r.sms_resumes_at) : null,
   };

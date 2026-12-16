@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 const cli = fileURLToPath(new URL("../dist/index.js", import.meta.url));
 
 const SHARED = {
-  id: "inkbox", kind: "shared", name: "Shared sender (Inkbox)", description: "Shared.",
+  id: "inkbox", kind: "shared", name: "Inkbox shared sender", description: "Shared.",
   status: "approved", status_reason: null, is_default: false, phone_number_count: 3,
   max_phone_numbers: null, opt_in_methods: ["keyword"], opt_in_keywords: ["START"],
   opt_out_keywords: ["STOP"], business: null, campaign: null, created_at: null, updated_at: null,
@@ -16,8 +16,8 @@ const SHARED = {
 const REGISTERED = {
   ...SHARED, id: "snd_client_one", kind: "registered", name: "Client One", description: null,
   status: "action_required", is_default: true, phone_number_count: 5, max_phone_numbers: 49,
-  opt_in_methods: ["keyword", "api"], business: { tcr_brand_id: "BEXAMPL", status: "verified" },
-  campaign: { campaign_id: "camp-1", tcr_campaign_id: "CEXAMPL", status: "pending" },
+  opt_in_methods: ["keyword", "api"], business: { tcr_brand_id: "BEXAMPL", status: "UNVERIFIED" },
+  campaign: { campaign_id: "camp-1", tcr_campaign_id: "CEXAMPL", status: "TCR_PENDING" },
   created_at: "2026-10-01T12:00:00Z", updated_at: "2026-12-01T12:00:00Z",
 };
 
@@ -129,6 +129,55 @@ test("number provision --sender, list --sender and move-sender", async () => {
 
     const missing = await run(url, ["number", "move-sender", "aaaa1111-0000-0000-0000-000000000001"]);
     assert.ok(missing.error);
+  });
+});
+
+test("sender move-numbers", async () => {
+  const results = {
+    results: [
+      {
+        phone_number_id: "aaaa1111-0000-0000-0000-000000000001", moved: true, error: null,
+        message: "Texting resumes once the carriers finish moving the number.",
+        sms_resumes_at: "2026-03-10T00:00:00Z",
+      },
+      {
+        phone_number_id: "aaaa1111-0000-0000-0000-000000000002", moved: false, error: null,
+        message: null, sms_resumes_at: null,
+      },
+    ],
+  };
+  await serve(() => [200, results], async (url, requests) => {
+    const table = await run(url, [
+      "sender", "move-numbers", "snd_client_one",
+      "--numbers", "aaaa1111-0000-0000-0000-000000000001,aaaa1111-0000-0000-0000-000000000002",
+    ]);
+    assert.ifError(table.error);
+    assert.equal(requests.at(-1).method, "POST");
+    assert.equal(requests.at(-1).url, "/api/v1/compliance/senders/snd_client_one/numbers");
+    assert.deepEqual(requests.at(-1).body, {
+      acknowledge_sms_pause: false,
+      phone_number_ids: ["aaaa1111-0000-0000-0000-000000000001", "aaaa1111-0000-0000-0000-000000000002"],
+    });
+    assert.match(table.stdout, /2026-03-10T00:00:00.000Z/);
+    assert.match(table.stdout, /Moved 1 of 2 number\(s\) to 'snd_client_one'/);
+
+    const json = await run(url, [
+      "--json", "sender", "move-numbers", "inkbox", "--from-sender", "snd_client_one",
+      "--numbers", "aaaa1111-0000-0000-0000-000000000001", "--acknowledge-sms-pause",
+    ]);
+    assert.ifError(json.error);
+    assert.deepEqual(requests.at(-1).body, {
+      acknowledge_sms_pause: true,
+      phone_number_ids: ["aaaa1111-0000-0000-0000-000000000001"],
+      from_sender_id: "snd_client_one",
+    });
+    assert.deepEqual(JSON.parse(json.stdout).map((r) => r.moved), [true, false]);
+
+    const count = requests.length;
+    const missing = await run(url, ["sender", "move-numbers", "inkbox"]);
+    assert.ok(missing.error);
+    assert.match(missing.stderr, /pass --numbers, --from-sender, or both/);
+    assert.equal(requests.length, count);
   });
 });
 

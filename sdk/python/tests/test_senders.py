@@ -15,7 +15,7 @@ from inkbox.phone.types import SHARED_SENDER_ID, SenderKind, SenderStatus
 SHARED_SENDER = {
     "id": "inkbox",
     "kind": "shared",
-    "name": "Shared sender (Inkbox)",
+    "name": "Inkbox shared sender",
     "description": "Shared with other Inkbox customers.",
     "status": "approved",
     "status_reason": None,
@@ -44,11 +44,11 @@ REGISTERED_SENDER = {
     "opt_in_methods": ["keyword", "api"],
     "opt_in_keywords": ["START", "YES"],
     "opt_out_keywords": ["STOP"],
-    "business": {"tcr_brand_id": "BEXAMPL", "status": "verified"},
+    "business": {"tcr_brand_id": "BEXAMPL", "status": "UNVERIFIED"},
     "campaign": {
         "campaign_id": "4b3001a1-0000-0000-0000-000000000000",
         "tcr_campaign_id": "CEXAMPL",
-        "status": "pending",
+        "status": "TCR_PENDING",
     },
     "created_at": "2026-10-01T12:00:00Z",
     "updated_at": "2026-12-01T12:00:00Z",
@@ -78,6 +78,8 @@ def test_list_parses_shared_and_registered_senders(http: MagicMock) -> None:
     assert registered.max_phone_numbers == 49
     assert registered.business is not None
     assert registered.business.tcr_brand_id == "BEXAMPL"
+    assert registered.business.status == "UNVERIFIED"
+    assert registered.business_details is None
     assert registered.campaign is not None
     assert registered.campaign.tcr_campaign_id == "CEXAMPL"
     assert registered.created_at is not None
@@ -93,6 +95,22 @@ def test_unknown_status_and_kind_are_kept_as_strings(http: MagicMock) -> None:
     )
     assert sender.status == "future_state"
     assert sender.kind == "future_kind"
+
+
+def test_get_parses_registration_records(http: MagicMock) -> None:
+    http.get.return_value = {
+        **REGISTERED_SENDER,
+        "business": {"tcr_brand_id": None, "status": None},
+        "business_details": {"displayName": "My Company", "entityType": "SOLE_PROPRIETOR"},
+        "campaign_details": None,
+    }
+
+    sender = SendersResource(http).get("4b2001a0-28b1-d22a-dfdc-8619b18694da")
+
+    assert sender.business is not None
+    assert sender.business.status is None and sender.business.tcr_brand_id is None
+    assert sender.business_details == {"displayName": "My Company", "entityType": "SOLE_PROPRIETOR"}
+    assert sender.campaign_details is None
 
 
 def test_set_default_puts_sender_id(http: MagicMock) -> None:
@@ -112,12 +130,16 @@ def test_move_numbers_by_ids_and_from_sender(http: MagicMock) -> None:
             {
                 "phone_number_id": "aaaa1111-0000-0000-0000-000000000001",
                 "moved": True,
+                "error": None,
+                "message": "Texting resumes once the carriers finish moving the number.",
                 "sms_resumes_at": "2026-12-02T12:00:00Z",
             },
             {
                 "phone_number_id": "aaaa1111-0000-0000-0000-000000000002",
-                "error": "sms_sender_move_in_progress",
-                "message": "The number is already moving.",
+                "moved": False,
+                "error": None,
+                "message": None,
+                "sms_resumes_at": None,
             },
         ]
     }
@@ -139,24 +161,38 @@ def test_move_numbers_by_ids_and_from_sender(http: MagicMock) -> None:
         },
     )
     assert results[0].moved is True
+    assert results[0].error is None
+    assert results[0].message is not None
     assert results[0].sms_resumes_at is not None
     assert results[1].moved is False
-    assert results[1].error == "sms_sender_move_in_progress"
+    assert results[1].sms_resumes_at is None
 
-    http.post.return_value = []
-    resource.move_numbers("inkbox", from_sender_id="snd_old", acknowledge_sms_pause=True)
+    http.post.return_value = {"results": []}
+    assert resource.move_numbers("inkbox", from_sender_id="snd_old", acknowledge_sms_pause=True) == []
     http.post.assert_called_with(
         "/compliance/senders/inkbox/numbers",
         json={"acknowledge_sms_pause": True, "from_sender_id": "snd_old"},
     )
 
+    resource.move_numbers(
+        "inkbox",
+        phone_number_ids=["aaaa1111-0000-0000-0000-000000000001"],
+        from_sender_id="snd_old",
+    )
+    http.post.assert_called_with(
+        "/compliance/senders/inkbox/numbers",
+        json={
+            "acknowledge_sms_pause": False,
+            "phone_number_ids": ["aaaa1111-0000-0000-0000-000000000001"],
+            "from_sender_id": "snd_old",
+        },
+    )
 
-def test_move_numbers_needs_exactly_one_source(http: MagicMock) -> None:
+
+def test_move_numbers_needs_ids_or_source(http: MagicMock) -> None:
     resource = SendersResource(http)
     with pytest.raises(ValueError):
         resource.move_numbers("inkbox")
-    with pytest.raises(ValueError):
-        resource.move_numbers("inkbox", phone_number_ids=[], from_sender_id="snd_old")
     http.post.assert_not_called()
 
 
