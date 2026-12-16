@@ -552,46 +552,13 @@ def test_call_ended_hosted_outcome_and_post_call_action_items():
     assert all(isinstance(a["id"], str) for a in actions)
 
 
-def test_a2a_canceled_payload_omits_message_fields():
-    payload: A2AWebhookPayload = {
-        "id": "evt_a2a_canceled",
-        "event_type": "a2a.task.canceled",
-        "timestamp": "2026-07-25T00:00:00Z",
-        "data": {
-            "task_id": "task-id",
-            "context_id": "context-id",
-            "state": "canceled",
-            "caller": {
-                "identity_id": "caller-id",
-                "organization_id": "org-caller",
-                "handle": "caller",
-            },
-        },
-    }
-    assert "message_id" not in payload["data"]
-    assert "parts" not in payload["data"]
+def test_a2a_message_fields_are_optional():
+    from typing import NotRequired
 
-
-def test_a2a_message_payload_includes_message_fields():
-    payload: A2AWebhookPayload = {
-        "id": "evt_a2a_message",
-        "event_type": "a2a.task.message",
-        "timestamp": "2026-07-25T00:00:00Z",
-        "data": {
-            "task_id": "task-id",
-            "context_id": "context-id",
-            "state": "working",
-            "caller": {
-                "identity_id": "caller-id",
-                "organization_id": "org-caller",
-                "handle": "caller",
-            },
-            "message_id": "message-id",
-            "parts": [{"text": "Continue"}],
-        },
-    }
-    assert payload["data"]["message_id"] == "message-id"
-    assert payload["data"]["parts"] == [{"text": "Continue"}]
+    data_type = get_type_hints(A2AWebhookPayload)["data"]
+    hints = get_type_hints(data_type, include_extras=True)
+    assert hints["message_id"] == NotRequired[str]
+    assert hints["parts"] == NotRequired[list[dict]]
 
 
 def test_a2a_caller_trust_tier_is_optional():
@@ -603,13 +570,6 @@ def test_a2a_caller_trust_tier_is_optional():
     # of reading the class's optional-key set.
     hints = get_type_hints(A2AWebhookCaller, include_extras=True)
     assert hints["trust_tier"] == NotRequired[str]
-    caller: A2AWebhookCaller = {
-        "identity_id": "caller-id",
-        "organization_id": "org-caller",
-        "handle": "caller",
-        "trust_tier": "unclaimed",
-    }
-    assert caller["trust_tier"] == "unclaimed"
 
 
 @pytest.mark.parametrize("name", ["MailWebhookMessage", "TextWebhookMessage", "IMessageWebhookMessage"])
