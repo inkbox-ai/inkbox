@@ -119,4 +119,32 @@ describe("SmsOptInsResource", () => {
     expect(row.optedOutAt).toBeInstanceOf(Date);
     expect(row.optedInAt).toBeNull();
   });
+
+  it("sends senderId as a query param and parses senderId", async () => {
+    vi.mocked(fetch).mockResolvedValue(ok({ ...OPT_IN_DICT, sender_id: "snd_client_one" }));
+    const http = new HttpTransport("k", BASE);
+    const resource = new SmsOptInsResource(http);
+
+    const row = await resource.optIn("+15551234567", { senderId: "snd_client_one" });
+    await resource.optOut("+15551234567", { senderId: "inkbox" });
+    await resource.get("+15551234567", { senderId: "inkbox" });
+    await resource.list({ senderId: "snd_client_one" });
+
+    const urls = vi.mocked(fetch).mock.calls.map((call) => call[0] as string);
+    expect(urls[0]).toContain("/sms-opt-ins/+15551234567/opt-in?sender_id=snd_client_one");
+    expect(urls[1]).toContain("/sms-opt-ins/+15551234567/opt-out?sender_id=inkbox");
+    expect(urls[2]).toContain("/sms-opt-ins/+15551234567?sender_id=inkbox");
+    expect(urls[3]).toContain("sender_id=snd_client_one");
+    expect(row.senderId).toBe("snd_client_one");
+  });
+
+  it("omits senderId when not given", async () => {
+    vi.mocked(fetch).mockResolvedValue(ok(OPT_IN_DICT));
+    const http = new HttpTransport("k", BASE);
+
+    const row = await new SmsOptInsResource(http).optIn("+15551234567");
+
+    expect(vi.mocked(fetch).mock.calls[0][0] as string).not.toContain("sender_id");
+    expect(row.senderId).toBeNull();
+  });
 });

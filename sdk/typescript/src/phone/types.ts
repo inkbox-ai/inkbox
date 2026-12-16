@@ -41,6 +41,30 @@ export enum SmsStatus {
   ASSIGNMENT_FAILED = "assignment_failed",
 }
 
+/** Sender ID of the shared sender every organization has. */
+export const SHARED_SENDER_ID = "inkbox";
+
+/** `shared` for the built-in sender, `registered` for one you registered. */
+export enum SenderKind {
+  SHARED = "shared",
+  REGISTERED = "registered",
+}
+
+/**
+ * Review state of an SMS sender. Only an `approved` sender's numbers can
+ * text. `action_required` means you need to act in the Inkbox Console, for
+ * example to enter a verification code. `suspended` means the sender was
+ * approved and no longer is. Newer values pass through as strings.
+ */
+export enum SenderStatus {
+  INCOMPLETE = "incomplete",
+  IN_REVIEW = "in_review",
+  ACTION_REQUIRED = "action_required",
+  APPROVED = "approved",
+  REJECTED = "rejected",
+  SUSPENDED = "suspended",
+}
+
 /** Carrier-facing outbound delivery lifecycle for a text message. */
 export enum SmsDeliveryStatus {
   QUEUED = "queued",
@@ -300,6 +324,19 @@ export interface PhoneNumber {
   /** Async carrier activation status for pending or recently activated international numbers. */
   activation?: PhoneNumberActivation | null;
   /**
+   * SMS sender the number texts through (`"inkbox"` for the shared sender).
+   * `null` only on responses from API versions without SMS senders.
+   */
+  senderId?: string | null;
+  /** Status of the number's sender. */
+  senderStatus?: SenderStatus | null;
+  /**
+   * When texting resumes after a sender move. A number inside that pause has
+   * `smsErrorCode: "sender_move_hold"`; one waiting for its sender's approval
+   * has `"sender_not_approved"`.
+   */
+  smsResumesAt?: Date | null;
+  /**
    * UUID of the owning agent identity. `null` only for pool / released
    * states — active org-owned numbers are always bound to an identity.
    * Always present on every phone-number response shape.
@@ -381,6 +418,8 @@ export interface SmsOptIn {
   optedOutAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  /** SMS sender the consent belongs to (`"inkbox"` for the shared sender). */
+  senderId?: string | null;
 }
 
 /** Verification state of a caller ID. */
@@ -419,6 +458,64 @@ export interface CallerIdList {
   callerIds: CallerId[];
   /** How many caller IDs the plan allows, counting pending ones. */
   limit: number;
+}
+
+/** The registered business behind a sender. */
+export interface SenderBusiness {
+  /** The carrier registry's brand ID, once assigned. */
+  tcrBrandId: string | null;
+  status: string;
+}
+
+/** The registered campaign (what the sender texts) behind a sender. */
+export interface SenderCampaign {
+  campaignId: string;
+  /** The carrier registry's campaign ID, once assigned. */
+  tcrCampaignId: string | null;
+  status: string;
+}
+
+/**
+ * A business your US local numbers text as.
+ *
+ * Every organization has the shared sender (`id: "inkbox"`, `kind: "shared"`),
+ * which texts under Inkbox's registration and accepts opt-ins by keyword
+ * only. A registered sender is a business you registered in the Inkbox
+ * Console; each US local number belongs to one sender, and opt-ins and
+ * opt-outs are kept per sender.
+ */
+export interface Sender {
+  id: string;
+  kind: SenderKind;
+  name: string;
+  description: string | null;
+  status: SenderStatus;
+  statusReason: string | null;
+  /** Whether new numbers join this sender when provisioning names none. */
+  isDefault: boolean;
+  phoneNumberCount: number;
+  /** `null` for the shared sender. */
+  maxPhoneNumbers: number | null;
+  optInMethods: string[];
+  optInKeywords: string[];
+  optOutKeywords: string[];
+  /** `null` for the shared sender. */
+  business: SenderBusiness | null;
+  /** `null` for the shared sender. */
+  campaign: SenderCampaign | null;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+}
+
+/** The outcome of one number in a bulk move to a sender. */
+export interface SenderNumberMoveResult {
+  phoneNumberId: string;
+  moved: boolean;
+  /** Reason code when the number was not moved, e.g. `sms_sender_move_in_progress`. */
+  error: string | null;
+  message: string | null;
+  /** When texting resumes after a move that pauses it. */
+  smsResumesAt: Date | null;
 }
 
 export interface PhoneCall {
@@ -746,6 +843,9 @@ export interface RawPhoneNumber {
   state?: string | null;
   country?: string;
   activation?: RawPhoneNumberActivation | null;
+  sender_id?: string | null;
+  sender_status?: string | null;
+  sms_resumes_at?: string | null;
   agent_identity_id?: string | null;
   filter_mode_change_notice?: RawFilterModeChangeNotice | null;
   created_at: string;
@@ -787,6 +887,7 @@ export interface RawSmsOptIn {
   opted_out_at: string | null;
   created_at: string;
   updated_at: string;
+  sender_id?: string | null;
 }
 
 export interface RawCallerId {
@@ -802,6 +903,33 @@ export interface RawCallerId {
 export interface RawCallerIdList {
   caller_ids: RawCallerId[];
   limit: number;
+}
+
+export interface RawSender {
+  id: string;
+  kind: string;
+  name: string;
+  description?: string | null;
+  status: string;
+  status_reason?: string | null;
+  is_default?: boolean;
+  phone_number_count?: number;
+  max_phone_numbers?: number | null;
+  opt_in_methods?: string[] | null;
+  opt_in_keywords?: string[] | null;
+  opt_out_keywords?: string[] | null;
+  business?: { tcr_brand_id?: string | null; status: string } | null;
+  campaign?: { campaign_id: string; tcr_campaign_id?: string | null; status: string } | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+}
+
+export interface RawSenderNumberMoveResult {
+  phone_number_id: string;
+  moved?: boolean;
+  error?: string | null;
+  message?: string | null;
+  sms_resumes_at?: string | null;
 }
 
 export interface RawPhoneCall {
@@ -1051,6 +1179,9 @@ export function parsePhoneNumber(r: RawPhoneNumber): PhoneNumber {
     state: r.state ?? null,
     country: r.country ?? "US",
     activation: r.activation ? parsePhoneNumberActivation(r.activation) : null,
+    senderId: r.sender_id ?? null,
+    senderStatus: (r.sender_status as SenderStatus | null | undefined) ?? null,
+    smsResumesAt: r.sms_resumes_at ? new Date(r.sms_resumes_at) : null,
     agentIdentityId: r.agent_identity_id ?? null,
     createdAt: new Date(r.created_at),
     updatedAt: new Date(r.updated_at),
@@ -1102,6 +1233,7 @@ export function parseSmsOptIn(r: RawSmsOptIn): SmsOptIn {
     optedOutAt: r.opted_out_at ? new Date(r.opted_out_at) : null,
     createdAt: new Date(r.created_at),
     updatedAt: new Date(r.updated_at),
+    senderId: r.sender_id ?? null,
   };
 }
 
@@ -1121,6 +1253,46 @@ export function parseCallerIdList(r: RawCallerIdList): CallerIdList {
   return {
     callerIds: r.caller_ids.map(parseCallerId),
     limit: r.limit,
+  };
+}
+
+export function parseSender(r: RawSender): Sender {
+  return {
+    id: String(r.id),
+    kind: r.kind as SenderKind,
+    name: r.name,
+    description: r.description ?? null,
+    status: r.status as SenderStatus,
+    statusReason: r.status_reason ?? null,
+    isDefault: r.is_default ?? false,
+    phoneNumberCount: r.phone_number_count ?? 0,
+    maxPhoneNumbers: r.max_phone_numbers ?? null,
+    optInMethods: r.opt_in_methods ?? [],
+    optInKeywords: r.opt_in_keywords ?? [],
+    optOutKeywords: r.opt_out_keywords ?? [],
+    business: r.business
+      ? { tcrBrandId: r.business.tcr_brand_id ?? null, status: r.business.status }
+      : null,
+    campaign: r.campaign
+      ? {
+          campaignId: r.campaign.campaign_id,
+          tcrCampaignId: r.campaign.tcr_campaign_id ?? null,
+          status: r.campaign.status,
+        }
+      : null,
+    createdAt: r.created_at ? new Date(r.created_at) : null,
+    updatedAt: r.updated_at ? new Date(r.updated_at) : null,
+  };
+}
+
+export function parseSenderNumberMoveResult(r: RawSenderNumberMoveResult): SenderNumberMoveResult {
+  const error = r.error ?? null;
+  return {
+    phoneNumberId: String(r.phone_number_id),
+    moved: r.moved ?? error === null,
+    error,
+    message: r.message ?? null,
+    smsResumesAt: r.sms_resumes_at ? new Date(r.sms_resumes_at) : null,
   };
 }
 

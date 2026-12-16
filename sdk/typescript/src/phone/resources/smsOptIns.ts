@@ -1,14 +1,15 @@
 /**
  * inkbox-phone/resources/smsOptIns.ts
  *
- * SMS opt-in / opt-out registry (per-(org, receiver) consent state).
+ * SMS opt-in / opt-out registry, kept per SMS sender.
  *
- * Reads (`list`, `get`) are available to any admin or JWT caller.
- * Writes (`optIn`, `optOut`) are gated server-side to orgs that run
- * their own active, customer-managed 10DLC campaign — orgs on the Inkbox-default
- * campaign share consent state and can't override it through this API.
- * Calling `optIn` / `optOut` from a default-campaign org rejects with a
- * 409 (`customer_campaign_required`).
+ * Each sender has its own consent list; on the shared sender (`"inkbox"`)
+ * the list covers all of the organization's shared-sender numbers. Reads
+ * (`list`, `get`) are available to any admin or JWT caller. Writes are
+ * admin-only. Opt-ins can be recorded only on an approved registered
+ * sender: the shared sender accepts opt-ins by keyword only (409
+ * `sms_sender_keyword_only`) and an unapproved sender rejects with 409
+ * `sms_sender_not_approved`. Opt-outs can be recorded on any sender.
  */
 
 import { HttpTransport } from "../../_http.js";
@@ -31,6 +32,18 @@ export interface ListSmsOptInsOptions {
   status?: SmsOptInStatus;
   limit?: number;
   offset?: number;
+  /** Only rows for this sender. Omit for every sender. */
+  senderId?: string;
+}
+
+/** Selects the SMS sender for a single opt-in record. */
+export interface SmsOptInSenderOptions {
+  /** The sender's ID, or `"inkbox"` for the shared sender. */
+  senderId?: string;
+}
+
+function senderParams(options: SmsOptInSenderOptions): { params?: Record<string, string> } {
+  return options.senderId === undefined ? {} : { params: { sender_id: options.senderId } };
 }
 
 export class SmsOptInsResource {
@@ -42,35 +55,51 @@ export class SmsOptInsResource {
     if (options.status !== undefined) params.status = options.status;
     if (options.limit !== undefined) params.limit = options.limit;
     if (options.offset !== undefined) params.offset = options.offset;
+    if (options.senderId !== undefined) params.sender_id = options.senderId;
     const data = await this.http.get<RawSmsOptIn[]>(path(), params);
     return data.map(parseSmsOptIn);
   }
 
-  /** Get the opt-in row for one E.164 recipient. 404 if no row exists. */
-  async get(receiverNumber: string): Promise<SmsOptIn> {
-    const data = await this.http.get<RawSmsOptIn>(path(receiverNumber));
-    return parseSmsOptIn(data);
-  }
-
   /**
-   * Mark a recipient as opted in. Admin-only; requires the calling
-   * org to be on its own active, customer-managed 10DLC campaign (409
-   * `customer_campaign_required` otherwise). Server records an
-   * audit event with `source=api`.
+   * Get the opt-in row for one E.164 recipient. 404 if no row exists.
+   * Without `senderId` this reads the organization's one registered sender;
+   * with several, the API rejects with 400 `sender_id_required`.
    */
-  async optIn(receiverNumber: string): Promise<SmsOptIn> {
-    const data = await this.http.post<RawSmsOptIn>(
-      path(receiverNumber, "opt-in"),
-      {},
+  async get(receiverNumber: string, options: SmsOptInSenderOptions = {}): Promise<SmsOptIn> {
+    const data = await this.http.get<RawSmsOptIn>(
+      path(receiverNumber),
+      senderParams(options).params,
     );
     return parseSmsOptIn(data);
   }
 
-  /** Mark a recipient as opted out. Same auth + campaign gate as `optIn`. */
-  async optOut(receiverNumber: string): Promise<SmsOptIn> {
+  /**
+   * Mark a recipient as opted in on an approved registered sender
+   * (admin-only). Without `senderId` this uses the organization's one
+   * registered sender: with none the API rejects with 409
+   * `customer_campaign_required`, with several 400 `sender_id_required`. A
+   * recipient who opted out by texting a keyword rejects with 409
+   * `recipient_opted_out`. Server records an audit event with `source=api`.
+   */
+  async optIn(receiverNumber: string, options: SmsOptInSenderOptions = {}): Promise<SmsOptIn> {
+    const data = await this.http.post<RawSmsOptIn>(
+      path(receiverNumber, "opt-in"),
+      {},
+      senderParams(options),
+    );
+    return parseSmsOptIn(data);
+  }
+
+  /**
+   * Mark a recipient as opted out (admin-only). Without `senderId` the
+   * opt-out applies to every sender of the organization. Any sender accepts
+   * opt-outs, including the shared one.
+   */
+  async optOut(receiverNumber: string, options: SmsOptInSenderOptions = {}): Promise<SmsOptIn> {
     const data = await this.http.post<RawSmsOptIn>(
       path(receiverNumber, "opt-out"),
       {},
+      senderParams(options),
     );
     return parseSmsOptIn(data);
   }

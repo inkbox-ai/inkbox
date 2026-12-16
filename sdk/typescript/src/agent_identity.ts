@@ -404,10 +404,12 @@ export class AgentIdentity {
    * @param options.country - `"US"` (the default when omitted), `"CA"`, `"GB"`, or `"AU"`.
    * @param options.areaCode - Optional 3-digit area code (`US`/`CA`) or 3-digit mobile
    *   prefix (`7xx` for `GB`, `4xx` for `AU`). Cannot be combined with `state`.
+   * @param options.senderId - SMS sender for a US local number (`"inkbox"` for the
+   *   shared sender). Omit to use the organization's default sender.
    * @returns The newly provisioned and linked {@link IdentityPhoneNumber}.
    */
   async provisionPhoneNumber(
-    options: { type?: string; state?: string; country?: string; areaCode?: string } = {},
+    options: { type?: string; state?: string; country?: string; areaCode?: string; senderId?: string } = {},
   ): Promise<IdentityPhoneNumber> {
     await this._inkbox._numbers.provision({ agentHandle: this.agentHandle, ...options });
     const data = await this._inkbox._idsResource.get(this.agentHandle);
