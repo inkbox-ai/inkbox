@@ -1376,7 +1376,7 @@ identity.send_imessage_voice_note(
 ```
 
 Pass `Some(IMessageRecipients::One(..))` for one iMessage recipient or
-`Some(IMessageRecipients::Group(&recipients))` to start or reuse a group by its 2–8
+`Some(IMessageRecipients::Group(&recipients))` to start or reuse a group by its 2–20
 recipients, as `send_imessage_group` does.
 
 Fallback defaults to on: when the voice note can't be produced, including text over 600

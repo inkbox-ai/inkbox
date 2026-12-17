@@ -157,7 +157,7 @@ export class IMessagesResource {
    * subscriptions (`inkbox.webhooks.subscriptions.create({
    * agentIdentityId, url, eventTypes: ["imessage.received", ...] })`).
    *
-   * @param options.to - One E.164 recipient or 1–8 distinct recipients. Two
+   * @param options.to - One E.164 recipient or 1–20 distinct recipients. Two
    *   or more recipients select or create a dedicated-line group.
    *   Mutually exclusive with `conversationId`.
    * @param options.conversationId - Existing conversation UUID to reply into.

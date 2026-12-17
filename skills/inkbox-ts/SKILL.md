@@ -623,7 +623,7 @@ const group = await dedicatedIdentity.sendIMessage({
   text: "Hello group",
   mediaUrls: ["https://example.com/group-photo.jpg"],
   sendStyle: IMessageSendStyle.CONFETTI,
-}); // personal line only; 2–8 distinct recipients
+}); // personal line only; 2–20 distinct recipients
 const groupReply = await dedicatedIdentity.sendIMessage({
   conversationId: group.conversationId,
   text: "Group follow-up",
