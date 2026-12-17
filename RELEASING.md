@@ -70,6 +70,10 @@ Code uses to decide whether an installed copy is out of date. Leaving it behind
 means people who already installed the plugin keep the old skills no matter how
 many commits land, so it moves with the same number as everything else.
 
+`plugins/claude/` is a separate, smaller plugin for people who use Inkbox from
+Claude. It contains no SDK code, so its `version` does not follow the packages.
+Raise it in `plugins/claude/.claude-plugin/plugin.json` whenever that folder changes.
+
 ## 2. Update the changelog
 
 Add the release section to `CHANGELOG.md` (newest on top), then commit the bump + changelog.
