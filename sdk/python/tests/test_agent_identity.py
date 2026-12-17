@@ -649,7 +649,7 @@ class TestAgentIdentityProvisionPhoneNumber:
             IDENTITY_DETAIL_DICT
         )
 
-        identity.provision_phone_number(sender_id="snd_client_one")
+        identity.provision_phone_number(sender_id="3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71")
 
         inkbox._numbers.provision.assert_called_once_with(
             agent_handle=identity.agent_handle,
@@ -657,7 +657,7 @@ class TestAgentIdentityProvisionPhoneNumber:
             state=None,
             country=None,
             area_code=None,
-            sender_id="snd_client_one",
+            sender_id="3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
         )
 
 

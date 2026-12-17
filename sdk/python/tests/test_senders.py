@@ -44,11 +44,11 @@ REGISTERED_SENDER = {
     "opt_in_methods": ["keyword", "api"],
     "opt_in_keywords": ["START", "YES"],
     "opt_out_keywords": ["STOP"],
-    "business": {"tcr_brand_id": "BEXAMPL", "status": "UNVERIFIED"},
+    "business": {"tcr_brand_id": "BEXAMPL", "status": "PENDING"},
     "campaign": {
         "campaign_id": "4b3001a1-0000-0000-0000-000000000000",
         "tcr_campaign_id": "CEXAMPL",
-        "status": "TCR_PENDING",
+        "status": "PENDING",
     },
     "created_at": "2026-10-01T12:00:00Z",
     "updated_at": "2026-12-01T12:00:00Z",
@@ -78,7 +78,7 @@ def test_list_parses_shared_and_registered_senders(http: MagicMock) -> None:
     assert registered.max_phone_numbers == 49
     assert registered.business is not None
     assert registered.business.tcr_brand_id == "BEXAMPL"
-    assert registered.business.status == "UNVERIFIED"
+    assert registered.business.status == "PENDING"
     assert registered.business_details is None
     assert registered.campaign is not None
     assert registered.campaign.tcr_campaign_id == "CEXAMPL"
@@ -146,12 +146,12 @@ def test_move_numbers_by_ids_and_from_sender(http: MagicMock) -> None:
     resource = SendersResource(http)
 
     results = resource.move_numbers(
-        "snd_target",
+        "8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d",
         phone_number_ids=["aaaa1111-0000-0000-0000-000000000001", "aaaa1111-0000-0000-0000-000000000002"],
     )
 
     http.post.assert_called_once_with(
-        "/compliance/senders/snd_target/numbers",
+        "/compliance/senders/8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d/numbers",
         json={
             "acknowledge_sms_pause": False,
             "phone_number_ids": [
@@ -168,23 +168,23 @@ def test_move_numbers_by_ids_and_from_sender(http: MagicMock) -> None:
     assert results[1].sms_resumes_at is None
 
     http.post.return_value = {"results": []}
-    assert resource.move_numbers("inkbox", from_sender_id="snd_old", acknowledge_sms_pause=True) == []
+    assert resource.move_numbers("inkbox", from_sender_id="3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71", acknowledge_sms_pause=True) == []
     http.post.assert_called_with(
         "/compliance/senders/inkbox/numbers",
-        json={"acknowledge_sms_pause": True, "from_sender_id": "snd_old"},
+        json={"acknowledge_sms_pause": True, "from_sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"},
     )
 
     resource.move_numbers(
         "inkbox",
         phone_number_ids=["aaaa1111-0000-0000-0000-000000000001"],
-        from_sender_id="snd_old",
+        from_sender_id="3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
     )
     http.post.assert_called_with(
         "/compliance/senders/inkbox/numbers",
         json={
             "acknowledge_sms_pause": False,
             "phone_number_ids": ["aaaa1111-0000-0000-0000-000000000001"],
-            "from_sender_id": "snd_old",
+            "from_sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
         },
     )
 

@@ -38,9 +38,11 @@ function printSenderGuidance(
   if (asJson) return;
   if (num.smsErrorCode === "sender_not_approved") {
     printStatus(
-      `Texting starts once sender '${num.senderId}' is approved. Check it with 'inkbox sender get ${num.senderId}'.`,
+      num.senderId
+        ? `Texting starts once sender '${num.senderId}' is approved. Check it with 'inkbox sender get ${num.senderId}'.`
+        : "Texting starts once the number's sender is approved. Check it with 'inkbox sender list'.",
     );
-  } else if (num.smsResumesAt) {
+  } else if (num.smsResumesAt && num.smsResumesAt.getTime() > Date.now()) {
     printStatus(`Texting resumes at ${num.smsResumesAt.toISOString()} after the sender move. Calls are unaffected.`);
   }
 }
@@ -297,12 +299,12 @@ export function registerNumberCommands(program: Command): void {
           state: n.state,
           status: n.status,
           activationState: n.activation?.state ?? "",
-          senderId: n.senderId ?? "",
           filterMode: n.filterMode,
           inboundFilterMode: n.inboundFilterMode ?? n.filterMode,
           outboundFilterMode: n.outboundFilterMode ?? n.filterMode,
           agentIdentityId: n.agentIdentityId,
           createdAt: n.createdAt,
+          senderId: n.senderId ?? "",
         }));
         output(rows, {
           json: false,
@@ -314,12 +316,12 @@ export function registerNumberCommands(program: Command): void {
             "state",
             "status",
             "activationState",
-            "senderId",
             "filterMode",
             "inboundFilterMode",
             "outboundFilterMode",
             "agentIdentityId",
             "createdAt",
+            "senderId",
           ],
         });
       }),
@@ -450,7 +452,7 @@ export function registerNumberCommands(program: Command): void {
     .command("move-sender <id>")
     .description(
       "Move a US local number to another SMS sender (admin-only). A number that has been " +
-        "texting pauses for about 24 hours; calls are unaffected. Opt-ins do not carry over.",
+        "texting pauses for about 24 hours; calls are unaffected. Opt-ins and opt-outs stay with the old sender.",
     )
     .requiredOption("--sender <sender-id>", "Target sender ('inkbox' for the shared sender)")
     .option(

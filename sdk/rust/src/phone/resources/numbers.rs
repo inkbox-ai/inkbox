@@ -286,8 +286,8 @@ impl PhoneNumbersResource {
     ///
     /// A number that has been texting pauses for about 24 hours while
     /// carriers switch it over; `sms_resumes_at` on the result says when
-    /// texting resumes. Calls are unaffected. Opt-ins recorded on the old
-    /// sender do not carry over.
+    /// texting resumes. Calls are unaffected. Opt-ins and opt-outs stay with
+    /// the old sender; nothing is copied to the new one.
     ///
     /// Set `acknowledge_sms_pause` to accept that a number that can text now
     /// stops until the target sender is approved; without it that move is

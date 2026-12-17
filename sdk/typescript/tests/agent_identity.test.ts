@@ -277,11 +277,11 @@ describe("AgentIdentity channel management", () => {
     vi.mocked(ink._idsResource.get).mockResolvedValue(makeData());
     const identity = new AgentIdentity(makeData({ phoneNumber: null }), ink);
 
-    await identity.provisionPhoneNumber({ senderId: "snd_client_one" });
+    await identity.provisionPhoneNumber({ senderId: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71" });
 
     expect(ink._numbers.provision).toHaveBeenCalledWith({
       agentHandle: "sales-agent",
-      senderId: "snd_client_one",
+      senderId: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
     });
   });
 

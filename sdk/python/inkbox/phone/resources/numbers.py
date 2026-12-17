@@ -196,8 +196,8 @@ class PhoneNumbersResource:
 
         A number that has been texting pauses for about 24 hours while
         carriers switch it over; ``sms_resumes_at`` on the result says when
-        texting resumes. Calls are unaffected. Opt-ins recorded on the old
-        sender do not carry over. Other refusals are 409
+        texting resumes. Calls are unaffected. Opt-ins and opt-outs stay with
+        the old sender; nothing is copied to the new one. Other refusals are 409
         ``sms_sender_move_in_progress``, ``sms_sender_full``,
         ``sms_sender_incomplete`` and ``sms_sender_not_editable`` (numbers
         other than US local always use the shared sender).

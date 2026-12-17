@@ -25,6 +25,7 @@ function moveRow(result: SenderNumberMoveResult): Record<string, unknown> {
     phoneNumberId: result.phoneNumberId,
     moved: result.moved,
     smsResumesAt: result.smsResumesAt?.toISOString() ?? "",
+    error: result.error ?? "",
     message: result.message ?? "",
   };
 }
@@ -106,7 +107,7 @@ export function registerSenderCommands(program: Command): void {
     .command("move-numbers <sender-id>")
     .description(
       "Move numbers to this sender, all or nothing (admin-only). Numbers that have been " +
-        "texting pause for about 24 hours; calls are unaffected. Opt-ins do not carry over.",
+        "texting pause for about 24 hours; calls are unaffected. Opt-ins and opt-outs stay with the old sender.",
     )
     .option("--numbers <ids>", "Phone number IDs to move (repeat or comma-separate)", collectIds)
     .option("--from-sender <sender-id>", "Move the numbers on this sender (with --numbers, only those)")
@@ -135,7 +136,7 @@ export function registerSenderCommands(program: Command): void {
         }
         output(results.map(moveRow), {
           json: false,
-          columns: ["phoneNumberId", "moved", "smsResumesAt", "message"],
+          columns: ["phoneNumberId", "moved", "smsResumesAt", "error", "message"],
         });
         const moved = results.filter((r) => r.moved).length;
         printStatus(`Moved ${moved} of ${results.length} number(s) to '${senderId}'.`);

@@ -1084,25 +1084,24 @@ pub struct CallerIdList {
 pub const SHARED_SENDER_ID: &str = "inkbox";
 
 /// `shared` for the built-in sender, `registered` for one you registered.
-///
-/// A kind this SDK version does not know deserializes as `Unknown`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum SenderKind {
     Shared,
     Registered,
-    #[serde(other)]
-    Unknown,
+    /// A future value, preserved verbatim rather than treated as a known kind.
+    #[serde(untagged)]
+    Unknown(String),
 }
 
 impl SenderKind {
     /// The wire string value.
-    pub fn as_str(&self) -> &'static str {
+    pub fn as_str(&self) -> &str {
         match self {
             SenderKind::Shared => "shared",
             SenderKind::Registered => "registered",
-            SenderKind::Unknown => "unknown",
+            SenderKind::Unknown(value) => value,
         }
     }
 }
@@ -1112,9 +1111,8 @@ impl SenderKind {
 /// Only an `Approved` sender's numbers can text. `ActionRequired` means you
 /// need to act in the Inkbox Console, for example to enter a verification
 /// code; only `SendersResource::get` reports it. `Suspended` means the sender
-/// was approved and no longer is. A status this SDK version does not know
-/// deserializes as `Unknown`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+/// was approved and no longer is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 #[non_exhaustive]
 pub enum SenderStatus {
@@ -1124,13 +1122,14 @@ pub enum SenderStatus {
     Approved,
     Rejected,
     Suspended,
-    #[serde(other)]
-    Unknown,
+    /// A future value, preserved verbatim rather than treated as a known status.
+    #[serde(untagged)]
+    Unknown(String),
 }
 
 impl SenderStatus {
     /// The wire string value.
-    pub fn as_str(&self) -> &'static str {
+    pub fn as_str(&self) -> &str {
         match self {
             SenderStatus::Incomplete => "incomplete",
             SenderStatus::InReview => "in_review",
@@ -1138,7 +1137,7 @@ impl SenderStatus {
             SenderStatus::Approved => "approved",
             SenderStatus::Rejected => "rejected",
             SenderStatus::Suspended => "suspended",
-            SenderStatus::Unknown => "unknown",
+            SenderStatus::Unknown(value) => value,
         }
     }
 }
@@ -1149,7 +1148,7 @@ pub struct SenderBusiness {
     /// The carrier registry's brand ID, once assigned.
     #[serde(default)]
     pub tcr_brand_id: Option<String>,
-    /// Verification status, e.g. `VERIFIED`.
+    /// The registry's status code for the business, e.g. `PENDING`.
     #[serde(default)]
     pub status: Option<String>,
 }
@@ -1161,7 +1160,7 @@ pub struct SenderCampaign {
     /// The carrier registry's campaign ID, once assigned.
     #[serde(default)]
     pub tcr_campaign_id: Option<String>,
-    /// Carrier review status, e.g. `TCR_PENDING`.
+    /// The registry's status code for the campaign, e.g. `PENDING`.
     #[serde(default)]
     pub status: Option<String>,
 }
@@ -1171,8 +1170,10 @@ pub struct SenderCampaign {
 /// Every organization has the shared sender (`id = "inkbox"`, `kind =
 /// Shared`), which texts under Inkbox's registration and accepts opt-ins by
 /// keyword only. A registered sender is a business you registered in the
-/// Inkbox Console; each US local number belongs to one sender, and opt-ins
-/// and opt-outs are kept per sender.
+/// Inkbox Console. Each US local number belongs to one sender, and opt-ins
+/// and opt-outs are kept per sender: they stay with the sender when a number
+/// moves. When a registered sender is deleted, its opt-outs move to the
+/// shared sender and its opt-ins end.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Sender {
     pub id: String,
@@ -1183,7 +1184,8 @@ pub struct Sender {
     pub status: SenderStatus,
     #[serde(default)]
     pub status_reason: Option<String>,
-    /// Whether new numbers join this sender when provisioning names none.
+    /// Whether new numbers join this sender when provisioning names none. The
+    /// shared sender reports `true` when no registered sender is the default.
     #[serde(default)]
     pub is_default: bool,
     #[serde(default)]

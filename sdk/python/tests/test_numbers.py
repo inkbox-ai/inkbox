@@ -328,14 +328,14 @@ class TestNumbersSenders:
             **PHONE_NUMBER_DICT,
             "sms_status": "pending",
             "sms_error_code": "sender_move_hold",
-            "sender_id": "snd_client_one",
+            "sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
             "sender_status": "approved",
             "sms_resumes_at": "2026-03-10T00:00:00Z",
         }
 
         number = client._numbers.get("aaaa1111-0000-0000-0000-000000000001")
 
-        assert number.sender_id == "snd_client_one"
+        assert number.sender_id == "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"
         assert number.sender_status is SenderStatus.APPROVED
         assert number.sms_resumes_at == datetime(2026, 3, 10, tzinfo=UTC)
 
@@ -349,15 +349,15 @@ class TestNumbersSenders:
         assert number.sms_resumes_at is None
 
     def test_provision_sends_sender_id(self, client, transport):
-        transport.post.return_value = {**PHONE_NUMBER_DICT, "sender_id": "snd_client_one"}
+        transport.post.return_value = {**PHONE_NUMBER_DICT, "sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"}
 
-        number = client._numbers.provision(agent_handle="sales-bot", sender_id="snd_client_one")
+        number = client._numbers.provision(agent_handle="sales-bot", sender_id="3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71")
 
         transport.post.assert_called_once_with(
             "/numbers",
-            json={"agent_handle": "sales-bot", "type": "local", "sender_id": "snd_client_one"},
+            json={"agent_handle": "sales-bot", "type": "local", "sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"},
         )
-        assert number.sender_id == "snd_client_one"
+        assert number.sender_id == "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"
 
     def test_move_to_sender(self, client, transport):
         uid = "aaaa1111-0000-0000-0000-000000000001"
@@ -376,9 +376,9 @@ class TestNumbersSenders:
         assert number.sender_id == "inkbox"
         assert number.sms_resumes_at is not None
 
-        client._numbers.move_to_sender(uid, "snd_new", acknowledge_sms_pause=True)
+        client._numbers.move_to_sender(uid, "8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d", acknowledge_sms_pause=True)
         assert transport.put.call_args.kwargs["json"] == {
-            "sender_id": "snd_new",
+            "sender_id": "8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d",
             "acknowledge_sms_pause": True,
         }
 

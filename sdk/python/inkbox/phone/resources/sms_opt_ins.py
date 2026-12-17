@@ -10,6 +10,8 @@ admin-only. Opt-ins can be recorded only on an approved registered sender:
 the shared sender accepts opt-ins by keyword only (409
 ``sms_sender_keyword_only``) and an unapproved sender returns 409
 ``sms_sender_not_approved``. Opt-outs can be recorded on any sender.
+Records stay with their sender when a number moves; when a registered sender
+is deleted, its opt-outs move to the shared sender and its opt-ins end.
 """
 
 from __future__ import annotations
@@ -86,9 +88,9 @@ class SmsOptInsResource:
 
         Without ``sender_id`` this uses the organization's one registered
         sender: with none the API returns 409 ``customer_campaign_required``,
-        with several 400 ``sender_id_required``. A recipient who opted out by
-        texting a keyword returns 409 ``recipient_opted_out``. Server records
-        an audit event with ``source=api``.
+        with several 400 ``sender_id_required``. The opt-in replaces an
+        earlier opt-out on that sender, including one the recipient texted.
+        Server records an audit event with ``source=api``.
         """
         if sender_id is None:
             data = self._http.post(_path(receiver_number, "opt-in"))

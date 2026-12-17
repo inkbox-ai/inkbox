@@ -10,6 +10,9 @@
  * sender: the shared sender accepts opt-ins by keyword only (409
  * `sms_sender_keyword_only`) and an unapproved sender rejects with 409
  * `sms_sender_not_approved`. Opt-outs can be recorded on any sender.
+ * Records stay with their sender when a number moves; when a registered
+ * sender is deleted, its opt-outs move to the shared sender and its opt-ins
+ * end.
  */
 
 import { HttpTransport } from "../../_http.js";
@@ -77,9 +80,9 @@ export class SmsOptInsResource {
    * Mark a recipient as opted in on an approved registered sender
    * (admin-only). Without `senderId` this uses the organization's one
    * registered sender: with none the API rejects with 409
-   * `customer_campaign_required`, with several 400 `sender_id_required`. A
-   * recipient who opted out by texting a keyword rejects with 409
-   * `recipient_opted_out`. Server records an audit event with `source=api`.
+   * `customer_campaign_required`, with several 400 `sender_id_required`. The
+   * opt-in replaces an earlier opt-out on that sender, including one the
+   * recipient texted. Server records an audit event with `source=api`.
    */
   async optIn(receiverNumber: string, options: SmsOptInSenderOptions = {}): Promise<SmsOptIn> {
     const data = await this.http.post<RawSmsOptIn>(

@@ -330,7 +330,7 @@ export interface PhoneNumber {
    */
   senderId?: string | null;
   /** Status of the number's sender. */
-  senderStatus?: SenderStatus | null;
+  senderStatus?: SenderStatus | (string & {}) | null;
   /**
    * When texting resumes after a sender move. A number inside that pause has
    * `smsErrorCode: "sender_move_hold"`; one waiting for its sender's approval
@@ -465,7 +465,7 @@ export interface CallerIdList {
 export interface SenderBusiness {
   /** The carrier registry's brand ID, once assigned. */
   tcrBrandId: string | null;
-  /** Verification status, e.g. `VERIFIED` or `UNVERIFIED`. */
+  /** The registry's status code for the business, e.g. `PENDING`. */
   status: string | null;
 }
 
@@ -474,7 +474,7 @@ export interface SenderCampaign {
   campaignId: string;
   /** The carrier registry's campaign ID, once assigned. */
   tcrCampaignId: string | null;
-  /** Carrier review status, e.g. `TCR_PENDING` or `MNO_PROVISIONED`. */
+  /** The registry's status code for the campaign, e.g. `PENDING`. */
   status: string | null;
 }
 
@@ -484,17 +484,22 @@ export interface SenderCampaign {
  * Every organization has the shared sender (`id: "inkbox"`, `kind: "shared"`),
  * which texts under Inkbox's registration and accepts opt-ins by keyword
  * only. A registered sender is a business you registered in the Inkbox
- * Console; each US local number belongs to one sender, and opt-ins and
- * opt-outs are kept per sender.
+ * Console. Each US local number belongs to one sender, and opt-ins and
+ * opt-outs are kept per sender: they stay with the sender when a number
+ * moves. When a registered sender is deleted, its opt-outs move to the
+ * shared sender and its opt-ins end.
  */
 export interface Sender {
   id: string;
-  kind: SenderKind;
+  kind: SenderKind | (string & {});
   name: string;
   description: string | null;
-  status: SenderStatus;
+  status: SenderStatus | (string & {});
   statusReason: string | null;
-  /** Whether new numbers join this sender when provisioning names none. */
+  /**
+   * Whether new numbers join this sender when provisioning names none. The
+   * shared sender reports `true` when no registered sender is the default.
+   */
   isDefault: boolean;
   phoneNumberCount: number;
   /** `null` for the shared sender. */
@@ -1190,7 +1195,7 @@ export function parsePhoneNumber(r: RawPhoneNumber): PhoneNumber {
     country: r.country ?? "US",
     activation: r.activation ? parsePhoneNumberActivation(r.activation) : null,
     senderId: r.sender_id ?? null,
-    senderStatus: (r.sender_status as SenderStatus | null | undefined) ?? null,
+    senderStatus: r.sender_status ?? null,
     smsResumesAt: r.sms_resumes_at ? new Date(r.sms_resumes_at) : null,
     agentIdentityId: r.agent_identity_id ?? null,
     createdAt: new Date(r.created_at),
@@ -1269,10 +1274,10 @@ export function parseCallerIdList(r: RawCallerIdList): CallerIdList {
 export function parseSender(r: RawSender): Sender {
   return {
     id: String(r.id),
-    kind: r.kind as SenderKind,
+    kind: r.kind,
     name: r.name,
     description: r.description ?? null,
-    status: r.status as SenderStatus,
+    status: r.status,
     statusReason: r.status_reason ?? null,
     isDefault: r.is_default ?? false,
     phoneNumberCount: r.phone_number_count ?? 0,

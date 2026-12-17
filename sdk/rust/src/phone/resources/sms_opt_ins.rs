@@ -7,6 +7,9 @@
 //! the shared sender accepts opt-ins by keyword only (409
 //! `sms_sender_keyword_only`) and an unapproved sender returns 409
 //! `sms_sender_not_approved`. Opt-outs can be recorded on any sender.
+//! Records stay with their sender when a number moves; when a registered
+//! sender is deleted, its opt-outs move to the shared sender and its opt-ins
+//! end.
 
 use std::sync::Arc;
 
@@ -116,8 +119,9 @@ impl SmsOptInsResource {
 
     /// Mark a recipient as opted in on an approved registered sender
     /// (admin-only). With `None` this uses the organization's one registered
-    /// sender (400 `sender_id_required` when it has several). A recipient who
-    /// opted out by texting a keyword returns 409 `recipient_opted_out`.
+    /// sender (400 `sender_id_required` when it has several). The opt-in
+    /// replaces an earlier opt-out on that sender, including one the
+    /// recipient texted.
     pub fn opt_in_with_sender(
         &self,
         receiver_number: &str,

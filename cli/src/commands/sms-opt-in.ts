@@ -8,8 +8,9 @@ export function registerSmsOptInCommands(program: Command): void {
   const optIn = program
     .command("sms-opt-in")
     .description(
-      "SMS opt-in / opt-out registry, kept per SMS sender. Opt-ins can be recorded only " +
-        "on an approved registered sender; opt-outs on any sender.",
+      "SMS opt-in / opt-out registry, kept per SMS sender; records stay with their sender " +
+        "when a number moves. Opt-ins can be recorded only on an approved registered sender; " +
+        "opt-outs on any sender.",
     );
   const senderOption = "--sender <sender-id>";
 
@@ -40,12 +41,12 @@ export function registerSmsOptInCommands(program: Command): void {
           json: !!opts.json,
           columns: [
             "receiverNumber",
-            "senderId",
             "status",
             "source",
             "optedInAt",
             "optedOutAt",
             "updatedAt",
+            "senderId",
           ],
         });
       }),

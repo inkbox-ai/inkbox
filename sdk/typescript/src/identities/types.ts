@@ -198,7 +198,7 @@ export interface IdentityPhoneNumber {
   /** SMS sender the number texts through (`"inkbox"` for the shared sender). */
   senderId?: string | null;
   /** Status of the number's sender. */
-  senderStatus?: SenderStatus | null;
+  senderStatus?: SenderStatus | (string & {}) | null;
   /** When texting resumes after a sender move. */
   smsResumesAt?: Date | null;
   /**
@@ -419,7 +419,7 @@ export function parseIdentityPhoneNumber(r: RawIdentityPhoneNumber): IdentityPho
     country: r.country ?? "US",
     activation: r.activation ? parsePhoneNumberActivation(r.activation) : null,
     senderId: r.sender_id ?? null,
-    senderStatus: (r.sender_status as SenderStatus | null | undefined) ?? null,
+    senderStatus: r.sender_status ?? null,
     smsResumesAt: r.sms_resumes_at ? new Date(r.sms_resumes_at) : null,
     agentIdentityId: r.agent_identity_id ?? null,
     createdAt: new Date(r.created_at),

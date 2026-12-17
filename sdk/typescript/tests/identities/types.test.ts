@@ -198,8 +198,8 @@ describe("identityPhoneNumberCreateOptionsToWire", () => {
   });
 
   it("serializes senderId as sender_id", () => {
-    expect(identityPhoneNumberCreateOptionsToWire({ senderId: "snd_client_one" })).toEqual({
-      sender_id: "snd_client_one",
+    expect(identityPhoneNumberCreateOptionsToWire({ senderId: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71" })).toEqual({
+      sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
     });
   });
 });

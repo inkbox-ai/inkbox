@@ -1158,7 +1158,7 @@ class SenderBusiness:
     """The registered business behind a sender.
 
     ``tcr_brand_id`` is the carrier registry's brand ID, once assigned.
-    ``status`` is the verification status, e.g. ``VERIFIED``.
+    ``status`` is the registry's status code for the business, e.g. ``PENDING``.
     """
 
     status: str | None = None
@@ -1174,7 +1174,7 @@ class SenderCampaign:
     """The registered campaign (what the sender texts) behind a sender.
 
     ``tcr_campaign_id`` is the carrier registry's campaign ID, once assigned.
-    ``status`` is the carrier review status, e.g. ``TCR_PENDING``.
+    ``status`` is the registry's status code for the campaign, e.g. ``PENDING``.
     """
 
     campaign_id: str
@@ -1197,8 +1197,14 @@ class Sender:
     Every organization has the shared sender (``id="inkbox"``,
     ``kind="shared"``), which texts under Inkbox's registration and accepts
     opt-ins by keyword only. A registered sender is a business you
-    registered in the Inkbox Console; each US local number belongs to one
-    sender, and opt-ins and opt-outs are kept per sender.
+    registered in the Inkbox Console. Each US local number belongs to one
+    sender, and opt-ins and opt-outs are kept per sender: they stay with the
+    sender when a number moves. When a registered sender is deleted, its
+    opt-outs move to the shared sender and its opt-ins end.
+
+    ``is_default`` is ``True`` for the sender new numbers join when
+    provisioning names none; the shared sender reports ``True`` when no
+    registered sender is the default.
 
     ``max_phone_numbers`` is ``None`` for the shared sender.
     ``business`` and ``campaign`` are ``None`` for the shared sender, as

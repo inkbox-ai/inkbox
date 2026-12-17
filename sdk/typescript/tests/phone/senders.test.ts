@@ -47,11 +47,11 @@ const RAW_REGISTERED = {
   phone_number_count: 5,
   max_phone_numbers: 49,
   opt_in_methods: ["keyword", "api"],
-  business: { tcr_brand_id: "BEXAMPL", status: "UNVERIFIED" },
+  business: { tcr_brand_id: "BEXAMPL", status: "PENDING" },
   campaign: {
     campaign_id: "4b3001a1-0000-0000-0000-000000000000",
     tcr_campaign_id: "CEXAMPL",
-    status: "TCR_PENDING",
+    status: "PENDING",
   },
   created_at: "2026-10-01T12:00:00Z",
   updated_at: "2026-12-01T12:00:00Z",
@@ -72,7 +72,7 @@ describe("SendersResource", () => {
     expect(shared.createdAt).toBeNull();
     expect(registered.status).toBe(SenderStatus.ACTION_REQUIRED);
     expect(registered.isDefault).toBe(true);
-    expect(registered.business).toEqual({ tcrBrandId: "BEXAMPL", status: "UNVERIFIED" });
+    expect(registered.business).toEqual({ tcrBrandId: "BEXAMPL", status: "PENDING" });
     expect(registered.businessDetails).toBeNull();
     expect(registered.campaign?.tcrCampaignId).toBe("CEXAMPL");
     expect(registered.createdAt).toBeInstanceOf(Date);
@@ -116,9 +116,9 @@ describe("SendersResource", () => {
     });
     const res = new SendersResource(http);
 
-    const results = await res.moveNumbers("snd_target", { phoneNumberIds: ["n1", "n2"] });
+    const results = await res.moveNumbers("8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d", { phoneNumberIds: ["n1", "n2"] });
 
-    expect(http.post).toHaveBeenCalledWith("/compliance/senders/snd_target/numbers", {
+    expect(http.post).toHaveBeenCalledWith("/compliance/senders/8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d/numbers", {
       acknowledge_sms_pause: false,
       phone_number_ids: ["n1", "n2"],
     });
@@ -129,18 +129,18 @@ describe("SendersResource", () => {
 
     vi.mocked(http.post).mockResolvedValue({ results: [] });
     expect(
-      await res.moveNumbers("inkbox", { fromSenderId: "snd_old", acknowledgeSmsPause: true }),
+      await res.moveNumbers("inkbox", { fromSenderId: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71", acknowledgeSmsPause: true }),
     ).toEqual([]);
     expect(http.post).toHaveBeenLastCalledWith("/compliance/senders/inkbox/numbers", {
       acknowledge_sms_pause: true,
-      from_sender_id: "snd_old",
+      from_sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
     });
 
-    await res.moveNumbers("inkbox", { phoneNumberIds: ["n1"], fromSenderId: "snd_old" });
+    await res.moveNumbers("inkbox", { phoneNumberIds: ["n1"], fromSenderId: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71" });
     expect(http.post).toHaveBeenLastCalledWith("/compliance/senders/inkbox/numbers", {
       acknowledge_sms_pause: false,
       phone_number_ids: ["n1"],
-      from_sender_id: "snd_old",
+      from_sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
     });
   });
 
@@ -167,16 +167,16 @@ describe("PhoneNumbersResource senders", () => {
         ...RAW_PHONE_NUMBER,
         sms_status: "pending",
         sms_error_code: "sender_not_approved",
-        sender_id: "snd_client_one",
+        sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
         sender_status: "in_review",
         sms_resumes_at: null,
       },
     ]);
 
-    const [number] = await new PhoneNumbersResource(http).list({ senderId: "snd_client_one" });
+    const [number] = await new PhoneNumbersResource(http).list({ senderId: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71" });
 
-    expect(http.get).toHaveBeenCalledWith("/numbers", { sender_id: "snd_client_one" });
-    expect(number.senderId).toBe("snd_client_one");
+    expect(http.get).toHaveBeenCalledWith("/numbers", { sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71" });
+    expect(number.senderId).toBe("3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71");
     expect(number.senderStatus).toBe(SenderStatus.IN_REVIEW);
     expect(number.smsResumesAt).toBeNull();
   });
@@ -208,23 +208,23 @@ describe("PhoneNumbersResource senders", () => {
     const http = mockHttp();
     vi.mocked(http.put).mockResolvedValue({
       ...RAW_PHONE_NUMBER,
-      sender_id: "snd_new",
+      sender_id: "8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d",
       sms_resumes_at: "2026-03-10T00:00:00Z",
     });
     const res = new PhoneNumbersResource(http);
 
-    const number = await res.moveToSender(NUM_ID, "snd_new");
-    await res.moveToSender(NUM_ID, "snd_new", { acknowledgeSmsPause: true });
+    const number = await res.moveToSender(NUM_ID, "8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d");
+    await res.moveToSender(NUM_ID, "8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d", { acknowledgeSmsPause: true });
 
     expect(http.put).toHaveBeenNthCalledWith(1, `/numbers/${NUM_ID}/sender`, {
-      sender_id: "snd_new",
+      sender_id: "8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d",
       acknowledge_sms_pause: false,
     });
     expect(http.put).toHaveBeenNthCalledWith(2, `/numbers/${NUM_ID}/sender`, {
-      sender_id: "snd_new",
+      sender_id: "8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d",
       acknowledge_sms_pause: true,
     });
-    expect(number.senderId).toBe("snd_new");
+    expect(number.senderId).toBe("8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d");
     expect(number.smsResumesAt).toBeInstanceOf(Date);
   });
 });

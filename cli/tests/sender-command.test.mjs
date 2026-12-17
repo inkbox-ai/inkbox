@@ -14,10 +14,10 @@ const SHARED = {
 };
 
 const REGISTERED = {
-  ...SHARED, id: "snd_client_one", kind: "registered", name: "Client One", description: null,
+  ...SHARED, id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71", kind: "registered", name: "Client One", description: null,
   status: "action_required", is_default: true, phone_number_count: 5, max_phone_numbers: 49,
-  opt_in_methods: ["keyword", "api"], business: { tcr_brand_id: "BEXAMPL", status: "UNVERIFIED" },
-  campaign: { campaign_id: "camp-1", tcr_campaign_id: "CEXAMPL", status: "TCR_PENDING" },
+  opt_in_methods: ["keyword", "api"], business: { tcr_brand_id: "BEXAMPL", status: "PENDING" },
+  campaign: { campaign_id: "camp-1", tcr_campaign_id: "CEXAMPL", status: "PENDING" },
   created_at: "2026-10-01T12:00:00Z", updated_at: "2026-12-01T12:00:00Z",
 };
 
@@ -35,7 +35,7 @@ const OPT_IN = {
   id: "aaaa1111-0000-0000-0000-000000000020", organization_id: "org_test",
   receiver_number: "+15551234567", status: "opted_in", source: "api",
   opted_in_at: "2026-05-15T12:00:00Z", opted_out_at: null,
-  created_at: "2026-05-15T12:00:00Z", updated_at: "2026-05-15T12:00:00Z", sender_id: "snd_client_one",
+  created_at: "2026-05-15T12:00:00Z", updated_at: "2026-05-15T12:00:00Z", sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
 };
 
 async function run(baseUrl, args) {
@@ -70,17 +70,17 @@ test("sender list, get and set-default", async () => {
     const table = await run(url, ["sender", "list", "--limit", "5"]);
     assert.ifError(table.error);
     assert.equal(requests.at(-1).url, "/api/v1/compliance/senders?limit=5");
-    assert.match(table.stdout, /snd_client_one/);
+    assert.match(table.stdout, /3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71/);
     assert.match(table.stdout, /action_required/);
 
     const json = await run(url, ["--json", "sender", "list"]);
     assert.ifError(json.error);
     assert.equal(requests.at(-1).url, "/api/v1/compliance/senders");
-    assert.deepEqual(JSON.parse(json.stdout).map((s) => s.id), ["inkbox", "snd_client_one"]);
+    assert.deepEqual(JSON.parse(json.stdout).map((s) => s.id), ["inkbox", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"]);
 
-    const one = await run(url, ["sender", "get", "snd_client_one"]);
+    const one = await run(url, ["sender", "get", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"]);
     assert.ifError(one.error);
-    assert.equal(requests.at(-1).url, "/api/v1/compliance/senders/snd_client_one");
+    assert.equal(requests.at(-1).url, "/api/v1/compliance/senders/3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71");
     assert.match(one.stdout, /Action required: finish this sender's registration in the Inkbox Console/);
 
     const setDefault = await run(url, ["sender", "set-default", "inkbox"]);
@@ -95,17 +95,21 @@ test("sender list, get and set-default", async () => {
 test("number provision --sender, list --sender and move-sender", async () => {
   await serve((req) => {
     if (req.method === "POST") {
-      return [201, phoneNumber({ sender_id: "snd_client_one", sms_status: "pending", sms_error_code: "sender_not_approved" })];
+      return [201, phoneNumber({ sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71", sms_status: "pending", sms_error_code: "sender_not_approved" })];
     }
     if (req.method === "PUT") {
-      return [200, phoneNumber({ sender_id: "snd_client_one", sms_status: "pending", sms_error_code: "sender_move_hold", sms_resumes_at: "2026-03-10T00:00:00Z" })];
+      const resumesAt = req.url.includes("000000000002") ? "2020-03-10T00:00:00Z" : "2099-03-10T00:00:00Z";
+      return [200, phoneNumber({ sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71", sms_status: "pending", sms_error_code: "sender_move_hold", sms_resumes_at: resumesAt })];
+    }
+    if (req.url.endsWith("000000000003")) {
+      return [200, phoneNumber({ sender_id: null, sms_status: "pending", sms_error_code: "sender_not_approved" })];
     }
     return [200, [phoneNumber()]];
   }, async (url, requests) => {
-    const provisioned = await run(url, ["number", "provision", "--handle", "sales-agent", "--sender", "snd_client_one"]);
+    const provisioned = await run(url, ["number", "provision", "--handle", "sales-agent", "--sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"]);
     assert.ifError(provisioned.error);
-    assert.deepEqual(requests.at(-1).body, { agent_handle: "sales-agent", type: "local", sender_id: "snd_client_one" });
-    assert.match(provisioned.stdout, /Texting starts once sender 'snd_client_one' is approved/);
+    assert.deepEqual(requests.at(-1).body, { agent_handle: "sales-agent", type: "local", sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71" });
+    assert.match(provisioned.stdout, /Texting starts once sender '3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71' is approved/);
 
     const withoutSender = await run(url, ["--json", "number", "provision", "--handle", "sales-agent"]);
     assert.ifError(withoutSender.error);
@@ -116,16 +120,25 @@ test("number provision --sender, list --sender and move-sender", async () => {
     assert.equal(requests.at(-1).url, "/api/v1/phone/numbers?sender_id=inkbox");
     assert.equal(JSON.parse(listed.stdout)[0].senderId, "inkbox");
 
-    const moved = await run(url, ["number", "move-sender", "aaaa1111-0000-0000-0000-000000000001", "--sender", "snd_client_one"]);
+    const moved = await run(url, ["number", "move-sender", "aaaa1111-0000-0000-0000-000000000001", "--sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"]);
     assert.ifError(moved.error);
     assert.equal(requests.at(-1).url, "/api/v1/phone/numbers/aaaa1111-0000-0000-0000-000000000001/sender");
-    assert.deepEqual(requests.at(-1).body, { sender_id: "snd_client_one", acknowledge_sms_pause: false });
-    assert.match(moved.stdout, /Texting resumes at 2026-03-10T00:00:00.000Z/);
+    assert.deepEqual(requests.at(-1).body, { sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71", acknowledge_sms_pause: false });
+    assert.match(moved.stdout, /Texting resumes at 2099-03-10T00:00:00.000Z/);
 
-    const acknowledged = await run(url, ["--json", "number", "move-sender", "aaaa1111-0000-0000-0000-000000000001", "--sender", "snd_client_one", "--acknowledge-sms-pause"]);
+    const pastHold = await run(url, ["number", "move-sender", "aaaa1111-0000-0000-0000-000000000002", "--sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"]);
+    assert.ifError(pastHold.error);
+    assert.doesNotMatch(pastHold.stdout, /Texting resumes at/);
+
+    const noSender = await run(url, ["number", "get", "aaaa1111-0000-0000-0000-000000000003"]);
+    assert.ifError(noSender.error);
+    assert.match(noSender.stdout, /Texting starts once the number's sender is approved/);
+    assert.doesNotMatch(noSender.stdout, /'null'/);
+
+    const acknowledged = await run(url, ["--json", "number", "move-sender", "aaaa1111-0000-0000-0000-000000000001", "--sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71", "--acknowledge-sms-pause"]);
     assert.ifError(acknowledged.error);
-    assert.deepEqual(requests.at(-1).body, { sender_id: "snd_client_one", acknowledge_sms_pause: true });
-    assert.equal(JSON.parse(acknowledged.stdout).smsResumesAt, "2026-03-10T00:00:00.000Z");
+    assert.deepEqual(requests.at(-1).body, { sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71", acknowledge_sms_pause: true });
+    assert.equal(JSON.parse(acknowledged.stdout).smsResumesAt, "2099-03-10T00:00:00.000Z");
 
     const missing = await run(url, ["number", "move-sender", "aaaa1111-0000-0000-0000-000000000001"]);
     assert.ok(missing.error);
@@ -136,8 +149,8 @@ test("sender move-numbers", async () => {
   const results = {
     results: [
       {
-        phone_number_id: "aaaa1111-0000-0000-0000-000000000001", moved: true, error: null,
-        message: "Texting resumes once the carriers finish moving the number.",
+        phone_number_id: "aaaa1111-0000-0000-0000-000000000001", moved: true, error: "sender_not_approved",
+        message: "Texting starts once the sender is approved.",
         sms_resumes_at: "2026-03-10T00:00:00Z",
       },
       {
@@ -148,28 +161,30 @@ test("sender move-numbers", async () => {
   };
   await serve(() => [200, results], async (url, requests) => {
     const table = await run(url, [
-      "sender", "move-numbers", "snd_client_one",
+      "sender", "move-numbers", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
       "--numbers", "aaaa1111-0000-0000-0000-000000000001,aaaa1111-0000-0000-0000-000000000002",
     ]);
     assert.ifError(table.error);
     assert.equal(requests.at(-1).method, "POST");
-    assert.equal(requests.at(-1).url, "/api/v1/compliance/senders/snd_client_one/numbers");
+    assert.equal(requests.at(-1).url, "/api/v1/compliance/senders/3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71/numbers");
     assert.deepEqual(requests.at(-1).body, {
       acknowledge_sms_pause: false,
       phone_number_ids: ["aaaa1111-0000-0000-0000-000000000001", "aaaa1111-0000-0000-0000-000000000002"],
     });
     assert.match(table.stdout, /2026-03-10T00:00:00.000Z/);
-    assert.match(table.stdout, /Moved 1 of 2 number\(s\) to 'snd_client_one'/);
+    assert.match(table.stdout, /sender_not_approved/);
+    assert.match(table.stdout, /Texting starts once the sender is approved\./);
+    assert.match(table.stdout, /Moved 1 of 2 number\(s\) to '3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71'/);
 
     const json = await run(url, [
-      "--json", "sender", "move-numbers", "inkbox", "--from-sender", "snd_client_one",
+      "--json", "sender", "move-numbers", "inkbox", "--from-sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
       "--numbers", "aaaa1111-0000-0000-0000-000000000001", "--acknowledge-sms-pause",
     ]);
     assert.ifError(json.error);
     assert.deepEqual(requests.at(-1).body, {
       acknowledge_sms_pause: true,
       phone_number_ids: ["aaaa1111-0000-0000-0000-000000000001"],
-      from_sender_id: "snd_client_one",
+      from_sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
     });
     assert.deepEqual(JSON.parse(json.stdout).map((r) => r.moved), [true, false]);
 
@@ -183,15 +198,15 @@ test("sender move-numbers", async () => {
 
 test("sms-opt-in commands pass --sender as sender_id", async () => {
   await serve((req) => [200, req.url.startsWith("/api/v1/phone/sms-opt-ins?") ? [OPT_IN] : OPT_IN], async (url, requests) => {
-    const listed = await run(url, ["--json", "sms-opt-in", "list", "--sender", "snd_client_one"]);
+    const listed = await run(url, ["--json", "sms-opt-in", "list", "--sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"]);
     assert.ifError(listed.error);
-    assert.match(requests.at(-1).url, /sender_id=snd_client_one/);
-    assert.equal(JSON.parse(listed.stdout)[0].senderId, "snd_client_one");
+    assert.match(requests.at(-1).url, /sender_id=3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71/);
+    assert.equal(JSON.parse(listed.stdout)[0].senderId, "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71");
 
     for (const [command, suffix] of [["get", ""], ["opt-in", "/opt-in"], ["opt-out", "/opt-out"]]) {
-      const res = await run(url, ["--json", "sms-opt-in", command, "+15551234567", "--sender", "snd_client_one"]);
+      const res = await run(url, ["--json", "sms-opt-in", command, "+15551234567", "--sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"]);
       assert.ifError(res.error);
-      assert.equal(requests.at(-1).url, `/api/v1/phone/sms-opt-ins/+15551234567${suffix}?sender_id=snd_client_one`);
+      assert.equal(requests.at(-1).url, `/api/v1/phone/sms-opt-ins/+15551234567${suffix}?sender_id=3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71`);
     }
 
     const noSender = await run(url, ["--json", "sms-opt-in", "opt-out", "+15551234567"]);
@@ -202,7 +217,7 @@ test("sms-opt-in commands pass --sender as sender_id", async () => {
 
 test("an unacknowledged pause points to --acknowledge-sms-pause", async () => {
   await serve(() => [409, { detail: { error: "sms_pause_not_acknowledged", message: "This number stops texting until the sender is approved." } }], async (url) => {
-    const res = await run(url, ["number", "move-sender", "aaaa1111-0000-0000-0000-000000000001", "--sender", "snd_new"]);
+    const res = await run(url, ["number", "move-sender", "aaaa1111-0000-0000-0000-000000000001", "--sender", "8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d"]);
     assert.ok(res.error);
     assert.match(res.stderr, /HTTP 409: sms_pause_not_acknowledged/);
     assert.match(res.stderr, /Hint: Re-run with --acknowledge-sms-pause/);

@@ -732,7 +732,7 @@ mod tests {
         assert!(default_wire.get("sender_id").is_none());
 
         let options = IdentityPhoneNumberCreateOptions {
-            sender_id: Some("snd_client_one".into()),
+            sender_id: Some("3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71".into()),
             ..Default::default()
         };
         assert_eq!(
@@ -740,7 +740,7 @@ mod tests {
             json!({
                 "type": "local",
                 "incoming_call_action": "auto_reject",
-                "sender_id": "snd_client_one",
+                "sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
             })
         );
     }
