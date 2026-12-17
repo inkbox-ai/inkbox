@@ -75,14 +75,11 @@ inkbox imessage triage-number
 ```
 
 After number provisioning, run `inkbox identity get support-agent --json` again and
-wait for `smsStatus` to become `ready`. New numbers join the organization's default
-sender; pass `--sender <id>` to pick another (`inkbox sender list`). If the number
-waits with `smsErrorCode` `sender_not_approved`, that sender's registration is not
-approved yet. Before texting a recipient, verify that the recipient has opted in on
-that number's sender:
+wait for `smsStatus` to become `ready`. Before texting a recipient, verify that
+the recipient has opted in:
 
 ```bash
-inkbox sms-opt-in get +15551234567 --sender <sender-id>
+inkbox sms-opt-in get +15551234567
 ```
 
 Use `--json` when another program will consume the output. Sending email, text,

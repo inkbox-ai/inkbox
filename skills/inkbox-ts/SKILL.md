@@ -41,8 +41,7 @@ Inkbox (admin-only client)
 ├── .signingKeys              → SigningKeysResource  (per-identity: createOrRotate/getStatus)
 ├── .mailContactRules         → MailContactRulesResource    (DEPRECATED — per-mailbox)
 ├── .phoneContactRules        → PhoneContactRulesResource   (DEPRECATED — per-number)
-├── .senders                  → SendersResource  (SMS senders: list/get/setDefault/moveNumbers)
-├── .smsOptIns                → SmsOptInsResource  (consent, per sender)
+├── .smsOptIns                → SmsOptInsResource
 ├── .callerIds                → CallerIdsResource  (verified caller IDs for outbound calls)
 ├── .contacts                 → ContactsResource   (.communicationPolicy, .permissions, .facts, .correspondence, .access, .vcards)
 ├── .notes                    → NotesResource      (.access)
@@ -498,13 +497,12 @@ await identity.setHostedAgentConfig({
 **Outbound SMS limits and gates (current):**
 
 - Allowed only from **local** numbers, not toll-free.
-- **Rolling 24-hour recipient cap.** Your organization's US local numbers on the shared Inkbox sender share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
+- **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
 - New US local numbers need **~10-15 min** for 10DLC carrier propagation. `identity.phoneNumber.smsStatus` is `SmsStatus.PENDING` until ready; sends in this window return `409 sender_sms_pending`. Canadian numbers are `SmsStatus.READY` as soon as they are provisioned.
-- A number on a sender that is not approved yet stays pending with `smsErrorCode === "sender_not_approved"`. Moving a number between registered senders pauses its texting ~24h (`sender_move_hold`, see `smsResumesAt`). Calls are unaffected.
-- A recipient with a US number must have texted **`START`** to one of your numbers on the same sender; otherwise → `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. `STOP` from any recipient → `403 recipient_opted_out`. Inspect / override consent state via `inkbox.smsOptIns` (see below).
+- A recipient with a US number must have texted **`START`** to any number in the org; otherwise → `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. `STOP` from any recipient → `403 recipient_opted_out`. Inspect / override consent state via `inkbox.smsOptIns` (see below).
 - **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
-Numbers on your own registered sender are not subject to the shared cap; they use the carrier-assigned tier. Toll-free SMS sending is still coming soon.
+Customer-managed 10DLC brands/campaigns lift the default cap to the carrier-assigned tier. Toll-free SMS sending is still coming soon.
 
 ```typescript
 // Send SMS/MMS from this identity's phone number.
@@ -713,33 +711,24 @@ const allRules = await inkbox.imessageContactRules.listAll();                   
 
 Inbound messages and reactions arrive via **identity-owned** webhook subscriptions — see Webhooks below.
 
-## SMS Senders and Opt-Ins
+## SMS Opt-Ins
 
-A sender is the 10DLC registration a US local number texts through. Every org has the shared Inkbox sender (`id: "inkbox"`, `SHARED_SENDER_ID`); orgs can register their own in the Inkbox Console (Phone → Compliance). Statuses: `incomplete`, `in_review`, `action_required`, `approved`, `rejected`, `suspended`; only `approved` senders text. Mutations are admin-only.
+Per-recipient SMS consent state, keyed by `(your org, recipient number)`. The registry is updated automatically when recipients text `START` / `STOP` to any of your numbers (`source: "sms"`). Reads are admin-only; writes are admin-only **and** require your org to be on its own active, customer-managed 10DLC campaign (Inkbox-default-campaign orgs share consent state and get `409 customer_campaign_required` on writes — `source: "api"` writes record an audit event).
 
-```ts
-const senders = await inkbox.senders.list();      // sender.id, .name, .status, .isDefault, .phoneNumberCount
-await inkbox.senders.setDefault("snd_abc123");    // new numbers only; existing numbers stay put
-await identity.provisionPhoneNumber({ senderId: "snd_abc123" });
-await inkbox.phoneNumbers.moveToSender(numberId, "snd_abc123", { acknowledgeSmsPause: true });
-await inkbox.senders.moveNumbers("snd_abc123", { fromSenderId: "inkbox", acknowledgeSmsPause: true });
-await inkbox.phoneNumbers.list({ senderId: "snd_abc123" });
-```
-
-A move that stops a working number from texting (to an unapproved sender, or between registered senders: ~24h hold, see `smsResumesAt`) needs `acknowledgeSmsPause: true`, else `409 sms_pause_not_acknowledged`. Other sender errors: `sms_sender_not_found`, `sms_sender_not_approved`, `sms_sender_incomplete`, `sms_sender_full`, `sms_sender_move_in_progress`, `sms_sender_not_editable`.
-
-Consent is kept per sender and updated automatically when recipients text `START` / `STOP` to one of your numbers (`source: "sms"`). Reads and writes are admin-only. Without `senderId`, `optOut` applies to every sender, `list` returns all rows, and `get` / `optIn` use your one registered sender (none → `409 customer_campaign_required`; several → `400 sender_id_required`). API opt-ins work only on your own approved sender (`409 sms_sender_keyword_only` on the shared one) and never override a recipient's `STOP` (`409 recipient_opted_out`).
-
-```ts
+```typescript
 import { SmsOptInStatus } from "@inkbox/sdk";
 
-const rows = await inkbox.smsOptIns.list({ limit: 50 });                  // all senders
-const optedOut = await inkbox.smsOptIns.list({ status: SmsOptInStatus.OPTED_OUT, senderId: "snd_abc123" });
-const row = await inkbox.smsOptIns.get("+15551234567", { senderId: "snd_abc123" }); // 404 if no row
-console.log(row.senderId, row.status, row.source);
+// List your org's consent rows, newest-updated first (server caps limit at 200)
+const rows = await inkbox.smsOptIns.list({ limit: 50 });
+const optedOut = await inkbox.smsOptIns.list({ status: SmsOptInStatus.OPTED_OUT });
 
-await inkbox.smsOptIns.optIn("+15551234567", { senderId: "snd_abc123" });
-await inkbox.smsOptIns.optOut("+15551234567");                            // every sender
+// Look up one recipient — 404 → InkboxAPIError if no row exists
+const row = await inkbox.smsOptIns.get("+15551234567");
+console.log(row.status, row.source, row.optedInAt, row.optedOutAt);
+
+// Programmatic writes (customer-managed 10DLC campaign only)
+await inkbox.smsOptIns.optIn("+15551234567");
+await inkbox.smsOptIns.optOut("+15551234567");
 ```
 
 ## Agent-to-Agent (A2A)
