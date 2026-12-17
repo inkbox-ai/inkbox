@@ -1148,7 +1148,7 @@ pub struct SenderBusiness {
     /// The carrier registry's brand ID, once assigned.
     #[serde(default)]
     pub tcr_brand_id: Option<String>,
-    /// The registry's status code for the business, e.g. `PENDING`.
+    /// The registry's status code for the business, e.g. `UNVERIFIED`.
     #[serde(default)]
     pub status: Option<String>,
 }
@@ -1160,7 +1160,7 @@ pub struct SenderCampaign {
     /// The carrier registry's campaign ID, once assigned.
     #[serde(default)]
     pub tcr_campaign_id: Option<String>,
-    /// The registry's status code for the campaign, e.g. `PENDING`.
+    /// The registry's status code for the campaign, e.g. `TCR_PENDING`.
     #[serde(default)]
     pub status: Option<String>,
 }

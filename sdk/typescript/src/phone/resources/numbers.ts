@@ -132,8 +132,8 @@ export class PhoneNumbersResource {
    * @param options.senderId - SMS sender for a US local number. Omit to use the
    *   organization's default sender. A number on a sender that is not approved
    *   yet waits (`smsErrorCode: "sender_not_approved"`) and starts texting once
-   *   it is. Rejects with 409 `sms_sender_full`, `sms_sender_incomplete` or, for
-   *   other number types, `sms_sender_not_editable`.
+   *   it is. Ignored for numbers other than US local. Rejects with 404
+   *   `sms_sender_not_found`, or 409 `sms_sender_incomplete` or `sms_sender_full`.
    */
   async provision(options: {
     agentHandle: string;
@@ -178,7 +178,8 @@ export class PhoneNumbersResource {
    * nothing is copied to the new one. Other refusals are 409
    * `sms_sender_move_in_progress`, `sms_sender_full`, `sms_sender_incomplete`
    * and `sms_sender_not_editable` (numbers other than US local always use the
-   * shared sender).
+   * shared sender). A number that is not yours, or is released, rejects with
+   * 404 `phone_number_not_found`; an unknown sender with 404 `sms_sender_not_found`.
    *
    * @param phoneNumberId - UUID of the phone number.
    * @param senderId - The target sender's ID, or `"inkbox"` for the shared sender.

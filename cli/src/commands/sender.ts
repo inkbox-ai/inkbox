@@ -107,7 +107,8 @@ export function registerSenderCommands(program: Command): void {
     .command("move-numbers <sender-id>")
     .description(
       "Move numbers to this sender, all or nothing (admin-only). Numbers that have been " +
-        "texting pause for about 24 hours; calls are unaffected. Opt-ins and opt-outs stay with the old sender.",
+        "texting pause for about 24 hours; calls are unaffected. Opt-ins and opt-outs stay with the old sender. " +
+        "A number that is not yours, or is released, fails with 404 phone_number_not_found.",
     )
     .option("--numbers <ids>", "Phone number IDs to move (repeat or comma-separate)", collectIds)
     .option("--from-sender <sender-id>", "Move the numbers on this sender (with --numbers, only those)")

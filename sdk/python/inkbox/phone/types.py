@@ -1158,7 +1158,7 @@ class SenderBusiness:
     """The registered business behind a sender.
 
     ``tcr_brand_id`` is the carrier registry's brand ID, once assigned.
-    ``status`` is the registry's status code for the business, e.g. ``PENDING``.
+    ``status`` is the registry's status code for the business, e.g. ``UNVERIFIED``.
     """
 
     status: str | None = None
@@ -1174,7 +1174,7 @@ class SenderCampaign:
     """The registered campaign (what the sender texts) behind a sender.
 
     ``tcr_campaign_id`` is the carrier registry's campaign ID, once assigned.
-    ``status`` is the registry's status code for the campaign, e.g. ``PENDING``.
+    ``status`` is the registry's status code for the campaign, e.g. ``TCR_PENDING``.
     """
 
     campaign_id: str

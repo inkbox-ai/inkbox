@@ -83,7 +83,8 @@ class SendersResource:
         Pass ``phone_number_ids``, ``from_sender_id``, or both (only the named
         numbers on that sender). Each number moves as with
         ``inkbox.phone_numbers.move_to_sender``; if any cannot, the request
-        fails and none move.
+        fails and none move. A number that is not yours, or is released, is
+        refused with 404 ``phone_number_not_found``.
 
         Args:
             sender_id: The target sender's ID, or ``"inkbox"``.

@@ -34,6 +34,8 @@ function senderHint(err: InkboxAPIError): string | null {
       return "Hint: Pass --sender <sender-id>. List senders with 'inkbox sender list'.";
     case "sms_sender_not_found":
       return "Hint: List senders with 'inkbox sender list'.";
+    case "phone_number_not_found":
+      return "Hint: List your numbers with 'inkbox number list'.";
     default:
       return null;
   }

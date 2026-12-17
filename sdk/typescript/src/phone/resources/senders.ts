@@ -74,7 +74,8 @@ export class SendersResource {
   /**
    * Move several numbers to a sender, all or nothing. Requires an admin API
    * key. Each number moves as with `inkbox.phoneNumbers.moveToSender`; if any
-   * cannot, the request rejects and none move.
+   * cannot, the request rejects and none move. A number that is not yours, or is
+   * released, rejects with 404 `phone_number_not_found`.
    *
    * @param senderId - The target sender's ID, or `"inkbox"`.
    * @returns One result per selected number.

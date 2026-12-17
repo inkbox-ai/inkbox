@@ -465,7 +465,7 @@ export interface CallerIdList {
 export interface SenderBusiness {
   /** The carrier registry's brand ID, once assigned. */
   tcrBrandId: string | null;
-  /** The registry's status code for the business, e.g. `PENDING`. */
+  /** The registry's status code for the business, e.g. `UNVERIFIED`. */
   status: string | null;
 }
 
@@ -474,7 +474,7 @@ export interface SenderCampaign {
   campaignId: string;
   /** The carrier registry's campaign ID, once assigned. */
   tcrCampaignId: string | null;
-  /** The registry's status code for the campaign, e.g. `PENDING`. */
+  /** The registry's status code for the campaign, e.g. `TCR_PENDING`. */
   status: string | null;
 }
 

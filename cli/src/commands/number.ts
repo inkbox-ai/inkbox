@@ -362,7 +362,7 @@ export function registerNumberCommands(program: Command): void {
     .option("--state <state>", "State or province code (US/CA only, e.g. NY or ON with --country CA)")
     .option("--country <country>", "Country: US (default), CA, GB, or AU")
     .option("--area-code <code>", "Specific 3-digit area code (US/CA) or mobile prefix (GB 7xx / AU 4xx; mutually exclusive with --state)")
-    .option("--sender <sender-id>", "SMS sender for a US local number (default: your organization's default sender)")
+    .option("--sender <sender-id>", "SMS sender for a US local number (default: your organization's default sender; ignored for other number types)")
     .action(
       withErrorHandler(async function (
         this: Command,
@@ -452,7 +452,8 @@ export function registerNumberCommands(program: Command): void {
     .command("move-sender <id>")
     .description(
       "Move a US local number to another SMS sender (admin-only). A number that has been " +
-        "texting pauses for about 24 hours; calls are unaffected. Opt-ins and opt-outs stay with the old sender.",
+        "texting pauses for about 24 hours; calls are unaffected. Opt-ins and opt-outs stay with the old sender. " +
+        "A number that is not yours, or is released, fails with 404 phone_number_not_found.",
     )
     .requiredOption("--sender <sender-id>", "Target sender ('inkbox' for the shared sender)")
     .option(

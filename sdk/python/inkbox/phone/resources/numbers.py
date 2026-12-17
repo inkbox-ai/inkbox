@@ -160,9 +160,9 @@ class PhoneNumbersResource:
             sender_id: SMS sender for a US local number. Omit to use the
                 organization's default sender. A number on a sender that is
                 not approved yet waits (``sms_error_code="sender_not_approved"``)
-                and starts texting once it is. Refused with 409
-                ``sms_sender_full``, ``sms_sender_incomplete`` or, for other
-                number types, ``sms_sender_not_editable``.
+                and starts texting once it is. Ignored for numbers other than
+                US local. Refused with 404 ``sms_sender_not_found``, or 409
+                ``sms_sender_incomplete`` or ``sms_sender_full``.
 
         Returns:
             The provisioned phone number (``status="active"`` or ``"pending"``).
@@ -200,7 +200,10 @@ class PhoneNumbersResource:
         the old sender; nothing is copied to the new one. Other refusals are 409
         ``sms_sender_move_in_progress``, ``sms_sender_full``,
         ``sms_sender_incomplete`` and ``sms_sender_not_editable`` (numbers
-        other than US local always use the shared sender).
+        other than US local always use the shared sender). A number that is
+        not yours, or is released, is refused with 404
+        ``phone_number_not_found``; an unknown sender with 404
+        ``sms_sender_not_found``.
 
         Args:
             phone_number_id: UUID of the phone number.

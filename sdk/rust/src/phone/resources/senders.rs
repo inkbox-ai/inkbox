@@ -90,7 +90,8 @@ impl SendersResource {
     ///
     /// Each number moves as with
     /// [`PhoneNumbersResource::move_to_sender`](crate::phone::PhoneNumbersResource::move_to_sender);
-    /// if any cannot, the request fails and none move. Returns one result per
+    /// if any cannot, the request fails and none move. A number that is not yours,
+    /// or is released, fails with 404 `phone_number_not_found`. Returns one result per
     /// selected number. `acknowledge_sms_pause` accepts that numbers that can
     /// text now pause: about 24 hours, or until the target sender is approved.
     pub fn move_numbers(

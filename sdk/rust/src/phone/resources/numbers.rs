@@ -243,9 +243,9 @@ impl PhoneNumbersResource {
     /// `sender_id`, the sender for a US local number (`None` uses the
     /// organization's default sender). A number on a sender that is not
     /// approved yet waits (`sms_error_code = "sender_not_approved"`) and starts
-    /// texting once it is. Refused with 409 `sms_sender_full`,
-    /// `sms_sender_incomplete` or, for other number types,
-    /// `sms_sender_not_editable`.
+    /// texting once it is. Ignored for numbers other than US
+    /// local. Refused with 404 `sms_sender_not_found`, or 409
+    /// `sms_sender_incomplete` or `sms_sender_full`.
     pub fn provision_with_sender(
         &self,
         agent_handle: &str,
@@ -294,7 +294,9 @@ impl PhoneNumbersResource {
     /// refused with 409 `sms_pause_not_acknowledged`. Other refusals are 409
     /// `sms_sender_move_in_progress`, `sms_sender_full`,
     /// `sms_sender_incomplete` and `sms_sender_not_editable` (numbers other
-    /// than US local always use the shared sender).
+    /// than US local always use the shared sender). A number that is not yours,
+    /// or is released, is refused with 404 `phone_number_not_found`; an unknown
+    /// sender with 404 `sms_sender_not_found`.
     pub fn move_to_sender(
         &self,
         phone_number_id: &str,
