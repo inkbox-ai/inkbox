@@ -22,13 +22,13 @@ use crate::imessage::types::{
 };
 
 /// The `to` argument of [`IMessagesResource::send_voice_note`]: one E.164
-/// recipient, or 2–8 distinct recipients for a group send as in
+/// recipient, or 2–20 distinct recipients for a group send as in
 /// [`IMessagesResource::send_group`].
 #[derive(Debug, Clone, Copy)]
 pub enum IMessageRecipients<'a> {
     /// A single E.164 recipient.
     One(&'a str),
-    /// 2–8 distinct E.164 recipients (group send from a dedicated line).
+    /// 2–20 distinct E.164 recipients (group send from a dedicated line).
     Group(&'a [String]),
 }
 
@@ -382,7 +382,7 @@ impl IMessagesResource {
         self.post_send(body, agent_identity_id, idempotency_key)
     }
 
-    /// Send to 2–8 distinct recipients from a dedicated iMessage line.
+    /// Send to 2–20 distinct recipients from a dedicated iMessage line.
     ///
     /// The server selects or creates a group from the exact best-known
     /// participant set. Use [`Self::send`] with `conversation_id` for later

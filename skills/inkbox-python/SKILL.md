@@ -644,7 +644,7 @@ group = dedicated_identity.send_imessage(
     text="Hello group",
     media_urls=["https://example.com/group-photo.jpg"],
     send_style=IMessageSendStyle.CONFETTI,
-)  # personal line only; 2–8 distinct recipients
+)  # personal line only; 2–20 distinct recipients
 group_reply = dedicated_identity.send_imessage(
     conversation_id=group.conversation_id,
     text="Group follow-up",

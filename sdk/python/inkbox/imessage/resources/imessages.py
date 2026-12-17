@@ -168,7 +168,7 @@ class IMessagesResource:
         policy checks.
 
         Args:
-            to: One E.164 recipient or 1–8 distinct recipients. Two or more
+            to: One E.164 recipient or 1–20 distinct recipients. Two or more
                 recipients select or create a dedicated-line group.
                 Mutually exclusive with ``conversation_id``.
             conversation_id: Existing conversation UUID to reply into.

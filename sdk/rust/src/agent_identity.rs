@@ -1621,7 +1621,7 @@ impl AgentIdentity {
         )
     }
 
-    /// Send to 2–8 distinct recipients as a dedicated iMessage group.
+    /// Send to 2–20 distinct recipients as a dedicated iMessage group.
     ///
     /// `send_style` accepts the same [`IMessageSendStyle`] values as one-to-one
     /// sends and may be combined with the single supported media URL.
