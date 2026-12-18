@@ -107,6 +107,7 @@ class IdentitiesResource:
         return HostingExecutionPage(
             items=[HostingExecution.from_dict(item) for item in data["items"]],
             next_before=data.get("next_before"),
+            temporary_vcpu_seconds_24h=data.get("temporary_vcpu_seconds_24h"),
         )
 
     def list_hosting_deliveries(self, agent_handle: str, *, before: str | None = None) -> list[HostingDelivery]:

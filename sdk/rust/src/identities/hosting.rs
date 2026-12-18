@@ -84,12 +84,14 @@ pub struct HostingExecution {
     pub queue_ms: Option<u64>,
     pub reason: Option<String>,
     pub tools: Vec<HostingExecutionTool>,
+    pub mail_message_id: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct HostingExecutionPage {
     pub items: Vec<HostingExecution>,
     pub next_before: Option<String>,
+    pub temporary_vcpu_seconds_24h: Option<u64>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -98,6 +100,8 @@ pub struct HostingConfiguration {
     pub execution_mode: ExecutionMode,
     #[serde(default)]
     pub ephemeral_available: bool,
+    #[serde(default)]
+    pub ephemeral_trigger_events: Vec<String>,
     #[serde(default)]
     pub ephemeral_mcp_server_ids: Vec<String>,
     pub mode: String,

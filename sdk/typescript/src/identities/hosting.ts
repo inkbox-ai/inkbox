@@ -44,6 +44,7 @@ export interface HostingConfiguration {
   identityId: string;
   executionMode: ExecutionMode;
   ephemeralAvailable: boolean;
+  ephemeralTriggerEvents: string[];
   ephemeralMcpServerIds: string[];
   machineId: string | null;
   harness: string | null;
@@ -74,6 +75,7 @@ interface RawHostingConfiguration {
   identity_id: string;
   execution_mode?: ExecutionMode;
   ephemeral_available?: boolean;
+  ephemeral_trigger_events?: string[];
   ephemeral_mcp_server_ids?: string[];
   machine_id?: string | null;
   harness?: string | null;
@@ -101,6 +103,7 @@ export function parseHosting(data: RawHostingConfiguration): HostingConfiguratio
   return {
     executionMode: data.execution_mode ?? "persistent",
     ephemeralAvailable: data.ephemeral_available ?? false,
+    ephemeralTriggerEvents: data.ephemeral_trigger_events ?? [],
     ephemeralMcpServerIds: data.ephemeral_mcp_server_ids ?? [],
     mode: data.mode, identityId: data.identity_id, machineId: data.machine_id ?? null,
     harness: data.harness ?? null, tier: data.tier ?? null, state: data.state,
@@ -215,17 +218,20 @@ export interface HostingExecution {
   createdAt: string;
   durationMs: number | null;
   queueMs: number | null;
+  mailMessageId?: string;
   reason: string | null;
   tools: { name: string; status: string }[];
 }
 
-export interface RawHostingExecution extends Omit<HostingExecution, "createdAt" | "durationMs" | "queueMs"> {
+export interface RawHostingExecution extends Omit<HostingExecution, "createdAt" | "durationMs" | "queueMs" | "mailMessageId"> {
   created_at: string;
   duration_ms: number | null;
   queue_ms: number | null;
+  mail_message_id?: string;
 }
 
 export interface HostingExecutionPage {
   items: HostingExecution[];
   nextBefore: string | null;
+  temporaryVcpuSeconds24h?: number;
 }

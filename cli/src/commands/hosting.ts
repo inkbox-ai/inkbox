@@ -26,7 +26,12 @@ export function registerHostingCommands(identity: Command): void {
         before: options.before, limit: Number(options.limit),
       });
       if (global.json) return output(page, {json: true});
-      output(page.items, {json: false, columns: ["id", "createdAt", "trigger", "state", "durationMs", "queueMs", "reason", "tools"]});
+      const columns = ["id", "createdAt", "trigger", "state", "durationMs", "queueMs", "reason", "tools"];
+      if (page.items.some(item => item.mailMessageId)) columns.push("mailMessageId");
+      output(page.items, {json: false, columns});
+      if (page.temporaryVcpuSeconds24h !== undefined) {
+        output({temporaryVcpuSeconds24h: page.temporaryVcpuSeconds24h}, {json: false});
+      }
       if (page.nextBefore) output({nextBefore: page.nextBefore}, {json: false});
     }));
   hosting.command("preview-grant <handle>")

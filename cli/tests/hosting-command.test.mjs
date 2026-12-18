@@ -343,9 +343,28 @@ test("execution mode and MCP selection change only on explicit updates", async (
     assert.ifError(result.error);
     assert.deepEqual(requests[0].body, {expected_generation: 2, execution_mode: "ephemeral", ephemeral_mcp_server_ids: ["one", "two"]});
     assert.equal(JSON.parse(result.stdout).ephemeralAvailable, true);
+    assert.deepEqual(JSON.parse(result.stdout).ephemeralTriggerEvents, ["message.received"]);
     assert.ifError((await run([...args, "--ephemeral-mcp-server-ids", ""])).error);
     assert.deepEqual(requests[1].body, {expected_generation: 2, ephemeral_mcp_server_ids: []});
-  }, () => ({...config, ephemeral_available: true}));
+  }, () => ({...config, ephemeral_available: true, ephemeral_trigger_events: ["message.received"]}));
+});
+
+test("execution output includes first-page usage and the visible message ID", async () => {
+  await withApi(async run => {
+    const args = ["executions", "example"];
+    const json = await run(args);
+    assert.ifError(json.error);
+    const page = JSON.parse(json.stdout);
+    assert.equal(page.temporaryVcpuSeconds24h, 0);
+    assert.equal(page.items[0].mailMessageId, "mail-1");
+    const text = await run(args, false);
+    assert.ifError(text.error);
+    assert.match(text.stdout, /temporaryVcpuSeconds24h +0/);
+    assert.match(text.stdout, /mail-1/);
+  }, () => ({items: [{
+    id: "one", trigger: "message.received", state: "completed", created_at: "2026-01-01T00:00:00Z",
+    duration_ms: 15, queue_ms: 1, reason: null, tools: [], mail_message_id: "mail-1",
+  }], next_before: null, temporary_vcpu_seconds_24h: 0}));
 });
 
 test("recent executions, grant preview and schedule fields use distinct paths", async () => {

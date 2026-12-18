@@ -41,7 +41,9 @@ println!("{}", hosting.state);
 
 The owner's computer defaults to a 60-second idle timeout. Use the current generation and set `idle_stop_enabled: Some(true)` and `idle_timeout_seconds: Some(180)` in `HostingUpdate` for three minutes.
 
-Execution defaults to `ExecutionMode::Persistent`. Check `ephemeral_available` and review the switch with the owner before setting `execution_mode: Some(ExecutionMode::Ephemeral)`. Set `ephemeral_mcp_server_ids: Some(vec![])` to clear the selected MCP connections. Third-party tools may have permissions beyond Inkbox. With an admin API key, use `inkbox.identities().list_hosting_executions("my-agent", 20, None)?` to read recent executions and pass `page.next_before.as_deref()` to continue.
+Execution defaults to `ExecutionMode::Persistent`. Review availability with the owner and compare selected events with `ephemeral_trigger_events` before switching to ephemeral execution. API key reads always return `false` for `ephemeral_available` and hide selected connections. Set `ephemeral_mcp_server_ids: Some(vec![])` to clear the selected MCP connections. Third-party tools may have permissions beyond Inkbox. With an admin API key, use `inkbox.identities().list_hosting_executions("my-agent", 20, None)?` to read recent executions and pass `page.next_before.as_deref()` to continue.
+
+The first page reports temporary compute usage over the last 24 hours in `temporary_vcpu_seconds_24h` (vCPU-seconds). An execution includes `mail_message_id` when you have access to its incoming email.
 
 Use `inkbox::identities::ExecutionGrant` with `preview_execution_grant`, `inbound().create_source_with_grant` or `InboundSourceUpdate::execution_grant`. In schedule fields, pass `"execution_grant": {"contacts": [], "addresses": ["recipient@example.test"], "operations": ["send"]}`. Three empty lists clear correspondence access.
 

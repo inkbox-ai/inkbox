@@ -128,6 +128,7 @@ fn persistent_default_model_survives_requests_and_responses() {
         "mode":"inkbox","identity_id":"identity","state":"ready","generation":2,"applied_generation":2,
         "default_model":"gpt-6-luna","instructions":"","trigger_events":[],"follow_defaults":true,"idle_timeout_seconds":600
     })).unwrap();
+    assert!(response.ephemeral_trigger_events.is_empty());
     assert_eq!(response.default_model, "gpt-6-luna");
 }
 
@@ -409,7 +410,7 @@ fn execution_mode_and_grants_round_trip() {
         then.status(200).json_body(json!({
             "mode":"inkbox", "identity_id":"example", "state":"ready", "generation":2, "applied_generation":2,
             "instructions":"", "trigger_events":[], "follow_defaults":true, "idle_timeout_seconds":180,
-            "execution_mode":"ephemeral", "ephemeral_available":true
+            "execution_mode":"ephemeral", "ephemeral_available":true, "ephemeral_trigger_events":["message.received"]
         }));
     });
     let recent = server.mock(|when, then| {
@@ -445,6 +446,7 @@ fn execution_mode_and_grants_round_trip() {
         .unwrap();
     assert_eq!(view.execution_mode, ExecutionMode::Ephemeral);
     assert!(view.ephemeral_available);
+    assert_eq!(view.ephemeral_trigger_events, ["message.received"]);
     assert_eq!(view.idle_timeout_seconds, 180);
     update.idle_timeout_seconds = Some(181);
     assert!(matches!(
@@ -457,6 +459,8 @@ fn execution_mode_and_grants_round_trip() {
         .unwrap();
     assert_eq!(page.next_before.as_deref(), Some("next"));
     assert_eq!(page.items[0].tools[0].status, "ok");
+    assert_eq!(page.temporary_vcpu_seconds_24h, None);
+    assert_eq!(page.items[0].mail_message_id, None);
     let mut grant = ExecutionGrant {
         contacts: vec!["example".into()],
         addresses: vec![],
@@ -478,4 +482,17 @@ fn execution_mode_and_grants_round_trip() {
     for mock in [hosting, recent, preview] {
         mock.assert_hits(1);
     }
+}
+
+#[test]
+fn recent_execution_page_preserves_usage_and_visible_message() {
+    let page: inkbox::identities::HostingExecutionPage = serde_json::from_value(json!({
+        "items": [{
+            "id":"one", "trigger":"message.received", "state":"completed", "created_at":"2026-01-01T00:00:00Z",
+            "mail_message_id":"mail-1", "tools":[]
+        }], "temporary_vcpu_seconds_24h":0
+    }))
+    .unwrap();
+    assert_eq!(page.temporary_vcpu_seconds_24h, Some(0));
+    assert_eq!(page.items[0].mail_message_id.as_deref(), Some("mail-1"));
 }

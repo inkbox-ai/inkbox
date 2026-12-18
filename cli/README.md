@@ -104,7 +104,9 @@ inkbox identity hosting configure my-agent --expected-generation "$GENERATION" -
 inkbox identity hosting executions my-agent --limit 20
 ```
 
-Use an admin API key to list executions. Pass `--before` with the returned `nextBefore` value for older executions. The default execution mode is `persistent`. Check `ephemeralAvailable` and review the switch with the owner before using `--execution-mode ephemeral`. Select trusted external connections with `--ephemeral-mcp-server-ids id1,id2` or clear them with `--ephemeral-mcp-server-ids ""`. Third-party tools may have permissions beyond Inkbox.
+Use an admin API key to list executions. Pass `--before` with the returned `nextBefore` value for older executions. The default execution mode is `persistent`. Review availability with the owner and compare selected events with `ephemeralTriggerEvents` before switching to ephemeral execution. API key reads always return `false` for `ephemeralAvailable` and hide selected connections. Select trusted external connections with `--ephemeral-mcp-server-ids id1,id2` or clear them with `--ephemeral-mcp-server-ids ""`. Third-party tools may have permissions beyond Inkbox.
+
+The first page reports temporary compute usage over the last 24 hours in `temporaryVcpuSeconds24h` (vCPU-seconds). An execution includes `mailMessageId` when you have access to its incoming email.
 
 Preview destinations before granting correspondence access to an inbound source or schedule.
 

@@ -189,7 +189,9 @@ const page = await ids.listHostingExecutions("my-agent", { limit: 20 });
 for (const run of page.items) console.log(run.state, run.durationMs);
 ```
 
-Use an admin API key to list executions. Pass `{ before: page.nextBefore }` if a cursor is present. The default `executionMode` is `"persistent"`. Only select `"ephemeral"` when `ephemeralAvailable` is true and the owner has reviewed the switch. Set `ephemeralMcpServerIds: []` to clear selected connections. Third-party tools may grant additional access outside Inkbox.
+Use an admin API key to list executions. Pass `{ before: page.nextBefore }` if a cursor is present. The default `executionMode` is `"persistent"`. Review availability with the owner and compare selected events with `ephemeralTriggerEvents` before switching to ephemeral execution. API key reads always return `false` for `ephemeralAvailable` and hide selected connections. Set `ephemeralMcpServerIds: []` to clear selected connections. Third-party tools may grant additional access outside Inkbox.
+
+The first page reports temporary compute usage over the last 24 hours in `temporaryVcpuSeconds24h` (vCPU-seconds). An execution includes `mailMessageId` when you have access to its incoming email.
 
 Preview destinations with `await ids.previewExecutionGrant(handle, grant)`. A grant such as `{ contacts: [], addresses: ["recipient@example.test"], operations: ["send"] }` goes in the schedule fields under `execution_grant` or in the `executionGrant` option of `inbound.createSource` and `inbound.updateSource`. Three empty lists clear correspondence access.
 

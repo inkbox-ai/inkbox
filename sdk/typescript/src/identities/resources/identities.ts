@@ -57,16 +57,20 @@ export class IdentitiesResource {
         || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(before))) {
       throw new TypeError("Expected an execution UUID");
     }
-    const data = await this.http.get<{items: RawHostingExecution[]; next_before: string | null}>(
+    const data = await this.http.get<{
+      items: RawHostingExecution[]; next_before: string | null; temporary_vcpu_seconds_24h?: number;
+    }>(
       `/${encodeURIComponent(handle)}/hosting/executions`, { limit, before },
     );
     return {
       items: data.items.map(item => ({
         id: item.id, trigger: item.trigger, state: item.state, createdAt: item.created_at,
         durationMs: item.duration_ms, queueMs: item.queue_ms, reason: item.reason,
+        mailMessageId: item.mail_message_id,
         tools: item.tools.map(({ name, status }) => ({ name, status })),
       })),
       nextBefore: data.next_before,
+      temporaryVcpuSeconds24h: data.temporary_vcpu_seconds_24h,
     };
   }
 

@@ -102,6 +102,7 @@ class HostingConfiguration:
     execution_mode: Literal["persistent", "ephemeral"] = "persistent"
     ephemeral_mcp_server_ids: list[str] = field(default_factory=list)
     ephemeral_available: bool = False
+    ephemeral_trigger_events: list[str] = field(default_factory=list)
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> 'HostingConfiguration':
@@ -138,12 +139,14 @@ class HostingExecution:
     queue_ms: int | None
     reason: str | None
     tools: list[HostingExecutionTool]
+    mail_message_id: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> 'HostingExecution':
         return cls(
             id=data["id"], trigger=data["trigger"], state=data["state"], created_at=data["created_at"],
             duration_ms=data.get("duration_ms"), queue_ms=data.get("queue_ms"), reason=data.get("reason"),
+            mail_message_id=data.get("mail_message_id"),
             tools=[{"name": t["name"], "status": t["status"]} for t in data["tools"]],
         )
 
@@ -152,3 +155,4 @@ class HostingExecution:
 class HostingExecutionPage:
     items: list[HostingExecution]
     next_before: str | None
+    temporary_vcpu_seconds_24h: int | None = None

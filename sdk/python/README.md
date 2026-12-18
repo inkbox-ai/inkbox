@@ -140,7 +140,9 @@ with Inkbox() as inkbox:
         print(run.state, run.duration_ms)
 ```
 
-Use an admin API key to list executions. Pass `before=page.next_before` if a cursor is present. The default `execution_mode` is `"persistent"`. Only select `"ephemeral"` when `ephemeral_available` is true and the owner has reviewed the switch. Include `"ephemeral_mcp_server_ids": []` in the update dictionary to clear selected connections. Third-party tools may grant additional access outside Inkbox.
+Use an admin API key to list executions. Pass `before=page.next_before` if a cursor is present. The default `execution_mode` is `"persistent"`. Review availability with the owner and compare selected events with `ephemeral_trigger_events` before switching to ephemeral execution. API key reads always return `false` for `ephemeral_available` and hide selected connections. Include `"ephemeral_mcp_server_ids": []` in the update dictionary to clear selected connections. Third-party tools may grant additional access outside Inkbox.
+
+The first page reports temporary compute usage over the last 24 hours in `temporary_vcpu_seconds_24h` (vCPU-seconds). An execution includes `mail_message_id` when you have access to its incoming email.
 
 Preview destinations with `ids.preview_execution_grant(handle, grant)`. A grant such as `{"contacts": [], "addresses": ["recipient@example.test"], "operations": ["send"]}` goes in the schedule fields under `execution_grant` or in the `execution_grant` keyword of `inbound.create_source` and `inbound.update_source`. Three empty lists clear correspondence access.
 
