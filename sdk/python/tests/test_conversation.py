@@ -78,9 +78,17 @@ def test_owner_inbox_binds_delivery_and_does_not_store_hints(tmp_path):
         for patch in ({"mode": "ephemeral"}, {"trigger_id": "other"}, {"activation_id": "other"}, {"facts": [{}]}):
             with pytest.raises(InboxError):
                 inbox.accept(dict(envelope, hosted_delivery=dict(metadata, conversation={**bundle, **patch})))
+        assert inbox.lookup_receipt(envelope) is None
+        assert inbox.claim() is None
         receipt = inbox.accept(envelope)
+        writes = inbox.db.total_changes
         changed = dict(bundle, scope_revision="other", history=[])
         retry = dict(envelope, hosted_delivery=dict(metadata, conversation=changed))
+        assert inbox.lookup_receipt(retry) == receipt
+        assert inbox.lookup_receipt(dict(envelope, data={"other": "projection"})) == receipt
+        with pytest.raises(InboxError):
+            inbox.lookup_receipt(dict(envelope, event_type="different"))
+        assert inbox.db.total_changes == writes
         assert inbox.accept(retry) == receipt
         for key in ("identity_id", "organization_id", "execution_id", "conversation_id", "channel"):
             with pytest.raises(InboxError):
@@ -94,6 +102,7 @@ def test_owner_inbox_binds_delivery_and_does_not_store_hints(tmp_path):
         assert claimed["hosted_delivery"]["conversation"] == validate_conversation(bundle)
         inbox.close()
         inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+        assert inbox.lookup_receipt(retry)["receipt_id"] == receipt["receipt_id"]
         assert inbox.accept(retry)["receipt_id"] == receipt["receipt_id"]
         assert inbox.claim() is None
     finally:

@@ -126,6 +126,15 @@ class ManagedInbox:
             raise
 
     def accept(self, envelope: dict) -> dict:
+        receipt = self._delivery(envelope, lookup=False)
+        assert receipt is not None
+        return receipt
+
+    def lookup_receipt(self, envelope: dict) -> dict | None:
+        """Look up a verified delivery without queuing it or updating its contents."""
+        return self._delivery(envelope, lookup=True)
+
+    def _delivery(self, envelope: dict, *, lookup: bool) -> dict | None:
         metadata = envelope.get('hosted_delivery')
         if (not isinstance(metadata, dict)
                 or set(metadata) - {'conversation'} != {'version', 'activation_id', 'event_id', 'starts_agent'}
@@ -169,6 +178,16 @@ class ManagedInbox:
                 **metadata, 'conversation': {key: value for key, value in binding.items() if key != 'scope_revision'},
             }}
             source_digest = hashlib.sha256(json.dumps(source, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        if lookup:
+            row = self.db.execute(
+                'SELECT receipt,state,digest,source_digest FROM deliveries WHERE activation=? AND event_id=?',
+                (self.activation_id, metadata['event_id']),
+            ).fetchone()
+            if row is None:
+                return None
+            if row[2] != digest and (not source_digest or row[3] != source_digest):
+                raise InboxError('Conflicting delivery content')
+            return self.receipt(metadata['event_id'], row[0], row[1])
         with self.transaction():
             self.db.execute("DELETE FROM deliveries WHERE (state='completed' OR settled_at IS NOT NULL) AND finished<?",
                             (time.time() - RECEIPT_RETENTION,))

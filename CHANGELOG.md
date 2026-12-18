@@ -4,6 +4,7 @@
 
 ### Added
 
+- Python delivery handlers can use `ManagedInbox.lookup_receipt` to recognize a verified retry without changing queued messages.
 - Python, TypeScript, Rust and the CLI support a three-minute idle timeout, execution mode, MCP connection selection and recent execution history for hosted agents. Omitted settings remain unchanged.
 - Hosting settings list supported ephemeral triggers. Execution results include 24-hour temporary compute usage on the first page and email IDs for messages you can access.
 - TypeScript integrations can use `AgentIdentity.refreshHostedConversation` to load current conversation context before processing a queued hosted event.
