@@ -359,6 +359,26 @@ class TestNumbersSenders:
         )
         assert number.sender_id == "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"
 
+    def test_check_availability_sends_sender_id_only_when_given(self, client, transport):
+        transport.get.return_value = {"country": "US", "area_code": "415", "available": False}
+
+        result = client._numbers.check_availability(
+            area_code="415", sender_id="3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"
+        )
+
+        transport.get.assert_called_once_with(
+            "/numbers/availability",
+            params={
+                "area_code": "415",
+                "country": "US",
+                "sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
+            },
+        )
+        assert result.available is False
+
+        client._numbers.check_availability(area_code="415")
+        assert transport.get.call_args.kwargs["params"] == {"area_code": "415", "country": "US"}
+
     def test_move_to_sender(self, client, transport):
         uid = "aaaa1111-0000-0000-0000-000000000001"
         transport.put.return_value = {

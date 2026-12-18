@@ -283,6 +283,47 @@ fn numbers_filter_provision_and_move_by_sender() {
 }
 
 #[test]
+fn check_availability_sends_sender_id_only_when_given() {
+    let server = MockServer::start();
+    let with_sender = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/phone/numbers/availability")
+            .query_param("area_code", "415")
+            .query_param("country", "US")
+            .query_param("sender_id", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71");
+        then.status(200)
+            .json_body(json!({"country": "US", "area_code": "415", "available": false}));
+    });
+    let without_sender = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/phone/numbers/availability")
+            .query_param("area_code", "212")
+            .matches(|request| {
+                request.query_params.as_ref().map_or(true, |params| {
+                    params.iter().all(|(key, _)| key != "sender_id")
+                })
+            });
+        then.status(200)
+            .json_body(json!({"country": "US", "area_code": "212", "available": true}));
+    });
+    let inkbox = client(&server);
+
+    let registered = inkbox
+        .phone_numbers()
+        .check_availability_with_sender("415", None, Some("3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"))
+        .unwrap();
+    let default = inkbox
+        .phone_numbers()
+        .check_availability_with_sender("212", None, None)
+        .unwrap();
+
+    with_sender.assert();
+    without_sender.assert();
+    assert!(!registered.available);
+    assert!(default.available);
+}
+
+#[test]
 fn older_number_responses_leave_sender_fields_empty() {
     let number: inkbox::phone::PhoneNumber =
         serde_json::from_value(phone_number(json!({}))).unwrap();

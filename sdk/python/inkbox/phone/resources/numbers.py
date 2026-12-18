@@ -113,6 +113,7 @@ class PhoneNumbersResource:
         *,
         area_code: str,
         country: str = "US",
+        sender_id: str | None = None,
     ) -> AreaCodeAvailability:
         """Check whether numbers are available in a specific 3-digit area code or mobile prefix.
 
@@ -120,14 +121,16 @@ class PhoneNumbersResource:
             area_code: 3-digit area code for ``US``/``CA`` (e.g. ``"415"``, ``"416"``)
                 or 3-digit mobile prefix for ``GB`` (``7xx``) / ``AU`` (``4xx``).
             country: ``"US"`` (default), ``"CA"``, ``"GB"``, or ``"AU"``.
+            sender_id: SMS sender the number would join; pass the same value you
+                will give ``provision``. Omit for the organization's default sender.
 
         Returns:
             Availability status for the requested area code or mobile prefix.
         """
-        data = self._http.get(
-            f"{_BASE}/availability",
-            params={"area_code": area_code, "country": country},
-        )
+        params: dict[str, str] = {"area_code": area_code, "country": country}
+        if sender_id is not None:
+            params["sender_id"] = sender_id
+        data = self._http.get(f"{_BASE}/availability", params=params)
         return AreaCodeAvailability._from_dict(data)
 
     def provision(

@@ -103,16 +103,20 @@ export class PhoneNumbersResource {
    *
    * @param options.areaCode - 3-digit area code (`US`/`CA`) or 3-digit mobile prefix (`7xx` for `GB`, `4xx` for `AU`).
    * @param options.country - `"US"` (default), `"CA"`, `"GB"`, or `"AU"`.
+   * @param options.senderId - SMS sender the number would join; pass the same value
+   *   you will give `provision`. Omit for the organization's default sender.
    */
   async checkAvailability(options: {
     areaCode: string;
     country?: string;
+    senderId?: string;
   }): Promise<AreaCodeAvailability> {
     const data = await this.http.get<RawAreaCodeAvailability>(
       `${BASE}/availability`,
       {
         area_code: options.areaCode,
         country: options.country ?? "US",
+        ...(options.senderId !== undefined ? { sender_id: options.senderId } : {}),
       },
     );
     return parseAreaCodeAvailability(data);

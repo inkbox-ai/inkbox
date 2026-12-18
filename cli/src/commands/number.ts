@@ -332,16 +332,21 @@ export function registerNumberCommands(program: Command): void {
     .description("Check availability for a 3-digit area code or mobile prefix")
     .requiredOption("--area-code <code>", "3-digit area code (US/CA) or 3-digit mobile prefix (7xx for GB, 4xx for AU)")
     .option("--country <country>", "Country: US (default), CA, GB, or AU", "US")
+    .option(
+      "--sender <sender-id>",
+      "SMS sender the number would join; pass the same one you will give 'number provision' (default: your default sender)",
+    )
     .action(
       withErrorHandler(async function (
         this: Command,
-        cmdOpts: { areaCode: string; country: string },
+        cmdOpts: { areaCode: string; country: string; sender?: string },
       ): Promise<void> {
         const opts = getGlobalOpts(this);
         const inkbox = createClient(opts);
         const res = await inkbox.phoneNumbers.checkAvailability({
           areaCode: cmdOpts.areaCode,
           country: cmdOpts.country,
+          ...(cmdOpts.sender !== undefined ? { senderId: cmdOpts.sender } : {}),
         });
         output(
           {

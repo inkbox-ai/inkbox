@@ -186,10 +186,29 @@ impl PhoneNumbersResource {
         area_code: &str,
         country: Option<&str>,
     ) -> Result<AreaCodeAvailability> {
-        let params: Vec<(&str, String)> = vec![
+        self.check_availability_with_sender(area_code, country, None)
+    }
+
+    /// Check availability for the SMS sender a new number would join.
+    ///
+    /// Takes the same arguments as
+    /// [`check_availability`](Self::check_availability) plus `sender_id`: pass
+    /// the value you will give
+    /// [`provision_with_sender`](Self::provision_with_sender). `None` uses the
+    /// organization's default sender and omits the parameter.
+    pub fn check_availability_with_sender(
+        &self,
+        area_code: &str,
+        country: Option<&str>,
+        sender_id: Option<&str>,
+    ) -> Result<AreaCodeAvailability> {
+        let mut params: Vec<(&str, String)> = vec![
             ("area_code", area_code.to_string()),
             ("country", country.unwrap_or("US").to_string()),
         ];
+        if let Some(sender_id) = sender_id {
+            params.push(("sender_id", sender_id.to_string()));
+        }
         let data = self.http.get(&format!("{BASE}/availability"), &params)?;
         Ok(serde_json::from_value(data)?)
     }
