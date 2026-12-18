@@ -457,13 +457,13 @@ export function registerNumberCommands(program: Command): void {
     .command("move-sender <id>")
     .description(
       "Move a US local number to another SMS sender (admin-only). A number that has been " +
-        "texting pauses for about 24 hours; calls are unaffected. Opt-ins and opt-outs stay with the old sender. " +
+        "texting pauses for about 24 hours, also when it moves from the shared sender to an approved one; calls are unaffected. Opt-ins and opt-outs stay with the old sender. " +
         "A number that is not yours, or is released, fails with 404 phone_number_not_found.",
     )
     .requiredOption("--sender <sender-id>", "Target sender ('inkbox' for the shared sender)")
     .option(
       "--acknowledge-sms-pause",
-      "Accept that a number that can text now stops until the target sender is approved",
+      "Accept that a number that can text now pauses: ~24h, or until the target sender is approved",
     )
     .action(
       withErrorHandler(async function (

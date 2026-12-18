@@ -309,7 +309,7 @@ impl PhoneNumbersResource {
     /// the old sender; nothing is copied to the new one.
     ///
     /// Set `acknowledge_sms_pause` to accept that a number that can text now
-    /// stops until the target sender is approved; without it that move is
+    /// pauses: about 24 hours, or until the target sender is approved; without it that move is
     /// refused with 409 `sms_pause_not_acknowledged`. Other refusals are 409
     /// `sms_sender_move_in_progress`, `sms_sender_full`,
     /// `sms_sender_incomplete` and `sms_sender_not_editable` (numbers other
