@@ -24,7 +24,8 @@ pub enum SenderNumberSelection {
     PhoneNumbers(Vec<String>),
     /// Every number on this sender.
     FromSender(String),
-    /// Only these phone number IDs among the numbers on this sender.
+    /// These phone number IDs, each of which must be on this sender; if any is
+    /// not, the request fails with 404 `phone_number_not_found` and none move.
     PhoneNumbersOnSender {
         phone_number_ids: Vec<String>,
         from_sender_id: String,

@@ -86,8 +86,10 @@ class SendersResource:
     ) -> list[SenderNumberMoveResult]:
         """Move several numbers to a sender, all or nothing. Requires an admin API key.
 
-        Pass ``phone_number_ids``, ``from_sender_id``, or both (only the named
-        numbers on that sender). Each number moves as with
+        Pass ``phone_number_ids``, ``from_sender_id``, or both. With both,
+        every listed number must be on ``from_sender_id``; if any is not, the
+        request fails with 404 ``phone_number_not_found`` and none move.
+        Each number moves as with
         ``inkbox.phone_numbers.move_to_sender``; if any cannot, the request
         fails and none move. A number that is not yours, or is released, is
         refused with 404 ``phone_number_not_found``.
@@ -95,7 +97,8 @@ class SendersResource:
         Args:
             sender_id: The target sender's ID, or ``"inkbox"``.
             phone_number_ids: The numbers to move.
-            from_sender_id: Move the numbers on this sender.
+            from_sender_id: Move the numbers on this sender; with
+                ``phone_number_ids``, the sender every listed number must be on.
             acknowledge_sms_pause: Accept that numbers that can text now
                 pause: about 24 hours while carriers switch them over, or until
                 the target sender is approved. Without it such a move is

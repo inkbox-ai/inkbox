@@ -111,7 +111,7 @@ export function registerSenderCommands(program: Command): void {
         "A number that is not yours, or is released, fails with 404 phone_number_not_found.",
     )
     .option("--numbers <ids>", "Phone number IDs to move (repeat or comma-separate)", collectIds)
-    .option("--from-sender <sender-id>", "Move the numbers on this sender (with --numbers, only those)")
+    .option("--from-sender <sender-id>", "Move the numbers on this sender; with --numbers, every listed number must be on it or nothing moves (404)")
     .option(
       "--acknowledge-sms-pause",
       "Accept that numbers that can text now pause: ~24h, or until the target sender is approved",

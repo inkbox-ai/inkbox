@@ -21,10 +21,14 @@ import {
 
 const BASE = "/compliance/senders";
 
-/** Pass `phoneNumberIds`, `fromSenderId`, or both (only the named numbers on that sender). */
+/**
+ * Pass `phoneNumberIds`, `fromSenderId`, or both. With both, every listed
+ * number must be on `fromSenderId`; if any is not, the request rejects with
+ * 404 `phone_number_not_found` and none move.
+ */
 export interface MoveNumbersToSenderOptions {
   phoneNumberIds?: string[];
-  /** Move the numbers on this sender. */
+  /** Move the numbers on this sender; with `phoneNumberIds`, the sender every listed number must be on. */
   fromSenderId?: string;
   /**
    * Accept that numbers that can text now pause: about 24 hours while
