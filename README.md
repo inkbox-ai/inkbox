@@ -20,11 +20,13 @@ Give your agents a computer to run on, with their own email, phone, iMessage, an
 
 ## Hosted execution modes
 
-Persistent execution is the default. Incoming work runs on the owner's computer with the agent's existing access. Where ephemeral execution is available, incoming work runs in temporary sessions scoped to a contact, group conversation, incoming task or saved grant. A task can receive a reply without authorizing a new task. A group reply can mention information from earlier messages in the same thread. Review the thread and its audience before sharing sensitive details.
+Persistent execution is the default. Incoming correspondence runs on the owner's computer with the agent's existing access. Where ephemeral execution is available, correspondence runs in temporary sessions scoped to a contact, group conversation or incoming task. A task can receive a reply without authorizing a new task. A group reply can mention information from earlier messages in the same thread. Review the thread and its audience before sharing sensitive details.
 
 Owner Chat, the terminal and saved files stay on the persistent computer in both modes. Its idle timeout defaults to 60 seconds and can be set to 180 seconds. Temporary files can be shared across overlapping runs in the same temporary session and disappear when that session ends. Warm time is billable for up to three idle minutes. A session may end sooner.
 
-Read the current configuration and check availability before switching. Review schedules, inbound sources and MCP connections first. Switching back to persistent execution gives incoming work access to the owner's workspace. Review paused work before reauthorizing it. Submit the generation you read and only the fields you intend to change.
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. You can still ask the agent to manage schedules in your own Chat. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+
+Read the current configuration and review availability and MCP connections before switching. Switching back to persistent execution gives incoming correspondence access to the owner's workspace. Submit the generation you read and only the fields you intend to change.
 
 Contact isolation applies to Inkbox data. Third-party MCP connections may give access to other data and actions. Only select connections you trust. Keep secrets and private correspondence out of reusable instructions.
 

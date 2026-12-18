@@ -14,7 +14,6 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
 from urllib.parse import quote
 
-from inkbox.execution import ExecutionGrant, validate_grant
 from inkbox.webhooks import InboundWebhookRequest
 
 if TYPE_CHECKING:
@@ -94,14 +93,11 @@ class InboundSource:
     handler: InboundHandler
     created_at: str
     updated_at: str
-    execution_grant: ExecutionGrant | None = None
-    resolved_addresses: list[str] | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> InboundSource:
         return cls(
             id=d["id"], name=d["name"], url=d["url"], signature=d.get("signature"),
-            execution_grant=d.get("execution_grant"), resolved_addresses=d.get("resolved_addresses"),
             handler=d["handler"], created_at=d["created_at"], updated_at=d["updated_at"],
         )
 
@@ -152,12 +148,8 @@ class InboundResource:
         name: str,
         handler: InboundHandler,
         signature: InboundSignatureInput | None = None,
-        execution_grant: ExecutionGrant | None = None,
     ) -> InboundSource:
-        body: dict[str, Any] = {"name": name, "signature": signature, "handler": handler}
-        if execution_grant is not None:
-            validate_grant(execution_grant)
-            body["execution_grant"] = execution_grant
+        body = {"name": name, "signature": signature, "handler": handler}
         return InboundSource._from_dict(self._http.post(self._path(handle), json=body))
 
     def list_sources(self, handle: str) -> list[InboundSource]:
@@ -175,13 +167,9 @@ class InboundResource:
         name: str | None = None,
         handler: InboundHandler | None = None,
         signature: InboundSignatureInput | None | Literal[False] = False,
-        execution_grant: ExecutionGrant | None = None,
     ) -> InboundSource:
         """Update a source. Omitted fields are unchanged; ``signature=None`` removes verification."""
         body: dict[str, Any] = {}
-        if execution_grant is not None:
-            validate_grant(execution_grant)
-            body["execution_grant"] = execution_grant
         if name is not None:
             body["name"] = name
         if handler is not None:

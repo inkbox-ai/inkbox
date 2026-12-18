@@ -2,7 +2,7 @@ import { registerWorkspaceCommands } from "./workspace.js";
 import { readFile } from "node:fs/promises";
 import { Command, Option } from "commander";
 import { InkboxAPIError, type Inkbox } from "@inkbox/sdk";
-import type { ExecutionGrant, ExecutionMode, HostingHarness, HostingModel, HostingPorts, HostingPortsUpdate, HostingUpdate } from "@inkbox/sdk";
+import type { ExecutionMode, HostingHarness, HostingModel, HostingPorts, HostingPortsUpdate, HostingUpdate } from "@inkbox/sdk";
 import { createClient, getGlobalOpts } from "../client.js";
 import { output } from "../output.js";
 import { withErrorHandler } from "../errors.js";
@@ -34,15 +34,6 @@ export function registerHostingCommands(identity: Command): void {
       }
       if (page.nextBefore) output({nextBefore: page.nextBefore}, {json: false});
     }));
-  hosting.command("preview-grant <handle>")
-    .description("Preview destinations to review and pass as reviewed_addresses when saving a grant")
-    .requiredOption("--execution-grant <json>", "JSON object with contacts, addresses and operations")
-    .action(withErrorHandler(async function (this: Command, handle: string, options: {executionGrant: string}) {
-      const global = getGlobalOpts(this);
-      const grant: ExecutionGrant = JSON.parse(options.executionGrant);
-      const addresses = await createClient(global).identities.previewExecutionGrant(handle, grant);
-      output({addresses}, {json: !!global.json});
-    }));
   hosting.command("deliveries <handle>")
     .description("List event handoffs; accepted does not mean replied")
     .option("--before <id>", "Read older deliveries before this ID")
@@ -64,7 +55,7 @@ export function registerHostingCommands(identity: Command): void {
     .addOption(new Option("--size <size>", "Legacy size label; it does not set the allocation (use --shape)").choices(["medium"]))
     .option("--shape <id>", "Initial CPU/RAM allocation from computers shapes")
     .option("--reset-instructions", "Restore default hosted-agent instructions")
-    .addOption(new Option("--execution-mode <mode>", "Where incoming work runs").choices(["persistent", "ephemeral"]))
+    .addOption(new Option("--execution-mode <mode>", "Where incoming correspondence runs. Schedules and Inbound handlers always use full owner permissions.").choices(["persistent", "ephemeral"]))
     .option("--ephemeral-mcp-server-ids <ids>", "Comma-separated MCP server IDs for temporary runs. Empty clears access. External tools retain their own permissions.")
     .option("--idle-stop", "Enable idle shutdown")
     .option("--always-on", "Keep the agent running instead of stopping when idle")

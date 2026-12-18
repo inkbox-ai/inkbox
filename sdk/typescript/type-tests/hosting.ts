@@ -1,9 +1,5 @@
 // sdk/typescript/type-tests/hosting.ts
-import type { ExecutionGrant, HostingModel, HostingUpdate, ScheduleHistory, HostedWorkspace } from "../dist/index.js";
-
-const grant: ExecutionGrant = {contacts: ["example"], addresses: [], operations: ["send"]};
-const reviewed: ExecutionGrant = {...grant, reviewed_addresses: ["recipient@example.test"]};
-void reviewed;
+import type { HostingModel, HostingUpdate, ScheduleHistory, HostedWorkspace } from "../dist/index.js";
 
 const model: HostingModel = "gpt-6.1-terra";
 const update: HostingUpdate = {expectedGeneration: 1, defaultModel: model, tier: "medium", idleTimeoutSeconds: 60};

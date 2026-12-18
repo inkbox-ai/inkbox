@@ -193,9 +193,7 @@ Use an admin API key to list executions. Pass `{ before: page.nextBefore }` if a
 
 The first page reports temporary compute usage over the last 24 hours in `temporaryVcpuSeconds24h` (vCPU-seconds). An execution includes `mailMessageId` when you have access to its incoming email.
 
-Preview destinations with `await ids.previewExecutionGrant(handle, grant)`. A grant such as `{ contacts: [], addresses: ["recipient@example.test"], operations: ["send"] }` goes in the schedule fields under `execution_grant` or in the `executionGrant` option of `inbound.createSource` and `inbound.updateSource`. Three empty lists clear correspondence access.
-
-To check destinations when saving, review the preview and include the exact list it returned as `reviewed_addresses` in the grant, even if the list is empty. If the destinations change, the API rejects the save with HTTP 409. Preview the original selection again and review the new list before retrying.
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
 
 For hosted integrations, import `prepareConversation` from `@inkbox/sdk/conversation`. Use only a verified delivery whose event, activation, identity and execution match the current turn. Pass its `hosted_delivery.conversation` with `{ knownIds: [[messageId, revision]], budget }` from the active session. Supply `history` in order as prior correspondence, use `temporary` only for this request and submit the live event once. Keep temporary notes out of logs, transcripts and summaries. The helper counts compact JSON bytes as a conservative token bound, up to 8,000 bytes and 30 prior messages.
 

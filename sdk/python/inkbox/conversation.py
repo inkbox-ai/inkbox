@@ -53,22 +53,6 @@ class HostedDelivery(TypedDict):
     conversation: NotRequired[ConversationBundle]
 
 
-class ScheduleFiredData(TypedDict):
-    schedule_id: str
-    occurrence_id: str
-    name: str
-    prompt: str
-    intended_due_at: str
-
-
-class ScheduleFiredEvent(TypedDict):
-    id: str
-    event_type: Literal["schedule.fired"]
-    timestamp: str
-    data: ScheduleFiredData
-    hosted_delivery: HostedDelivery
-
-
 class PreparedConversation(TypedDict):
     session_key: str
     history: list[ConversationMessage]

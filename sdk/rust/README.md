@@ -45,9 +45,7 @@ Execution defaults to `ExecutionMode::Persistent`. Review availability with the 
 
 The first page reports temporary compute usage over the last 24 hours in `temporary_vcpu_seconds_24h` (vCPU-seconds). An execution includes `mail_message_id` when you have access to its incoming email.
 
-Use `inkbox::identities::ExecutionGrant` with `preview_execution_grant`, `inbound().create_source_with_grant` or `InboundSourceUpdate::execution_grant`. In schedule fields, pass `"execution_grant": {"contacts": [], "addresses": ["recipient@example.test"], "operations": ["send"]}`. Three empty lists clear correspondence access.
-
-Review the destinations returned by `preview_execution_grant`. To check them when saving, set `grant.reviewed_addresses = Some(addresses)` with that exact list. If the destinations change, the API rejects the save with HTTP 409. Preview the original selection again and review the new list before retrying.
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
 
 To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
 

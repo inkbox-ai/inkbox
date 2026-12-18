@@ -31,7 +31,6 @@ import {
   vaultSecretIdsToWire,
 } from "../types.js";
 
-import { validateGrant, type ExecutionGrant } from "../../execution.js";
 import {
   parseHosting, parseHostingDelivery, hostingUpdateBody, parseHostingPorts, hostingPortsUpdateBody,
   type HostingExecutionPage, type RawHostingExecution, type HostingDelivery, type HostingConfiguration,
@@ -40,14 +39,6 @@ import {
 
 export class IdentitiesResource {
   workspace(handle:string):HostedWorkspace {return new HostedWorkspace(this.http,handle);}
-  /** Resolve selected destinations before saving a schedule or inbound source. */
-  async previewExecutionGrant(handle: string, grant: ExecutionGrant): Promise<string[]> {
-    validateGrant(grant);
-    const data = await this.http.post<{addresses: string[]}>(
-      `/${encodeURIComponent(handle)}/hosting/execution-grant-preview`, grant,
-    );
-    return data.addresses;
-  }
 
   async listHostingExecutions(
     handle: string, { limit = 20, before }: { limit?: number; before?: string } = {},

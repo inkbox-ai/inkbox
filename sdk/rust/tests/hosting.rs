@@ -398,9 +398,9 @@ fn create_hosted_sends_mailbox_options() {
 }
 
 #[test]
-fn execution_mode_and_grants_round_trip() {
+fn execution_mode_round_trip() {
     use httpmock::prelude::*;
-    use inkbox::identities::{ExecutionGrant, ExecutionMode, ExecutionOperation};
+    use inkbox::identities::ExecutionMode;
     let server = MockServer::start();
     let hosting = server.mock(|when, then| {
         when.method(PUT).path("/api/v1/identities/example/hosting").json_body(json!({
@@ -421,13 +421,6 @@ fn execution_mode_and_grants_round_trip() {
             "id":"example", "state":"completed", "trigger":"message", "created_at":"2026-01-01T00:00:00Z",
             "duration_ms":21, "queue_ms":0, "tools":[{"name":"lookup","status":"ok"}]
         }], "next_before":"next"}));
-    });
-    let preview = server.mock(|when, then| {
-        when.method(POST)
-            .path("/api/v1/identities/example/hosting/execution-grant-preview")
-            .json_body(json!({"contacts":["example"],"addresses":[],"operations":["read"]}));
-        then.status(200)
-            .json_body(json!({"addresses":["example@example.test"]}));
     });
     let client = inkbox::Inkbox::builder("synthetic-admin-key")
         .base_url(server.base_url())
@@ -461,25 +454,7 @@ fn execution_mode_and_grants_round_trip() {
     assert_eq!(page.items[0].tools[0].status, "ok");
     assert_eq!(page.temporary_vcpu_seconds_24h, None);
     assert_eq!(page.items[0].mail_message_id, None);
-    let mut grant = ExecutionGrant {
-        contacts: vec!["example".into()],
-        addresses: vec![],
-        operations: vec![ExecutionOperation::Read],
-        reviewed_addresses: None,
-    };
-    assert_eq!(
-        client
-            .identities()
-            .preview_execution_grant("example", &grant)
-            .unwrap(),
-        vec!["example@example.test"]
-    );
-    grant.operations.clear();
-    assert!(client
-        .identities()
-        .preview_execution_grant("example", &grant)
-        .is_err());
-    for mock in [hosting, recent, preview] {
+    for mock in [hosting, recent] {
         mock.assert_hits(1);
     }
 }

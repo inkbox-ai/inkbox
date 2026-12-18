@@ -55,24 +55,6 @@ impl IdentitiesResource {
         )?)?)
     }
 
-    pub fn preview_execution_grant(
-        &self,
-        handle: &str,
-        grant: &crate::identities::ExecutionGrant,
-    ) -> Result<Vec<String>> {
-        #[derive(serde::Deserialize)]
-        struct Preview {
-            addresses: Vec<String>,
-        }
-        grant.validate()?;
-        let preview: Preview = serde_json::from_value(self.http.post(
-            &format!("/{}/hosting/execution-grant-preview", path_segment(handle)),
-            Some(grant),
-            crate::http::NO_QUERY,
-        )?)?;
-        Ok(preview.addresses)
-    }
-
     pub fn list_hosting_deliveries(
         &self,
         handle: &str,

@@ -371,7 +371,8 @@ export function registerWorkspaceCommands(hosting: Command): void {
     );
   workspace
     .command("create-schedule <handle>")
-    .requiredOption("--fields <json>", "Schedule fields, including execution_grant with optional reviewed_addresses from preview-grant")
+    .description("Scheduled runs use the persistent computer with full owner permissions, even in Ephemeral mode")
+    .requiredOption("--fields <json>")
     .requiredOption("--idempotency-key <key>")
     .action(
       withErrorHandler(async function (
@@ -390,8 +391,9 @@ export function registerWorkspaceCommands(hosting: Command): void {
     );
   workspace
     .command("update-schedule <handle> <id>")
+    .description("Scheduled runs use the persistent computer with full owner permissions, even in Ephemeral mode")
     .requiredOption("--expected-revision <revision>")
-    .requiredOption("--fields <json>", "Schedule fields, including execution_grant with optional reviewed_addresses from preview-grant")
+    .requiredOption("--fields <json>")
     .requiredOption("--idempotency-key <key>")
     .action(
       withErrorHandler(async function (

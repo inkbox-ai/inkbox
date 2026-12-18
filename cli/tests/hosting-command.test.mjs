@@ -367,8 +367,7 @@ test("execution output includes first-page usage and the visible message ID", as
   }], next_before: null, temporary_vcpu_seconds_24h: 0}));
 });
 
-test("recent executions, grant preview and schedule fields use distinct paths", async () => {
-  const grant = {contacts: [], addresses: ["example@example.test"], operations: ["send"]};
+test("recent executions validate and forward the cursor", async () => {
   await withApi(async (run, requests) => {
     assert.ok((await run(["executions", "example", "--limit", "0"])).error);
     assert.ok((await run(["executions", "example", "--before", "bad"])).error);
@@ -376,38 +375,26 @@ test("recent executions, grant preview and schedule fields use distinct paths", 
     assert.ifError(result.error);
     assert.equal(requests[0].path, "/api/v1/identities/example/hosting/executions?limit=4&before=00000000-0000-4000-8000-000000000001");
     assert.equal(JSON.parse(result.stdout).nextBefore, "next");
-    const preview = await run(["preview-grant", "example", "--execution-grant", JSON.stringify(grant)]);
-    assert.ifError(preview.error);
-    assert.deepEqual(requests[1].body, grant);
-    assert.deepEqual(JSON.parse(preview.stdout).addresses, grant.addresses);
-    const reviewed = {...grant, reviewed_addresses: JSON.parse(preview.stdout).addresses};
-    const schedule = await run(["workspace", "update-schedule", "example", "job", "--expected-revision", "1",
-      "--fields", JSON.stringify({execution_grant: reviewed}), "--idempotency-key", "example"]);
-    assert.ifError(schedule.error);
-    assert.deepEqual(requests[2].body, {expected_revision: 1, fields: {execution_grant: reviewed}});
   }, req => {
-    if (req.url.includes("/hosting/executions")) {
-      assert.equal(req.method, "GET");
-      assert.equal(req.headers["x-api-key"], "test-key");
-    }
-    return req.url.endsWith("execution-grant-preview") ? {addresses: grant.addresses} : {items: [], next_before: "next"};
+    assert.equal(req.method, "GET");
+    assert.equal(req.headers["x-api-key"], "test-key");
+    return {items: [], next_before: "next"};
   });
 });
 
-test("schedule grant conflicts require a fresh review", async () => {
-  const detail = "Contact destinations changed. Review them again before saving.";
+test("owner schedules send the specified task and preserve it on a timing-only edit", async () => {
   await withApi(async (run, requests) => {
-    const grant = {contacts: ["contact"], addresses: [], operations: ["read"], reviewed_addresses: []};
-    const create = execution_grant => run(["workspace", "create-schedule", "example",
-      "--fields", JSON.stringify({execution_grant}), "--idempotency-key", "create"]);
-    assert.ok((await create({...grant, reviewed_addresses: [""]})).error);
-    assert.equal(requests.length, 0);
-    const result = await create(grant);
-    assert.ok(result.error);
-    const error = JSON.parse(result.stderr).error;
-    assert.equal(error.statusCode, 409);
-    assert.equal(error.detail, detail);
-    assert.equal(requests.length, 1);
-    assert.deepEqual(requests[0].body.fields.execution_grant, grant);
-  }, () => ({status: 409, body: {detail}}));
+    const fields = {name: "Digest", task: {kind: "prompt", prompt: "Summarize the inbox"},
+      timing: {kind: "interval", seconds: 3600}};
+    const edit = {timing: {kind: "interval", seconds: 7200}};
+    assert.ifError((await run(["workspace", "create-schedule", "example", "--fields", JSON.stringify(fields),
+      "--idempotency-key", "create"])).error);
+    assert.ifError((await run(["workspace", "update-schedule", "example", "job", "--expected-revision", "1",
+      "--fields", JSON.stringify(edit), "--idempotency-key", "edit"])).error);
+    const path = "/api/v1/identities/example/hosting/workspace/schedules";
+    assert.deepEqual(requests, [
+      {method: "POST", path, body: {expected_revision: 0, fields}},
+      {method: "PUT", path: path + "/job", body: {expected_revision: 1, fields: edit}},
+    ]);
+  });
 });

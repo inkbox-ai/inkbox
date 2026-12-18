@@ -15,7 +15,7 @@ from uuid import UUID
 
 from inkbox.whatsapp import WhatsAppChannelStatus
 from inkbox.exceptions import InkboxAPIError
-from inkbox.execution import ExecutionGrant, validate_grant, validate_ids
+from inkbox.execution import validate_ids
 from inkbox.identities.hosting import (
     HostingConfiguration, HostingDelivery, HostingExecution, HostingExecutionPage,
     HostingPorts, HostingPortsUpdate, HostingUpdate,
@@ -83,12 +83,6 @@ class IdentitiesResource:
     def rotate_hosting_port_token(self, agent_handle: str, port: int) -> HostingPorts:
         """Issue a new access token for a port; the previous token stops working."""
         return HostingPorts.from_dict(self._http.post(f"/{quote(agent_handle, safe='')}/hosting/ports/{int(port)}/token", json={}))
-
-    def preview_execution_grant(self, agent_handle: str, grant: ExecutionGrant) -> list[str]:
-        """Resolve selected destinations before saving a schedule or inbound source."""
-        validate_grant(grant)
-        data = self._http.post(f"/{quote(agent_handle, safe='')}/hosting/execution-grant-preview", json=grant)
-        return data["addresses"]
 
     def list_hosting_executions(
         self, agent_handle: str, *, limit: int = 20, before: str | None = None

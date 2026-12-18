@@ -108,22 +108,7 @@ Use an admin API key to list executions. Pass `--before` with the returned `next
 
 The first page reports temporary compute usage over the last 24 hours in `temporaryVcpuSeconds24h` (vCPU-seconds). An execution includes `mailMessageId` when you have access to its incoming email.
 
-Preview destinations before granting correspondence access to an inbound source or schedule.
-
-```bash
-grant='{"contacts":[],"addresses":["recipient@example.test"],"operations":["send"]}'
-inkbox identity hosting preview-grant my-agent --execution-grant "$grant"
-```
-
-Use the same `--execution-grant` option on `inkbox inbound create` or `inkbox inbound update`. For schedules, include `execution_grant` in `--fields`. Select `read`, `send` or both. Three empty lists clear correspondence access.
-
-To check destinations when saving, review the preview and copy its entire `addresses` array into the grant’s optional `reviewed_addresses` field. Keep the original `contacts`, `addresses` and `operations`. This example assumes the preview returned only `recipient@example.test`.
-
-```json
-{"contacts":[],"addresses":["recipient@example.test"],"operations":["send"],"reviewed_addresses":["recipient@example.test"]}
-```
-
-If the destinations change, the API rejects the save with HTTP 409. Preview the original selection again and review the new list before retrying.
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
 
 To run a command on a separate [sandbox](https://inkbox.ai/docs/capabilities/computers), set `SANDBOX_ID` to the ID of a running sandbox from `inkbox computer list`:
 

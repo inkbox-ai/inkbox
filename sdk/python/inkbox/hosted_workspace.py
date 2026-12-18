@@ -2,7 +2,6 @@
 
 from typing import Any, Literal, NotRequired, TypedDict
 from urllib.parse import quote
-from inkbox.execution import validate_grant
 from inkbox._http import HttpTransport
 from inkbox.imessage.types import _validate_idempotency_key
 
@@ -409,8 +408,6 @@ class HostedWorkspace:
     def create_schedule(
         self, fields: dict[str, Any], *, idempotency_key: str
     ) -> dict[str, Any]:
-        if "execution_grant" in fields:
-            validate_grant(fields["execution_grant"])
         return self._http.post(
             self._base + "/workspace/schedules",
             json={"expected_revision": 0, "fields": fields},
@@ -425,8 +422,6 @@ class HostedWorkspace:
         *,
         idempotency_key: str,
     ) -> dict[str, Any]:
-        if "execution_grant" in fields:
-            validate_grant(fields["execution_grant"])
         return self._http.put(
             self._base + "/workspace/schedules/" + quote(schedule_id, safe=""),
             json={"expected_revision": expected_revision, "fields": fields},

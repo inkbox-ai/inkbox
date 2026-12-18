@@ -569,7 +569,6 @@ from .whatsapp import WhatsAppGroupConnection
 
 from inkbox.hosted_workspace import HostedWorkspace, ChatConversation, ChatTurn, ChatEvent, ChatEventPage, ChatCapabilities, ChatText, ChatFileReference
 
-from inkbox.execution import ExecutionGrant
 from inkbox.inbound import (
     InboundResource,
     InboundSource,
@@ -1116,7 +1115,6 @@ __all__ = [
     "WebhookSubscriptionStatus",
     # Inbound
     "InboundResource",
-    "ExecutionGrant",
     "InboundSource",
     "InboundEvent",
     "InboundEventPage",

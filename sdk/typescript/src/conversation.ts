@@ -44,20 +44,6 @@ export interface HostedDelivery {
   conversation?: ConversationBundle;
 }
 
-export interface ScheduleFiredEvent {
-  id: string;
-  event_type: "schedule.fired";
-  timestamp: string;
-  data: {
-    schedule_id: string;
-    occurrence_id: string;
-    name: string;
-    prompt: string;
-    intended_due_at: string;
-  };
-  hosted_delivery: HostedDelivery;
-}
-
 export interface PreparedConversation {
   session_key: string;
   history: ConversationMessage[];

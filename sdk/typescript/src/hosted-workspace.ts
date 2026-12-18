@@ -1,4 +1,3 @@
-import { validateGrant, type ExecutionGrant } from "./execution.js";
 import { HttpTransport, validateIdempotencyKey } from "./_http.js";
 export interface ChatCapabilities {
   permission_mode_selection?: boolean;
@@ -181,7 +180,6 @@ export type ScheduleTiming =
   | { kind: "interval"; seconds: number; timezone?: string }
   | { kind: "cron"; expression: string; timezone?: string };
 export interface ScheduleFields {
-  execution_grant?: ExecutionGrant;
   name?: string;
   task?:
     | { kind: "prompt"; prompt: string }
@@ -193,8 +191,6 @@ export interface ScheduleFields {
 }
 /** Effective controller state is independent of native synchronization. */
 export interface ScheduleControlStatus {
-  execution_grant?: ExecutionGrant;
-  resolved_addresses?: string[];
   controller_effective_state?: "enabled" | "paused" | "deleted";
   native_sync_status?: "deferred" | "pending" | "synchronized";
 }
@@ -445,7 +441,6 @@ export class HostedWorkspace {
     fields: ScheduleFields,
     key: string,
   ): Promise<ScheduleReceipt> {
-    if (fields.execution_grant !== undefined) validateGrant(fields.execution_grant);
     return this.http.post(
       `${this.base}/workspace/schedules`,
       { expected_revision: 0, fields },
@@ -458,7 +453,6 @@ export class HostedWorkspace {
     fields: ScheduleFields,
     key: string,
   ): Promise<ScheduleReceipt> {
-    if (fields.execution_grant !== undefined) validateGrant(fields.execution_grant);
     return this.http.put(
       `${this.base}/workspace/schedules/${enc(schedule)}`,
       { expected_revision: expectedRevision, fields },
