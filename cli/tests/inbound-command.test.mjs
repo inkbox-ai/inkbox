@@ -20,13 +20,17 @@ const event = {
   last_error: null, signature_verified: true, content_type: "application/json", size_bytes: 2,
 };
 
-async function withApi(action) {
+async function withApi(action, conflictDetail) {
   const requests = [];
   const server = http.createServer(async (req, res) => {
     const chunks = [];
     for await (const chunk of req) chunks.push(chunk);
     const path = req.url;
     requests.push({method: req.method, path, body: chunks.length ? JSON.parse(Buffer.concat(chunks)) : null});
+    if (conflictDetail) {
+      res.writeHead(409, {"content-type": "application/json"});
+      return res.end(JSON.stringify({detail: conflictDetail}));
+    }
     if (req.method === "DELETE") { res.writeHead(204); return res.end(); }
     const body = path.includes("/events?") || path.endsWith("/events") ? {events: [event], next_cursor: "next"}
       : path.includes("/events/") ? event
@@ -144,15 +148,32 @@ test("check-signature sends a sample with settings or a saved source", async () 
 
 test("inbound grants require explicit destinations and operations, or three empty lists", async () => {
   await withApi(async (run, requests) => {
-    const grant = {contacts: ["contact"], addresses: [], operations: ["read"]};
+    const grant = {contacts: ["contact"], addresses: [], operations: ["read"], reviewed_addresses: ["recipient@example.test"]};
     const clear = {contacts: [], addresses: [], operations: []};
     assert.equal((await run(["create", "agent", "--name", "job", "--execution-grant", JSON.stringify(grant)])).code, 0);
     assert.deepEqual(requests[0].body.execution_grant, grant);
     assert.equal((await run(["update", "agent", "src", "--execution-grant", JSON.stringify(clear)])).code, 0);
     assert.deepEqual(requests[1].body, {execution_grant: clear});
-    for (const bad of [{}, {...grant, operations: []}, {...grant, operations: ["other"]}]) {
+    const reviewed = {...grant, reviewed_addresses: []};
+    assert.equal((await run(["update", "agent", "src", "--execution-grant", JSON.stringify(reviewed)])).code, 0);
+    assert.deepEqual(requests[2].body, {execution_grant: reviewed});
+    for (const bad of [{}, {...grant, operations: []}, {...grant, operations: ["other"]}, {...grant, reviewed_addresses: [""]}]) {
       assert.notEqual((await run(["update", "agent", "src", "--execution-grant", JSON.stringify(bad)])).code, 0);
     }
-    assert.equal(requests.length, 2);
+    assert.equal(requests.length, 3);
   });
+});
+
+test("inbound updates report changed destinations without retrying", async () => {
+  const detail = "Contact destinations changed. Review them again before saving.";
+  await withApi(async (run, requests) => {
+    const grant = {contacts: ["contact"], addresses: [], operations: ["read"], reviewed_addresses: ["recipient@example.test"]};
+    const result = await run(["update", "agent", "src", "--execution-grant", JSON.stringify(grant)]);
+    assert.notEqual(result.code, 0);
+    const error = JSON.parse(result.stderr).error;
+    assert.equal(error.statusCode, 409);
+    assert.equal(error.detail, detail);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(requests[0].body, {execution_grant: grant});
+  }, detail);
 });

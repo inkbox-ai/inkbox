@@ -1,12 +1,13 @@
 """Correspondence permissions for schedules and inbound sources."""
 import re
-from typing import Any, Literal, TypedDict
+from typing import Any, Literal, NotRequired, TypedDict
 
 
 class ExecutionGrant(TypedDict):
     contacts: list[str]
     addresses: list[str]
     operations: list[Literal["read", "send"]]
+    reviewed_addresses: NotRequired[list[str] | None]
 
 
 def validate_ids(values: Any) -> None:
@@ -18,10 +19,15 @@ def validate_ids(values: Any) -> None:
 
 
 def validate_grant(grant: Any) -> None:
-    if not isinstance(grant, dict) or set(grant) != {"contacts", "addresses", "operations"}:
+    if not isinstance(grant, dict) or set(grant) - {"reviewed_addresses"} != {"contacts", "addresses", "operations"}:
         raise ValueError("Expected contacts, addresses and operations")
-    for values in grant.values():
-        validate_ids(values)
+    for key in ("contacts", "addresses", "operations"):
+        validate_ids(grant[key])
+    reviewed = grant.get("reviewed_addresses")
+    if reviewed is not None:
+        validate_ids(reviewed)
+        if len(reviewed) > 500 or any(len(address) > 320 for address in reviewed):
+            raise ValueError("Expected at most 500 reviewed addresses of up to 320 characters each")
     if (any(op not in ("read", "send") for op in grant["operations"])
             or bool(grant["operations"]) != bool(grant["contacts"] or grant["addresses"])):
         raise ValueError("Select destinations and read or send operations, or leave all lists empty")

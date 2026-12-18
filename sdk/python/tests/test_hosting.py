@@ -1,4 +1,4 @@
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from inkbox.identities.resources.identities import IdentitiesResource
 
 
@@ -194,3 +194,18 @@ def test_execution_settings_and_recent_executions():
     assert page.items[0].tools == [{"name": "lookup", "status": "ok"}]
     assert page.next_before == "next" and page.items[0].queue_ms == 0
     http.get.assert_called_with("/%40example%2Fone/hosting/executions", params={"limit": 20, "before": "00000000-0000-4000-8000-000000000001"})
+
+
+def test_recent_executions_forward_admin_key():
+    import httpx
+    from inkbox import Inkbox
+
+    def respond(request):
+        assert request.method == "GET"
+        assert request.url.path == "/api/v1/identities/example/hosting/executions"
+        assert request.headers["X-API-Key"] == "synthetic-admin-key"
+        return httpx.Response(200, json={"items": [], "next_before": None})
+
+    with patch("inkbox._http.httpx.HTTPTransport", return_value=httpx.MockTransport(respond)):
+        with Inkbox(api_key="synthetic-admin-key", base_url="https://example.test") as client:
+            assert client.identities.list_hosting_executions("example").items == []

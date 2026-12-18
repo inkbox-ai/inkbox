@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { Inkbox } from "../src/index.js";
 import { IdentitiesResource } from "../src/identities/resources/identities.js";
 import type { HttpTransport } from "../src/_http.js";
 import { ComputersResource } from "../src/computers.js";
@@ -163,4 +164,18 @@ it("preserves old defaults, validates execution settings and reads recent execut
   expect(page.items[0].queueMs).toBe(0);
   expect(page.items[0].tools).toEqual([{name: "lookup", status: "ok"}]);
   expect(http.get).toHaveBeenCalledWith("/%40example%2Fone/hosting/executions", {limit: 20, before: "00000000-0000-4000-8000-000000000001"});
+});
+
+it("forwards the admin key when reading recent executions", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({items: [], next_before: null}));
+  try {
+    const client = new Inkbox({apiKey: "synthetic-admin-key", baseUrl: "https://example.test"});
+    expect((await client.identities.listHostingExecutions("example")).items).toEqual([]);
+    const [url, init] = fetch.mock.calls[0];
+    expect(String(url)).toBe("https://example.test/api/v1/identities/example/hosting/executions?limit=20");
+    expect(init?.method).toBe("GET");
+    expect(new Headers(init?.headers).get("X-API-Key")).toBe("synthetic-admin-key");
+  } finally {
+    fetch.mockRestore();
+  }
 });

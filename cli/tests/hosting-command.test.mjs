@@ -361,9 +361,34 @@ test("recent executions, grant preview and schedule fields use distinct paths", 
     assert.ifError(preview.error);
     assert.deepEqual(requests[1].body, grant);
     assert.deepEqual(JSON.parse(preview.stdout).addresses, grant.addresses);
+    const reviewed = {...grant, reviewed_addresses: JSON.parse(preview.stdout).addresses};
     const schedule = await run(["workspace", "update-schedule", "example", "job", "--expected-revision", "1",
-      "--fields", JSON.stringify({execution_grant: grant}), "--idempotency-key", "example"]);
+      "--fields", JSON.stringify({execution_grant: reviewed}), "--idempotency-key", "example"]);
     assert.ifError(schedule.error);
-    assert.deepEqual(requests[2].body, {expected_revision: 1, fields: {execution_grant: grant}});
-  }, req => req.url.endsWith("execution-grant-preview") ? {addresses: grant.addresses} : {items: [], next_before: "next"});
+    assert.deepEqual(requests[2].body, {expected_revision: 1, fields: {execution_grant: reviewed}});
+  }, req => {
+    if (req.url.includes("/hosting/executions")) {
+      assert.equal(req.method, "GET");
+      assert.equal(req.headers["x-api-key"], "test-key");
+    }
+    return req.url.endsWith("execution-grant-preview") ? {addresses: grant.addresses} : {items: [], next_before: "next"};
+  });
+});
+
+test("schedule grant conflicts require a fresh review", async () => {
+  const detail = "Contact destinations changed. Review them again before saving.";
+  await withApi(async (run, requests) => {
+    const grant = {contacts: ["contact"], addresses: [], operations: ["read"], reviewed_addresses: []};
+    const create = execution_grant => run(["workspace", "create-schedule", "example",
+      "--fields", JSON.stringify({execution_grant}), "--idempotency-key", "create"]);
+    assert.ok((await create({...grant, reviewed_addresses: [""]})).error);
+    assert.equal(requests.length, 0);
+    const result = await create(grant);
+    assert.ok(result.error);
+    const error = JSON.parse(result.stderr).error;
+    assert.equal(error.statusCode, 409);
+    assert.equal(error.detail, detail);
+    assert.equal(requests.length, 1);
+    assert.deepEqual(requests[0].body.fields.execution_grant, grant);
+  }, () => ({status: 409, body: {detail}}));
 });

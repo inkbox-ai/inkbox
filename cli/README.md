@@ -104,7 +104,7 @@ inkbox identity hosting configure my-agent --expected-generation "$GENERATION" -
 inkbox identity hosting executions my-agent --limit 20
 ```
 
-Pass `--before` with the returned `nextBefore` value for older executions. The default execution mode is `persistent`. Check `ephemeralAvailable` and review the switch with the owner before using `--execution-mode ephemeral`. Select trusted external connections with `--ephemeral-mcp-server-ids id1,id2` or clear them with `--ephemeral-mcp-server-ids ""`. Third-party tools may have permissions beyond Inkbox.
+Use an admin API key to list executions. Pass `--before` with the returned `nextBefore` value for older executions. The default execution mode is `persistent`. Check `ephemeralAvailable` and review the switch with the owner before using `--execution-mode ephemeral`. Select trusted external connections with `--ephemeral-mcp-server-ids id1,id2` or clear them with `--ephemeral-mcp-server-ids ""`. Third-party tools may have permissions beyond Inkbox.
 
 Preview destinations before granting correspondence access to an inbound source or schedule.
 
@@ -114,6 +114,14 @@ inkbox identity hosting preview-grant my-agent --execution-grant "$grant"
 ```
 
 Use the same `--execution-grant` option on `inkbox inbound create` or `inkbox inbound update`. For schedules, include `execution_grant` in `--fields`. Select `read`, `send` or both. Three empty lists clear correspondence access.
+
+To check destinations when saving, review the preview and copy its entire `addresses` array into the grant’s optional `reviewed_addresses` field. Keep the original `contacts`, `addresses` and `operations`. This example assumes the preview returned only `recipient@example.test`.
+
+```json
+{"contacts":[],"addresses":["recipient@example.test"],"operations":["send"],"reviewed_addresses":["recipient@example.test"]}
+```
+
+If the destinations change, the API rejects the save with HTTP 409. Preview the original selection again and review the new list before retrying.
 
 To run a command on a separate [sandbox](https://inkbox.ai/docs/capabilities/computers), set `SANDBOX_ID` to the ID of a running sandbox from `inkbox computer list`:
 

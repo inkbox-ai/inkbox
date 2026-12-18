@@ -414,6 +414,7 @@ fn execution_mode_and_grants_round_trip() {
     });
     let recent = server.mock(|when, then| {
         when.method(GET).path("/api/v1/identities/example/hosting/executions")
+            .header("X-API-Key", "synthetic-admin-key")
             .query_param("limit","20").query_param("before","00000000-0000-4000-8000-000000000001");
         then.status(200).json_body(json!({"items":[{
             "id":"example", "state":"completed", "trigger":"message", "created_at":"2026-01-01T00:00:00Z",
@@ -427,7 +428,7 @@ fn execution_mode_and_grants_round_trip() {
         then.status(200)
             .json_body(json!({"addresses":["example@example.test"]}));
     });
-    let client = inkbox::Inkbox::builder("synthetic-key")
+    let client = inkbox::Inkbox::builder("synthetic-admin-key")
         .base_url(server.base_url())
         .build()
         .unwrap();
@@ -460,6 +461,7 @@ fn execution_mode_and_grants_round_trip() {
         contacts: vec!["example".into()],
         addresses: vec![],
         operations: vec![ExecutionOperation::Read],
+        reviewed_addresses: None,
     };
     assert_eq!(
         client

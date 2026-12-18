@@ -16,7 +16,7 @@ export function registerHostingCommands(identity: Command): void {
   }));
   registerPortCommands(hosting);
   hosting.command("executions <handle>")
-    .description("List recent executions and tool statuses")
+    .description("List recent executions and tool statuses with an admin API key")
     .option("--before <id>", "Read older executions using nextBefore")
     .option("--limit <count>", "Number of executions to read", "20")
     .action(withErrorHandler(async function (this: Command, handle: string, options: {before?: string; limit: string}) {
@@ -30,7 +30,7 @@ export function registerHostingCommands(identity: Command): void {
       if (page.nextBefore) output({nextBefore: page.nextBefore}, {json: false});
     }));
   hosting.command("preview-grant <handle>")
-    .description("Resolve a schedule or inbound source grant without saving it")
+    .description("Preview destinations to review and pass as reviewed_addresses when saving a grant")
     .requiredOption("--execution-grant <json>", "JSON object with contacts, addresses and operations")
     .action(withErrorHandler(async function (this: Command, handle: string, options: {executionGrant: string}) {
       const global = getGlobalOpts(this);

@@ -93,7 +93,7 @@ function signatureOptions(command: Command): Command {
 
 function sourceOptions(command: Command): Command {
   return signatureOptions(command)
-    .option("--execution-grant <json>", "Correspondence grant with contacts, addresses and read or send operations")
+    .option("--execution-grant <json>", "Grant with contacts, addresses, operations and optional reviewed_addresses from preview-grant")
     .addOption(new Option("--handler <type>", "Who handles each request").choices(["agent", "script"]))
     .option("--instructions <text>", "Extra instructions for the agent (agent handler)")
     .option("--command <cmd>", "Command to run on the agent's computer (script handler)");

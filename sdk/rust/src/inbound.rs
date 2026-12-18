@@ -501,15 +501,27 @@ mod tests {
             contacts: vec!["example".into()],
             addresses: vec![],
             operations: vec![crate::identities::ExecutionOperation::Read],
+            reviewed_addresses: Some(vec!["example@example.test".into()]),
         };
         let base = "/api/v1/identities/agent/inbound";
+        let reviewed = json!({
+            "contacts":["example"], "addresses":[], "operations":["read"],
+            "reviewed_addresses":["example@example.test"]
+        });
         let create = server.mock(|when, then| {
             when.method(POST).path(base).json_body(json!({
-                "name": "job", "handler": {"type":"agent"}, "signature": null, "execution_grant": grant
+                "name": "job", "handler": {"type":"agent"}, "signature": null, "execution_grant": reviewed
             }));
             let mut response = source_json();
-            response["execution_grant"] = json!(grant);
+            response["execution_grant"] = json!({"contacts":["example"],"addresses":[],"operations":["read"]});
             then.status(201).json_body(response);
+        });
+        let conflict = server.mock(|when, then| {
+            when.method(httpmock::Method::PATCH)
+                .path(format!("{base}/source"))
+                .json_body(json!({"execution_grant":reviewed}));
+            then.status(409)
+                .json_body(json!({"detail":"Contact destinations changed."}));
         });
         let clear = server.mock(|when, then| {
             when.method(httpmock::Method::PATCH)
@@ -531,6 +543,18 @@ mod tests {
             )
             .unwrap();
         assert_eq!(source.execution_grant.unwrap().contacts, grant.contacts);
+        let update = InboundSourceUpdate {
+            execution_grant: Some(grant),
+            ..Default::default()
+        };
+        assert!(matches!(
+            inbound.update_source("agent", "source", &update),
+            Err(crate::InkboxError::Api {
+                status_code: 409,
+                ..
+            })
+        ));
+        conflict.assert_hits(1);
         inbound
             .update_source(
                 "agent",

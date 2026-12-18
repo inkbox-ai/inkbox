@@ -140,9 +140,11 @@ with Inkbox() as inkbox:
         print(run.state, run.duration_ms)
 ```
 
-Pass `before=page.next_before` if a cursor is present. The default `execution_mode` is `"persistent"`. Only select `"ephemeral"` when `ephemeral_available` is true and the owner has reviewed the switch. Include `"ephemeral_mcp_server_ids": []` in the update dictionary to clear selected connections. Third-party tools may grant additional access outside Inkbox.
+Use an admin API key to list executions. Pass `before=page.next_before` if a cursor is present. The default `execution_mode` is `"persistent"`. Only select `"ephemeral"` when `ephemeral_available` is true and the owner has reviewed the switch. Include `"ephemeral_mcp_server_ids": []` in the update dictionary to clear selected connections. Third-party tools may grant additional access outside Inkbox.
 
 Preview destinations with `ids.preview_execution_grant(handle, grant)`. A grant such as `{"contacts": [], "addresses": ["recipient@example.test"], "operations": ["send"]}` goes in the schedule fields under `execution_grant` or in the `execution_grant` keyword of `inbound.create_source` and `inbound.update_source`. Three empty lists clear correspondence access.
+
+To check destinations when saving, review the preview and include the exact list it returned as `reviewed_addresses` in the grant, even if the list is empty. If the destinations change, the API rejects the save with HTTP 409. Preview the original selection again and review the new list before retrying.
 
 For hosted integrations, import `prepare_conversation` from `inkbox.conversation`. Use only a verified delivery whose event, activation, identity and execution match the current turn. Pass its `hosted_delivery["conversation"]` with `known_ids=[(message_id, revision)]` from the active session and the remaining history `budget`. Supply `history` in order as prior correspondence, use `temporary` only for this request and submit the live event once. Keep temporary notes out of logs, transcripts and summaries. The helper counts compact JSON bytes as a conservative token bound, up to 8,000 bytes and 30 prior messages.
 

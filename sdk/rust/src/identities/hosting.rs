@@ -24,6 +24,8 @@ pub struct ExecutionGrant {
     pub contacts: Vec<String>,
     pub addresses: Vec<String>,
     pub operations: Vec<ExecutionOperation>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewed_addresses: Option<Vec<String>>,
 }
 
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq, Hash)]
@@ -43,6 +45,13 @@ impl ExecutionGrant {
     pub(crate) fn validate(&self) -> crate::error::Result<()> {
         if !valid_ids(&self.contacts)
             || !valid_ids(&self.addresses)
+            || self.reviewed_addresses.as_ref().is_some_and(|addresses| {
+                addresses.len() > 500
+                    || !valid_ids(addresses)
+                    || addresses
+                        .iter()
+                        .any(|address| address.chars().count() > 320)
+            })
             || self
                 .operations
                 .iter()

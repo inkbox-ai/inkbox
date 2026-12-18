@@ -7,7 +7,7 @@ import pytest
 from inkbox.conversation import prepare_conversation, validate_conversation
 from inkbox.managed_inbox import InboxError, ManagedInbox
 
-WIRE = json.loads((Path(__file__).resolve().parents[3] / "contracts/conversation-v1.json").read_text())
+WIRE = json.loads((Path(__file__).resolve().parents[3] / "contracts/conversation-v1.json").read_text(encoding="utf-8"))
 BASE = WIRE["bundle"]
 MESSAGE = BASE["history"][0]
 

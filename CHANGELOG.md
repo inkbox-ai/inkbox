@@ -5,7 +5,7 @@
 ### Added
 
 - Python, TypeScript, Rust and the CLI support a three-minute idle timeout, execution mode, MCP connection selection and recent execution history for hosted agents. Omitted settings remain unchanged.
-- Preview the destinations of a correspondence grant and apply it to a schedule or inbound source.
+- Preview the destinations of a correspondence grant and apply it to a schedule or inbound source. Include the preview’s address list in `reviewed_addresses` to reject the save with HTTP 409 if the destinations change.
 - Python and TypeScript can prepare missing history and temporary context from a verified hosted delivery. Both SDKs use the same conversation examples and budget rules.
 
 ### Compatibility
