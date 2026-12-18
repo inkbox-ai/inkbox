@@ -32,7 +32,8 @@ export interface MoveNumbersToSenderOptions {
   fromSenderId?: string;
   /**
    * Accept that numbers that can text now pause: about 24 hours while
-   * carriers switch them over, or until the target sender is approved.
+   * carriers switch them over, or, on a target sender that is not approved
+   * yet, until it is approved and that 24-hour switch-over is complete.
    * Without it such a move rejects with 409 `sms_pause_not_acknowledged`.
    */
   acknowledgeSmsPause?: boolean;

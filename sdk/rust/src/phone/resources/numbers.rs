@@ -306,12 +306,17 @@ impl PhoneNumbersResource {
     ///
     /// A number that has been texting pauses for about 24 hours while
     /// carriers switch it over; `sms_resumes_at` on the result says when
-    /// texting resumes. Calls are unaffected. Opt-ins and opt-outs stay with
+    /// texting resumes. On a target sender that is not approved yet, it
+    /// resumes only after the sender is approved and that 24-hour switch-over
+    /// is complete; a number that has never been able to text starts once the
+    /// sender is approved. Calls are unaffected. Opt-ins and opt-outs stay with
     /// the old sender; nothing is copied to the new one.
     ///
     /// Set `acknowledge_sms_pause` to accept that a number that can text now
-    /// pauses: about 24 hours, or until the target sender is approved; without it that move is
-    /// refused with 409 `sms_pause_not_acknowledged`. Other refusals are 409
+    /// pauses: about 24 hours while carriers switch it over, or, on a target
+    /// sender that is not approved yet, until it is approved and that 24-hour
+    /// switch-over is complete; without it that move is refused with 409
+    /// `sms_pause_not_acknowledged`. Other refusals are 409
     /// `sms_sender_move_in_progress`, `sms_sender_full`,
     /// `sms_sender_incomplete` and `sms_sender_not_editable` (numbers other
     /// than US local always use the shared sender). A number that is not yours,

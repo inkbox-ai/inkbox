@@ -199,7 +199,7 @@ export interface IdentityPhoneNumber {
   senderId?: string | null;
   /** Status of the number's sender. */
   senderStatus?: SenderStatus | (string & {}) | null;
-  /** When texting resumes after a sender move. */
+  /** When texting resumes after the 24-hour pause that follows a sender move or a sender resubmission. */
   smsResumesAt?: Date | null;
   /**
    * UUID of the owning agent identity. On the embedded variant this

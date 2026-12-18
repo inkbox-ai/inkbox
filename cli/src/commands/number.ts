@@ -39,11 +39,11 @@ function printSenderGuidance(
   if (num.smsErrorCode === "sender_not_approved") {
     printStatus(
       num.senderId
-        ? `Texting starts once sender '${num.senderId}' is approved. Check it with 'inkbox sender get ${num.senderId}'.`
-        : "Texting starts once the number's sender is approved. Check it with 'inkbox sender list'.",
+        ? `Texting starts once sender '${num.senderId}' is approved and, for a number that could text before, its 24-hour pause has ended. Check it with 'inkbox sender get ${num.senderId}'.`
+        : "Texting starts once the number's sender is approved and, for a number that could text before, its 24-hour pause has ended. Check it with 'inkbox sender list'.",
     );
   } else if (num.smsResumesAt && num.smsResumesAt.getTime() > Date.now()) {
-    printStatus(`Texting resumes at ${num.smsResumesAt.toISOString()} after the sender move. Calls are unaffected.`);
+    printStatus(`Texting resumes at ${num.smsResumesAt.toISOString()}, after its 24-hour pause. Calls are unaffected.`);
   }
 }
 
@@ -457,13 +457,14 @@ export function registerNumberCommands(program: Command): void {
     .command("move-sender <id>")
     .description(
       "Move a US local number to another SMS sender (admin-only). A number that has been " +
-        "texting pauses for about 24 hours, also when it moves from the shared sender to an approved one; calls are unaffected. Opt-ins and opt-outs stay with the old sender. " +
+        "texting pauses for about 24 hours, also when it moves from the shared sender to an approved one; on a sender that is not approved yet, " +
+        "it resumes only after that sender is approved and the 24-hour pause ends. Calls are unaffected. Opt-ins and opt-outs stay with the old sender. " +
         "A number that is not yours, or is released, fails with 404 phone_number_not_found.",
     )
     .requiredOption("--sender <sender-id>", "Target sender ('inkbox' for the shared sender)")
     .option(
       "--acknowledge-sms-pause",
-      "Accept that a number that can text now pauses: ~24h, or until the target sender is approved",
+      "Accept that a number that can text now pauses: ~24h, or, on an unapproved target sender, until it is approved and ~24h have passed",
     )
     .action(
       withErrorHandler(async function (

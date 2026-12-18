@@ -100,7 +100,9 @@ impl SendersResource {
     /// if any cannot, the request fails and none move. A number that is not yours,
     /// or is released, fails with 404 `phone_number_not_found`. Returns one result per
     /// selected number. `acknowledge_sms_pause` accepts that numbers that can
-    /// text now pause: about 24 hours, or until the target sender is approved.
+    /// text now pause: about 24 hours while carriers switch them over, or, on a
+    /// target sender that is not approved yet, until it is approved and that
+    /// 24-hour switch-over is complete.
     pub fn move_numbers(
         &self,
         sender_id: &str,

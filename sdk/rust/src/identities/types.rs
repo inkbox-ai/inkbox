@@ -458,9 +458,10 @@ pub struct IdentityPhoneNumber {
     /// Status of the number's sender.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sender_status: Option<crate::phone::types::SenderStatus>,
-    /// When texting resumes after a sender move. A number inside that pause
-    /// has `sms_error_code = "sender_move_hold"`; one waiting for its
-    /// sender's approval has `"sender_not_approved"`.
+    /// When texting resumes after the 24-hour pause that follows a sender move
+    /// or a sender resubmission. A number inside that pause has
+    /// `sms_error_code = "sender_move_hold"`; one waiting for its sender's
+    /// approval has `"sender_not_approved"`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sms_resumes_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -109,7 +109,7 @@ test("number provision --sender, list --sender and move-sender", async () => {
     const provisioned = await run(url, ["number", "provision", "--handle", "sales-agent", "--sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"]);
     assert.ifError(provisioned.error);
     assert.deepEqual(requests.at(-1).body, { agent_handle: "sales-agent", type: "local", sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71" });
-    assert.match(provisioned.stdout, /Texting starts once sender '3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71' is approved/);
+    assert.match(provisioned.stdout, /Texting starts once sender '3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71' is approved and, for a number that could text before, its 24-hour pause has ended/);
 
     const withoutSender = await run(url, ["--json", "number", "provision", "--handle", "sales-agent"]);
     assert.ifError(withoutSender.error);
@@ -132,7 +132,7 @@ test("number provision --sender, list --sender and move-sender", async () => {
 
     const noSender = await run(url, ["number", "get", "aaaa1111-0000-0000-0000-000000000003"]);
     assert.ifError(noSender.error);
-    assert.match(noSender.stdout, /Texting starts once the number's sender is approved/);
+    assert.match(noSender.stdout, /Texting starts once the number's sender is approved and, for a number that could text before, its 24-hour pause has ended/);
     assert.doesNotMatch(noSender.stdout, /'null'/);
 
     const acknowledged = await run(url, ["--json", "number", "move-sender", "aaaa1111-0000-0000-0000-000000000001", "--sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71", "--acknowledge-sms-pause"]);

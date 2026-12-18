@@ -325,8 +325,9 @@ class PhoneNumber:
     ``sender_id`` is the SMS sender the number texts through (``"inkbox"``
     for the shared sender) and ``sender_status`` is that sender's status.
     A number waiting for its sender's approval reports
-    ``sms_error_code="sender_not_approved"``; one inside the pause after a
-    sender move reports ``"sender_move_hold"`` with ``sms_resumes_at``.
+    ``sms_error_code="sender_not_approved"``; one inside the 24-hour pause
+    after a sender move or a sender resubmission reports
+    ``"sender_move_hold"`` with ``sms_resumes_at``.
     """
 
     id: UUID

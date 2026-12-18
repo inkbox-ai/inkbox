@@ -332,7 +332,8 @@ export interface PhoneNumber {
   /** Status of the number's sender. */
   senderStatus?: SenderStatus | (string & {}) | null;
   /**
-   * When texting resumes after a sender move. A number inside that pause has
+   * When texting resumes after the 24-hour pause that follows a sender move or
+   * a sender resubmission. A number inside that pause has
    * `smsErrorCode: "sender_move_hold"`; one waiting for its sender's approval
    * has `"sender_not_approved"`.
    */

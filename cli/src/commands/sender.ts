@@ -107,14 +107,15 @@ export function registerSenderCommands(program: Command): void {
     .command("move-numbers <sender-id>")
     .description(
       "Move numbers to this sender, all or nothing (admin-only). Numbers that have been " +
-        "texting pause for about 24 hours, also when they move from the shared sender to an approved one; calls are unaffected. Opt-ins and opt-outs stay with the old sender. " +
+        "texting pause for about 24 hours, also when they move from the shared sender to an approved one; on a sender that is not approved yet, " +
+        "they resume only after that sender is approved and the 24-hour pause ends. Calls are unaffected. Opt-ins and opt-outs stay with the old sender. " +
         "A number that is not yours, or is released, fails with 404 phone_number_not_found.",
     )
     .option("--numbers <ids>", "Phone number IDs to move (repeat or comma-separate)", collectIds)
     .option("--from-sender <sender-id>", "Move the numbers on this sender; with --numbers, every listed number must be on it or nothing moves (404)")
     .option(
       "--acknowledge-sms-pause",
-      "Accept that numbers that can text now pause: ~24h, or until the target sender is approved",
+      "Accept that numbers that can text now pause: ~24h, or, on an unapproved target sender, until it is approved and ~24h have passed",
     )
     .action(
       withErrorHandler(async function (
