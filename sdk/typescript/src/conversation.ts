@@ -179,3 +179,4 @@ export function prepareConversation(value: unknown, options: ConversationOptions
 }
 
 export { conversationReference, refreshConversation } from "./conversation-reference.js";
+export { preparePersistentConversation, runIsolatedConversation, type ConversationBinding } from "./conversation-binding.js";
