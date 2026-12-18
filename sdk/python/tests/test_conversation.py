@@ -79,8 +79,12 @@ def test_owner_inbox_binds_delivery_and_does_not_store_hints(tmp_path):
             with pytest.raises(InboxError):
                 inbox.accept(dict(envelope, hosted_delivery=dict(metadata, conversation={**bundle, **patch})))
         receipt = inbox.accept(envelope)
-        with pytest.raises(InboxError):
-            inbox.accept(dict(envelope, hosted_delivery=dict(metadata, conversation=dict(bundle, scope_revision="other"))))
+        changed = dict(bundle, scope_revision="other", history=[])
+        retry = dict(envelope, hosted_delivery=dict(metadata, conversation=changed))
+        assert inbox.accept(retry) == receipt
+        for key in ("identity_id", "organization_id", "execution_id", "conversation_id", "channel"):
+            with pytest.raises(InboxError):
+                inbox.accept(dict(envelope, hosted_delivery=dict(metadata, conversation={**changed, key: "other"})))
         bundle["history"] = [MESSAGE]
         assert inbox.accept(envelope) == receipt
         stored = inbox.db.execute("SELECT payload FROM deliveries").fetchone()[0]
@@ -88,5 +92,9 @@ def test_owner_inbox_binds_delivery_and_does_not_store_hints(tmp_path):
         claimed_id, claimed = inbox.claim()
         assert claimed_id == event
         assert claimed["hosted_delivery"]["conversation"] == validate_conversation(bundle)
+        inbox.close()
+        inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+        assert inbox.accept(retry)["receipt_id"] == receipt["receipt_id"]
+        assert inbox.claim() is None
     finally:
         inbox.close()

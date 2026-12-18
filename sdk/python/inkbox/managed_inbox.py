@@ -95,6 +95,7 @@ class ManagedInbox:
             if 'owner_id' not in columns:
                 self.db.execute('ALTER TABLE deliveries ADD COLUMN owner_id TEXT')
             for name, kind in (('boot_id', 'TEXT'), ('settled_at', 'REAL'), ('failure_code', 'TEXT'), ('agent_turn', 'INTEGER'),
+                               ('source_digest', 'TEXT'),
                                ('attempts', 'INTEGER NOT NULL DEFAULT 0'), ('not_before', 'REAL'), ('diagnostics', 'TEXT')):
                 if name not in columns:
                     self.db.execute(f'ALTER TABLE deliveries ADD COLUMN {name} {kind}')
@@ -160,13 +161,23 @@ class ManagedInbox:
         # Rehydrated attachment URLs and source projections can change on retry.
         content = {'event_type': envelope.get('event_type'), 'hosted_delivery': routing}
         digest = hashlib.sha256(json.dumps(content, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+        source_digest = None
+        if 'conversation' in metadata:
+            # A changed scope cannot replace an accepted conversation. The same
+            # signed source can still recover its receipt after a lost response.
+            source = {**content, 'hosted_delivery': {
+                **metadata, 'conversation': {key: value for key, value in binding.items() if key != 'scope_revision'},
+            }}
+            source_digest = hashlib.sha256(json.dumps(source, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
         with self.transaction():
             self.db.execute("DELETE FROM deliveries WHERE (state='completed' OR settled_at IS NOT NULL) AND finished<?",
                             (time.time() - RECEIPT_RETENTION,))
-            row = self.db.execute('SELECT receipt,state,digest,bytes,payload FROM deliveries WHERE activation=? AND event_id=?',
+            row = self.db.execute('SELECT receipt,state,digest,bytes,payload,source_digest FROM deliveries WHERE activation=? AND event_id=?',
                                   (self.activation_id, metadata['event_id'])).fetchone()
             if row is not None:
                 if row[2] != digest:
+                    if source_digest and row[5] == source_digest:
+                        return self.receipt(metadata['event_id'], row[0], row[1])
                     raise InboxError('Conflicting delivery content')
                 if row[1] == 'pending':
                     # Refresh source projections, never the routing/scope identity.
@@ -188,8 +199,8 @@ class ManagedInbox:
             if count >= MAX_EVENTS or used + size > MAX_BYTES:
                 raise InboxFull('Delivery inbox is full')
             receipt = uuid4().hex
-            self.db.execute('INSERT INTO deliveries(activation,event_id,receipt,digest,payload,bytes,state,received,finished) VALUES(?,?,?,?,?,?,?, ?,NULL)',
-                            (self.activation_id, metadata['event_id'], receipt, digest, payload, size, 'pending', time.time()))
+            self.db.execute('INSERT INTO deliveries(activation,event_id,receipt,digest,payload,bytes,state,received,finished,source_digest) VALUES(?,?,?,?,?,?,?,?,NULL,?)',
+                            (self.activation_id, metadata['event_id'], receipt, digest, payload, size, 'pending', time.time(), source_digest))
             if hints:
                 self._hints[metadata['event_id']] = hints
             return self.receipt(metadata['event_id'], receipt, 'pending')
