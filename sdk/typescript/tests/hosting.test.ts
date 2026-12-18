@@ -130,3 +130,37 @@ it("consumes the authoritative server hosting fixture", async () => {
   expect(JSON.parse(JSON.stringify(http.put.mock.calls[0][1]))).toEqual(wire.hosting_update);
   expect(result.defaultModel).toBe(wire.hosting.default_model);
 });
+
+it("preserves old defaults, validates execution settings and reads recent executions", async () => {
+  const wire = {mode: "inkbox", identity_id: "agent"};
+  const http = {get: vi.fn().mockResolvedValue(wire), put: vi.fn().mockResolvedValue({
+    ...wire, execution_mode: "ephemeral", ephemeral_available: true, idle_timeout_seconds: 180,
+  })};
+  const resource = new IdentitiesResource(http as unknown as HttpTransport);
+  expect(await resource.getHosting("example")).toMatchObject({
+    executionMode: "persistent", ephemeralAvailable: false, ephemeralMcpServerIds: [], idleTimeoutSeconds: 60,
+  });
+  const update = {expectedGeneration: 1, executionMode: "ephemeral" as const, ephemeralMcpServerIds: [],
+    idleStopEnabled: true, idleTimeoutSeconds: 180 as const};
+  expect(await resource.updateHosting("example", update)).toMatchObject({
+    executionMode: "ephemeral", ephemeralAvailable: true, idleTimeoutSeconds: 180,
+  });
+  expect(JSON.parse(JSON.stringify(http.put.mock.calls[0][1]))).toEqual({
+    expected_generation: 1, execution_mode: "ephemeral", ephemeral_mcp_server_ids: [],
+    idle_stop_enabled: true, idle_timeout_seconds: 180,
+  });
+  for (const invalid of [{executionMode: null}, {idleTimeoutSeconds: 181}, {ephemeralMcpServerIds: [""]}, {expectedGeneration: true}]) {
+    await expect(resource.updateHosting("example", {...update, ...invalid} as never)).rejects.toThrow(TypeError);
+  }
+  expect(http.put).toHaveBeenCalledTimes(1);
+  http.get.mockResolvedValue({items: [{
+    id: "one", trigger: "message", state: "running", created_at: "2026-01-01T00:00:00Z",
+    duration_ms: null, queue_ms: 0, reason: null, tools: [{name: "lookup", status: "ok", extra: 1}],
+  }], next_before: "next"});
+  await expect(resource.listHostingExecutions("example", {before: "bad"})).rejects.toThrow(TypeError);
+  const page = await resource.listHostingExecutions("@example/one", {before: "00000000-0000-4000-8000-000000000001"});
+  expect(page.nextBefore).toBe("next");
+  expect(page.items[0].queueMs).toBe(0);
+  expect(page.items[0].tools).toEqual([{name: "lookup", status: "ok"}]);
+  expect(http.get).toHaveBeenCalledWith("/%40example%2Fone/hosting/executions", {limit: 20, before: "00000000-0000-4000-8000-000000000001"});
+});

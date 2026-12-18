@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.59 (unreleased)
+
+### Added
+
+- Python, TypeScript, Rust and the CLI support a three-minute idle timeout, execution mode, MCP connection selection and recent execution history for hosted agents. Omitted settings remain unchanged.
+- Preview the destinations of a correspondence grant and apply it to a schedule or inbound source.
+- Python and TypeScript can prepare missing history and temporary context from a verified hosted delivery. Both SDKs use the same conversation examples and budget rules.
+
+### Compatibility
+
+- Check ephemeral availability for the identity before selecting this mode. New configurations default to persistent execution.
+- Rust callers constructing complete hosting or inbound update structs can use `..Default::default()` to omit the new fields.
+
 ## 0.7.58
 
 ### Changed

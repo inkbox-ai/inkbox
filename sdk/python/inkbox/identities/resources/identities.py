@@ -15,7 +15,11 @@ from uuid import UUID
 
 from inkbox.whatsapp import WhatsAppChannelStatus
 from inkbox.exceptions import InkboxAPIError
-from inkbox.identities.hosting import HostingConfiguration, HostingUpdate, HostingDelivery, HostingPorts, HostingPortsUpdate
+from inkbox.execution import ExecutionGrant, validate_grant, validate_ids
+from inkbox.identities.hosting import (
+    HostingConfiguration, HostingDelivery, HostingExecution, HostingExecutionPage,
+    HostingPorts, HostingPortsUpdate, HostingUpdate,
+)
 from inkbox.identities.exceptions import map_identity_conflict_error
 from inkbox.tunnels.types import Tunnel
 from inkbox.identities.types import (
@@ -47,6 +51,18 @@ class IdentitiesResource:
 
     def update_hosting(self, agent_handle: str, options: HostingUpdate) -> HostingConfiguration:
         """Enable, edit or remove hosting using the last read generation."""
+        generation = options.get("expected_generation")
+        if type(generation) is not int or generation < 0:
+            raise ValueError("Expected a nonnegative generation")
+        if "execution_mode" in options and options["execution_mode"] not in ("persistent", "ephemeral"):
+            raise ValueError("Invalid execution mode")
+        if "ephemeral_mcp_server_ids" in options:
+            validate_ids(options["ephemeral_mcp_server_ids"])
+        if "idle_timeout_seconds" in options and (
+            type(options["idle_timeout_seconds"]) is not int
+            or options["idle_timeout_seconds"] not in (60, 180, 300, 900, 1800, 3600)
+        ):
+            raise ValueError("Unsupported idle timeout")
         return HostingConfiguration.from_dict(self._http.put(f"/{quote(agent_handle, safe='')}/hosting", json=dict(options)))
 
     def get_hosting_ports(self, agent_handle: str) -> HostingPorts:
@@ -67,6 +83,31 @@ class IdentitiesResource:
     def rotate_hosting_port_token(self, agent_handle: str, port: int) -> HostingPorts:
         """Issue a new access token for a port; the previous token stops working."""
         return HostingPorts.from_dict(self._http.post(f"/{quote(agent_handle, safe='')}/hosting/ports/{int(port)}/token", json={}))
+
+    def preview_execution_grant(self, agent_handle: str, grant: ExecutionGrant) -> list[str]:
+        """Resolve selected destinations before saving a schedule or inbound source."""
+        validate_grant(grant)
+        data = self._http.post(f"/{quote(agent_handle, safe='')}/hosting/execution-grant-preview", json=grant)
+        return data["addresses"]
+
+    def list_hosting_executions(
+        self, agent_handle: str, *, limit: int = 20, before: str | None = None
+    ) -> HostingExecutionPage:
+        """Read recent executions, newest first. Pass next_before to continue."""
+        if type(limit) is not int or limit < 1:
+            raise ValueError("Expected a positive limit")
+        if before is not None:
+            try:
+                if not isinstance(before, str) or str(UUID(before)) != before.lower():
+                    raise ValueError
+            except ValueError:
+                raise ValueError("Expected an execution UUID") from None
+        data = self._http.get(f"/{quote(agent_handle, safe='')}/hosting/executions",
+                              params={"limit": limit, "before": before})
+        return HostingExecutionPage(
+            items=[HostingExecution.from_dict(item) for item in data["items"]],
+            next_before=data.get("next_before"),
+        )
 
     def list_hosting_deliveries(self, agent_handle: str, *, before: str | None = None) -> list[HostingDelivery]:
         """Read up to 100 handoffs; accepted does not mean the agent has replied."""

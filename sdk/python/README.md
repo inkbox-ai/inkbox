@@ -124,6 +124,28 @@ with Inkbox() as inkbox:
     print(hosting.state)
 ```
 
+To set a three-minute idle timeout on the owner's computer and inspect recent executions, read the current generation first.
+
+```python
+with Inkbox() as inkbox:
+    ids = inkbox.identities
+    current = ids.get_hosting("my-agent")
+    ids.update_hosting("my-agent", {
+        "expected_generation": current.generation,
+        "idle_stop_enabled": True,
+        "idle_timeout_seconds": 180,
+    })
+    page = ids.list_hosting_executions("my-agent", limit=20)
+    for run in page.items:
+        print(run.state, run.duration_ms)
+```
+
+Pass `before=page.next_before` if a cursor is present. The default `execution_mode` is `"persistent"`. Only select `"ephemeral"` when `ephemeral_available` is true and the owner has reviewed the switch. Include `"ephemeral_mcp_server_ids": []` in the update dictionary to clear selected connections. Third-party tools may grant additional access outside Inkbox.
+
+Preview destinations with `ids.preview_execution_grant(handle, grant)`. A grant such as `{"contacts": [], "addresses": ["recipient@example.test"], "operations": ["send"]}` goes in the schedule fields under `execution_grant` or in the `execution_grant` keyword of `inbound.create_source` and `inbound.update_source`. Three empty lists clear correspondence access.
+
+For hosted integrations, import `prepare_conversation` from `inkbox.conversation`. Use only a verified delivery whose event, activation, identity and execution match the current turn. Pass its `hosted_delivery["conversation"]` with `known_ids=[(message_id, revision)]` from the active session and the remaining history `budget`. Supply `history` in order as prior correspondence, use `temporary` only for this request and submit the live event once. Keep temporary notes out of logs, transcripts and summaries. The helper counts compact JSON bytes as a conservative token bound, up to 8,000 bytes and 30 prior messages.
+
 To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
 
 ```python

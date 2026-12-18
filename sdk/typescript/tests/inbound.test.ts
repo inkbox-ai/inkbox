@@ -160,3 +160,27 @@ describe("hosting agent URL and ports", () => {
     expect(http.post.mock.calls[0][1]).toEqual({ agent_handle: "agent", hosted: true });
   });
 });
+
+it("previews, saves and clears explicit grants for inbound sources and schedules", async () => {
+  const { http, inbound } = setup();
+  const grant = {contacts: ["example"], addresses: [], operations: ["send" as const]};
+  const clear = {contacts: [], addresses: [], operations: []};
+  const addresses = ["example@example.test"];
+  http.post.mockResolvedValueOnce({addresses}).mockResolvedValue({...SOURCE, execution_grant: grant});
+  const identities = new IdentitiesResource(http as unknown as HttpTransport);
+  expect(await identities.previewExecutionGrant("agent", grant)).toEqual(addresses);
+  expect(http.post).toHaveBeenCalledWith("/agent/hosting/execution-grant-preview", grant);
+  const source = await inbound.createSource("agent", {name: "job", handler: {type: "agent"}, executionGrant: grant});
+  expect(source.executionGrant).toEqual(grant);
+  expect(http.post.mock.calls[1][1].execution_grant).toEqual(grant);
+  http.patch.mockResolvedValue(SOURCE);
+  await inbound.updateSource("agent", "source", {executionGrant: clear});
+  expect(http.patch).toHaveBeenCalledWith("/agent/inbound/source", {execution_grant: clear});
+  const workspace = identities.workspace("agent");
+  await workspace.createSchedule({execution_grant: grant}, "create");
+  expect(http.post.mock.calls[2][1].fields).toEqual({execution_grant: grant});
+  for (const bad of [{}, {...grant, contacts: []}, {...grant, operations: ["other"]}, {...grant, contacts: [""]}]) {
+    expect(() => workspace.createSchedule({execution_grant: bad as never}, "bad")).toThrow(TypeError);
+    await expect(inbound.updateSource("agent", "source", {executionGrant: bad as never})).rejects.toThrow(TypeError);
+  }
+});

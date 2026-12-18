@@ -31,10 +31,45 @@ import {
   vaultSecretIdsToWire,
 } from "../types.js";
 
-import { parseHosting, parseHostingDelivery, hostingUpdateBody, parseHostingPorts, hostingPortsUpdateBody, type HostingDelivery, type HostingConfiguration, type HostingUpdate, type HostingPorts, type HostingPortsUpdate, type RawHostingPorts } from "../hosting.js";
+import { validateGrant, type ExecutionGrant } from "../../execution.js";
+import {
+  parseHosting, parseHostingDelivery, hostingUpdateBody, parseHostingPorts, hostingPortsUpdateBody,
+  type HostingExecutionPage, type RawHostingExecution, type HostingDelivery, type HostingConfiguration,
+  type HostingUpdate, type HostingPorts, type HostingPortsUpdate, type RawHostingPorts,
+} from "../hosting.js";
 
 export class IdentitiesResource {
   workspace(handle:string):HostedWorkspace {return new HostedWorkspace(this.http,handle);}
+  /** Resolve selected destinations before saving a schedule or inbound source. */
+  async previewExecutionGrant(handle: string, grant: ExecutionGrant): Promise<string[]> {
+    validateGrant(grant);
+    const data = await this.http.post<{addresses: string[]}>(
+      `/${encodeURIComponent(handle)}/hosting/execution-grant-preview`, grant,
+    );
+    return data.addresses;
+  }
+
+  async listHostingExecutions(
+    handle: string, { limit = 20, before }: { limit?: number; before?: string } = {},
+  ): Promise<HostingExecutionPage> {
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new TypeError("Expected a positive limit");
+    if (before !== undefined && (typeof before !== "string"
+        || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(before))) {
+      throw new TypeError("Expected an execution UUID");
+    }
+    const data = await this.http.get<{items: RawHostingExecution[]; next_before: string | null}>(
+      `/${encodeURIComponent(handle)}/hosting/executions`, { limit, before },
+    );
+    return {
+      items: data.items.map(item => ({
+        id: item.id, trigger: item.trigger, state: item.state, createdAt: item.created_at,
+        durationMs: item.duration_ms, queueMs: item.queue_ms, reason: item.reason,
+        tools: item.tools.map(({ name, status }) => ({ name, status })),
+      })),
+      nextBefore: data.next_before,
+    };
+  }
+
   async listHostingDeliveries(handle: string, before?: string): Promise<HostingDelivery[]> {
     const data = await this.http.get<{items: Parameters<typeof parseHostingDelivery>[0][]}>(`/${encodeURIComponent(handle)}/hosting/deliveries`, {before});
     return data.items.map(parseHostingDelivery);

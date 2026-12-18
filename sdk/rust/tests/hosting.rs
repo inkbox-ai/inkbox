@@ -395,3 +395,85 @@ fn create_hosted_sends_mailbox_options() {
     create.assert();
     assert!(identity.tunnel().is_none());
 }
+
+#[test]
+fn execution_mode_and_grants_round_trip() {
+    use httpmock::prelude::*;
+    use inkbox::identities::{ExecutionGrant, ExecutionMode, ExecutionOperation};
+    let server = MockServer::start();
+    let hosting = server.mock(|when, then| {
+        when.method(PUT).path("/api/v1/identities/example/hosting").json_body(json!({
+            "execution_mode":"ephemeral", "ephemeral_mcp_server_ids":[], "idle_timeout_seconds":180,
+            "expected_generation":1
+        }));
+        then.status(200).json_body(json!({
+            "mode":"inkbox", "identity_id":"example", "state":"ready", "generation":2, "applied_generation":2,
+            "instructions":"", "trigger_events":[], "follow_defaults":true, "idle_timeout_seconds":180,
+            "execution_mode":"ephemeral", "ephemeral_available":true
+        }));
+    });
+    let recent = server.mock(|when, then| {
+        when.method(GET).path("/api/v1/identities/example/hosting/executions")
+            .query_param("limit","20").query_param("before","00000000-0000-4000-8000-000000000001");
+        then.status(200).json_body(json!({"items":[{
+            "id":"example", "state":"completed", "trigger":"message", "created_at":"2026-01-01T00:00:00Z",
+            "duration_ms":21, "queue_ms":0, "tools":[{"name":"lookup","status":"ok"}]
+        }], "next_before":"next"}));
+    });
+    let preview = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/identities/example/hosting/execution-grant-preview")
+            .json_body(json!({"contacts":["example"],"addresses":[],"operations":["read"]}));
+        then.status(200)
+            .json_body(json!({"addresses":["example@example.test"]}));
+    });
+    let client = inkbox::Inkbox::builder("synthetic-key")
+        .base_url(server.base_url())
+        .build()
+        .unwrap();
+    let mut update = HostingUpdate {
+        expected_generation: 1,
+        execution_mode: Some(ExecutionMode::Ephemeral),
+        ephemeral_mcp_server_ids: Some(vec![]),
+        idle_timeout_seconds: Some(180),
+        ..Default::default()
+    };
+    let view = client
+        .identities()
+        .update_hosting("example", &update)
+        .unwrap();
+    assert_eq!(view.execution_mode, ExecutionMode::Ephemeral);
+    assert!(view.ephemeral_available);
+    assert_eq!(view.idle_timeout_seconds, 180);
+    update.idle_timeout_seconds = Some(181);
+    assert!(matches!(
+        client.identities().update_hosting("example", &update),
+        Err(inkbox::InkboxError::InvalidArgument(_))
+    ));
+    let page = client
+        .identities()
+        .list_hosting_executions("example", 20, Some("00000000-0000-4000-8000-000000000001"))
+        .unwrap();
+    assert_eq!(page.next_before.as_deref(), Some("next"));
+    assert_eq!(page.items[0].tools[0].status, "ok");
+    let mut grant = ExecutionGrant {
+        contacts: vec!["example".into()],
+        addresses: vec![],
+        operations: vec![ExecutionOperation::Read],
+    };
+    assert_eq!(
+        client
+            .identities()
+            .preview_execution_grant("example", &grant)
+            .unwrap(),
+        vec!["example@example.test"]
+    );
+    grant.operations.clear();
+    assert!(client
+        .identities()
+        .preview_execution_grant("example", &grant)
+        .is_err());
+    for mock in [hosting, recent, preview] {
+        mock.assert_hits(1);
+    }
+}

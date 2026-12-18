@@ -14,6 +14,7 @@ use serde_json::{json, Map, Value};
 use crate::error::Result;
 use crate::http::{HttpTransport, NO_QUERY};
 use crate::identities::types::Unset;
+use crate::identities::ExecutionGrant;
 use crate::organization_domains::path_segment;
 
 /// Signature settings to verify the sender (HMAC). Unset fields take the server defaults.
@@ -125,6 +126,8 @@ pub struct InboundRequest {
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct InboundSource {
+    pub execution_grant: Option<ExecutionGrant>,
+    pub resolved_addresses: Option<Vec<String>>,
     pub id: String,
     pub name: String,
     pub url: String,
@@ -164,6 +167,7 @@ pub struct InboundEventPage {
 /// Partial source update. Omitted fields are unchanged; `signature: Unset::Value(None)` removes verification.
 #[derive(Clone, Debug, Default)]
 pub struct InboundSourceUpdate {
+    pub execution_grant: Option<ExecutionGrant>,
     pub name: Option<String>,
     pub handler: Option<InboundHandler>,
     pub signature: Unset<InboundSignatureInput>,
@@ -195,7 +199,22 @@ impl InboundResource {
         handler: &InboundHandler,
         signature: Option<&InboundSignatureInput>,
     ) -> Result<InboundSource> {
-        let body = json!({ "name": name, "signature": signature, "handler": handler });
+        self.create_source_with_grant(handle, name, handler, signature, None)
+    }
+
+    pub fn create_source_with_grant(
+        &self,
+        handle: &str,
+        name: &str,
+        handler: &InboundHandler,
+        signature: Option<&InboundSignatureInput>,
+        grant: Option<&ExecutionGrant>,
+    ) -> Result<InboundSource> {
+        let mut body = json!({ "name": name, "signature": signature, "handler": handler });
+        if let Some(grant) = grant {
+            grant.validate()?;
+            body["execution_grant"] = serde_json::to_value(grant)?;
+        }
         Ok(serde_json::from_value(self.http.post(
             &Self::path(handle, &[]),
             Some(&body),
@@ -226,6 +245,10 @@ impl InboundResource {
         update: &InboundSourceUpdate,
     ) -> Result<InboundSource> {
         let mut body = Map::new();
+        if let Some(grant) = &update.execution_grant {
+            grant.validate()?;
+            body.insert("execution_grant".into(), serde_json::to_value(grant)?);
+        }
         if let Some(name) = &update.name {
             body.insert("name".into(), json!(name));
         }
@@ -469,6 +492,57 @@ mod tests {
         for mock in [create, list, update, rotate, delete] {
             mock.assert();
         }
+    }
+
+    #[test]
+    fn creates_and_clears_a_correspondence_grant() {
+        let server = MockServer::start();
+        let grant = ExecutionGrant {
+            contacts: vec!["example".into()],
+            addresses: vec![],
+            operations: vec![crate::identities::ExecutionOperation::Read],
+        };
+        let base = "/api/v1/identities/agent/inbound";
+        let create = server.mock(|when, then| {
+            when.method(POST).path(base).json_body(json!({
+                "name": "job", "handler": {"type":"agent"}, "signature": null, "execution_grant": grant
+            }));
+            let mut response = source_json();
+            response["execution_grant"] = json!(grant);
+            then.status(201).json_body(response);
+        });
+        let clear = server.mock(|when, then| {
+            when.method(httpmock::Method::PATCH)
+                .path(format!("{base}/source"))
+                .json_body(
+                    json!({"execution_grant":{"contacts":[],"addresses":[],"operations":[]}}),
+                );
+            then.status(200).json_body(source_json());
+        });
+        let client = client(&server);
+        let inbound = client.inbound();
+        let source = inbound
+            .create_source_with_grant(
+                "agent",
+                "job",
+                &InboundHandler::Agent { instructions: None },
+                None,
+                Some(&grant),
+            )
+            .unwrap();
+        assert_eq!(source.execution_grant.unwrap().contacts, grant.contacts);
+        inbound
+            .update_source(
+                "agent",
+                "source",
+                &InboundSourceUpdate {
+                    execution_grant: Some(ExecutionGrant::default()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        create.assert();
+        clear.assert();
     }
 
     #[test]

@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { Command, Option } from "commander";
-import type { InboundHandler, InboundSignatureInput, InboundSource } from "@inkbox/sdk";
+import type { ExecutionGrant, InboundHandler, InboundSignatureInput, InboundSource } from "@inkbox/sdk";
 import { createClient, getGlobalOpts } from "../client.js";
 import { readSecretFromStdin } from "../invitation-token.js";
 import { output, printStatus } from "../output.js";
@@ -24,6 +24,7 @@ interface SignatureOpts {
 }
 
 interface SourceOpts extends SignatureOpts {
+  executionGrant?: string;
   name?: string;
   signature?: boolean;
   handler?: "agent" | "script";
@@ -92,6 +93,7 @@ function signatureOptions(command: Command): Command {
 
 function sourceOptions(command: Command): Command {
   return signatureOptions(command)
+    .option("--execution-grant <json>", "Correspondence grant with contacts, addresses and read or send operations")
     .addOption(new Option("--handler <type>", "Who handles each request").choices(["agent", "script"]))
     .option("--instructions <text>", "Extra instructions for the agent (agent handler)")
     .option("--command <cmd>", "Command to run on the agent's computer (script handler)");
@@ -110,7 +112,10 @@ export function registerInboundCommands(program: Command): void {
     const global = getGlobalOpts(this);
     const handler = buildHandler(opts) ?? { type: "agent" as const };
     const signature = await buildSignature(opts);
-    const source = await createClient(global).inbound.createSource(handle, { name: opts.name!, handler, signature: signature ?? null });
+    const executionGrant = opts.executionGrant === undefined ? undefined : JSON.parse(opts.executionGrant);
+    const source = await createClient(global).inbound.createSource(handle, {
+      name: opts.name!, handler, signature: signature ?? null, executionGrant,
+    });
     output(global.json ? source : flattenSource(source), { json: !!global.json });
   }));
 
@@ -135,9 +140,10 @@ export function registerInboundCommands(program: Command): void {
       .option("--name <name>", "New source name")
       .option("--no-signature", "Remove sender signature verification"),
   ).action(withErrorHandler(async function (this: Command, handle: string, sourceId: string, opts: SourceOpts) {
-    const update: { name?: string; handler?: InboundHandler; signature?: InboundSignatureInput | null } = {};
+    const update: { executionGrant?: ExecutionGrant; name?: string; handler?: InboundHandler; signature?: InboundSignatureInput | null } = {};
     const handler = buildHandler(opts);
     const signature = await buildSignature(opts);
+    if (opts.executionGrant !== undefined) update.executionGrant = JSON.parse(opts.executionGrant);
     if (opts.name !== undefined) update.name = opts.name;
     if (handler !== undefined) update.handler = handler;
     if (signature !== undefined) update.signature = signature;

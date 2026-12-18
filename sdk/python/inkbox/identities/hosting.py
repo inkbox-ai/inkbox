@@ -58,6 +58,8 @@ class HostingUpdate(TypedDict):
     """
 
     expected_generation: int
+    execution_mode: NotRequired[Literal["persistent", "ephemeral"]]
+    ephemeral_mcp_server_ids: NotRequired[list[str]]
     enabled: NotRequired[bool]
     harness: NotRequired[HostingHarness]
     default_model: NotRequired[HostingModel]
@@ -67,7 +69,7 @@ class HostingUpdate(TypedDict):
     trigger_events: NotRequired[list[str]]
     follow_defaults: NotRequired[bool]
     credential_binding_id: NotRequired[str | None]
-    idle_timeout_seconds: NotRequired[Literal[60, 300, 900, 1800, 3600]]
+    idle_timeout_seconds: NotRequired[Literal[60, 180, 300, 900, 1800, 3600]]
     idle_stop_enabled: NotRequired[bool]  # False keeps the agent always on
     reset_instructions: NotRequired[bool]
 
@@ -97,6 +99,9 @@ class HostingConfiguration:
     # New fields go last so positional construction keeps working.
     default_trigger_events: list[str] = field(default_factory=list)
     quota_blocker: HostingQuotaBlocker | None = None
+    execution_mode: Literal["persistent", "ephemeral"] = "persistent"
+    ephemeral_mcp_server_ids: list[str] = field(default_factory=list)
+    ephemeral_available: bool = False
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> 'HostingConfiguration':
@@ -116,3 +121,34 @@ class HostingDelivery:
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> 'HostingDelivery':
         return cls(**{key: value for key, value in data.items() if key in cls.__dataclass_fields__})
+
+
+class HostingExecutionTool(TypedDict):
+    name: str
+    status: str
+
+
+@dataclass
+class HostingExecution:
+    id: str
+    trigger: str
+    state: str
+    created_at: str
+    duration_ms: int | None
+    queue_ms: int | None
+    reason: str | None
+    tools: list[HostingExecutionTool]
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> 'HostingExecution':
+        return cls(
+            id=data["id"], trigger=data["trigger"], state=data["state"], created_at=data["created_at"],
+            duration_ms=data.get("duration_ms"), queue_ms=data.get("queue_ms"), reason=data.get("reason"),
+            tools=[{"name": t["name"], "status": t["status"]} for t in data["tools"]],
+        )
+
+
+@dataclass
+class HostingExecutionPage:
+    items: list[HostingExecution]
+    next_before: str | None

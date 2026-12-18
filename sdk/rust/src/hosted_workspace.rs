@@ -478,6 +478,10 @@ impl HostedWorkspace {
             .get(&format!("{}/workspace/schedules", self.base), &query)
     }
     pub fn create_schedule(&self, fields: &Value, key: &str) -> Result<Value> {
+        if let Some(grant) = fields.get("execution_grant") {
+            serde_json::from_value::<crate::identities::ExecutionGrant>(grant.clone())?
+                .validate()?;
+        }
         self.command(
             "POST",
             &format!("{}/workspace/schedules", self.base),
@@ -492,6 +496,10 @@ impl HostedWorkspace {
         fields: &Value,
         key: &str,
     ) -> Result<Value> {
+        if let Some(grant) = fields.get("execution_grant") {
+            serde_json::from_value::<crate::identities::ExecutionGrant>(grant.clone())?
+                .validate()?;
+        }
         self.command(
             "PUT",
             &format!(

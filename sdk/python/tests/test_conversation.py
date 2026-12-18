@@ -1,0 +1,92 @@
+import json
+from pathlib import Path
+from uuid import uuid4
+
+import pytest
+
+from inkbox.conversation import prepare_conversation, validate_conversation
+from inkbox.managed_inbox import InboxError, ManagedInbox
+
+WIRE = json.loads((Path(__file__).resolve().parents[3] / "contracts/conversation-v1.json").read_text())
+BASE = WIRE["bundle"]
+MESSAGE = BASE["history"][0]
+
+
+@pytest.mark.parametrize("case", WIRE["cases"], ids=lambda case: case["name"])
+def test_shared_examples(case):
+    bundle = dict(BASE, mode=case["mode"])
+    result = prepare_conversation(bundle, known_ids=case["known"], budget=case.get("budget", 8000))
+    truncated = case.get("truncated", False)
+    assert result == {
+        "history": [next(m for m in BASE["history"] if m["id"] == i) for i in case["ids"]],
+        "session_key": WIRE["session_keys"][case["mode"]],
+        "temporary": WIRE["omission"] if truncated else "",
+        "truncated": truncated,
+    }
+
+
+def test_notes_and_scope():
+    result = prepare_conversation({**BASE, **WIRE["enrichment"]})
+    assert result["temporary"] == WIRE["temporary"]
+    assert prepare_conversation(dict(BASE, truncated=True))["temporary"] == WIRE["omission"]
+    for key in ("organization_id", "identity_id", "activation_id", "scope_revision", "channel", "conversation_id"):
+        assert prepare_conversation({**BASE, key: "other"})["session_key"] != result["session_key"]
+    assert prepare_conversation(dict(BASE, execution_id="next", trigger_id="next"))["session_key"] == result["session_key"]
+    recent = [dict(channel="call", id=str(n), at=f"2026-01-01T10:00:00.00000{n}Z") for n in range(6)]
+    notes = prepare_conversation(dict(BASE, recent=recent))["temporary"]
+    assert json.loads(notes.split(": ", 1)[1]) == recent[:0:-1]
+
+
+def test_window_before_known_and_exact_budget():
+    rows = [dict(MESSAGE, id=str(n)) for n in range(31)]
+    assert prepare_conversation(dict(BASE, history=rows[:30]))["history"] == rows[:30]
+    result = prepare_conversation(dict(BASE, history=rows), known_ids=[("30", "2")])
+    assert result["truncated"] and result["history"] == rows[1:30]
+    message = dict(MESSAGE, text="🌱")
+    message["text"] += "x" * (8000 - len(json.dumps([message], separators=(",", ":"), ensure_ascii=False).encode()))
+    assert prepare_conversation(dict(BASE, history=[message]))["history"] == [message]
+    message["text"] += "x"
+    result = prepare_conversation(dict(BASE, history=[message]), budget=9000)
+    assert result["history"] == [] and result["temporary"] == WIRE["omission"]
+
+
+def test_rejects_invalid_inputs():
+    for patch in WIRE["invalid"]:
+        with pytest.raises(ValueError):
+            validate_conversation({**BASE, **patch})
+    for patch in WIRE["invalid_messages"]:
+        with pytest.raises(ValueError):
+            prepare_conversation(dict(BASE, history=[{**MESSAGE, **patch}]))
+    for known in WIRE["invalid_known"]:
+        with pytest.raises(ValueError):
+            prepare_conversation(BASE, known_ids=known)
+    for budget in WIRE["invalid_budgets"]:
+        with pytest.raises(ValueError):
+            prepare_conversation(BASE, budget=budget)
+    with pytest.raises(ValueError):
+        prepare_conversation(dict(BASE, history=[MESSAGE, dict(MESSAGE, text="changed")]))
+
+
+def test_owner_inbox_binds_delivery_and_does_not_store_hints(tmp_path):
+    activation = str(uuid4())
+    event = "evt_" + "0" * 64
+    bundle = dict(BASE, **WIRE["enrichment"], mode="persistent", activation_id=activation, trigger_id=event)
+    metadata = dict(version=1, starts_agent=True, event_id=event, activation_id=activation, conversation=bundle)
+    envelope = dict(id=event, hosted_delivery=metadata)
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        for patch in ({"mode": "ephemeral"}, {"trigger_id": "other"}, {"activation_id": "other"}, {"facts": [{}]}):
+            with pytest.raises(InboxError):
+                inbox.accept(dict(envelope, hosted_delivery=dict(metadata, conversation={**bundle, **patch})))
+        receipt = inbox.accept(envelope)
+        with pytest.raises(InboxError):
+            inbox.accept(dict(envelope, hosted_delivery=dict(metadata, conversation=dict(bundle, scope_revision="other"))))
+        bundle["history"] = [MESSAGE]
+        assert inbox.accept(envelope) == receipt
+        stored = inbox.db.execute("SELECT payload FROM deliveries").fetchone()[0]
+        assert all(value not in stored for value in ("Example fact", "Line one", "call-1"))
+        claimed_id, claimed = inbox.claim()
+        assert claimed_id == event
+        assert claimed["hosted_delivery"]["conversation"] == validate_conversation(bundle)
+    finally:
+        inbox.close()

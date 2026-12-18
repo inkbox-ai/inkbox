@@ -168,3 +168,30 @@ def test_hosted_identity_without_tunnel_parses():
     data = _AgentIdentityData._from_dict(IDENTITY_DETAIL_DICT | {"tunnel": None})
     assert data.tunnel is None
     assert AgentIdentity(data, Mock()).tunnel is None
+
+
+def test_grants_are_explicit_for_sources_and_schedules():
+    import pytest
+    from inkbox.hosted_workspace import HostedWorkspace
+
+    http = Mock()
+    grant = {"addresses": ["example@example.test"], "contacts": [], "operations": ["send"]}
+    clear = {"addresses": [], "contacts": [], "operations": []}
+    http.post.return_value = {"addresses": grant["addresses"]}
+    assert IdentitiesResource(http).preview_execution_grant("agent", grant) == grant["addresses"]
+    http.post.assert_called_once_with("/agent/hosting/execution-grant-preview", json=grant)
+    http.post.return_value = http.patch.return_value = {**SOURCE, "execution_grant": grant}
+    source = InboundResource(http).create_source("agent", name="job", handler={"type": "agent"}, execution_grant=grant)
+    assert source.execution_grant == http.post.call_args.kwargs["json"]["execution_grant"] == grant
+    InboundResource(http).update_source("agent", "source", execution_grant=clear)
+    http.patch.assert_called_once_with("/agent/inbound/source", json={"execution_grant": clear})
+    workspace = HostedWorkspace(http, "agent")
+    workspace.create_schedule({"execution_grant": grant}, idempotency_key="create")
+    assert http.post.call_args.kwargs["json"]["fields"]["execution_grant"] == grant
+    workspace.update_schedule("job", 3, {"execution_grant": clear}, idempotency_key="update")
+    assert http.put.call_args.kwargs["json"]["fields"]["execution_grant"] == clear
+    for bad in ({}, {**grant, "addresses": []}, {**grant, "operations": ["other"]}, {**grant, "contacts": [""]}):
+        with pytest.raises(ValueError):
+            workspace.create_schedule({"execution_grant": bad}, idempotency_key="bad")
+        with pytest.raises(ValueError):
+            InboundResource(http).update_source("agent", "source", execution_grant=bad)

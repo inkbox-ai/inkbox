@@ -371,7 +371,7 @@ export function registerWorkspaceCommands(hosting: Command): void {
     );
   workspace
     .command("create-schedule <handle>")
-    .requiredOption("--fields <json>")
+    .requiredOption("--fields <json>", "Schedule fields, including optional execution_grant with contacts, addresses and operations")
     .requiredOption("--idempotency-key <key>")
     .action(
       withErrorHandler(async function (
@@ -391,7 +391,7 @@ export function registerWorkspaceCommands(hosting: Command): void {
   workspace
     .command("update-schedule <handle> <id>")
     .requiredOption("--expected-revision <revision>")
-    .requiredOption("--fields <json>")
+    .requiredOption("--fields <json>", "Schedule fields, including optional execution_grant with contacts, addresses and operations")
     .requiredOption("--idempotency-key <key>")
     .action(
       withErrorHandler(async function (

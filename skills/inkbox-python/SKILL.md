@@ -1592,7 +1592,11 @@ inkbox.inbound.replay_event("my-agent", src.id, event.id)
 
 Signature settings are one generic HMAC check: `header` (required), `secret_encoding` (`text`/`base64`; base64 ignores a leading `whsec_`), `format` (`whole`/`prefix`/`list`) with `format_value` (prefix such as `sha256=` or list key such as `v1`), `algorithm` (`sha256`/`sha1`/`sha512`), `encoding` (`hex`/`base64`), `signed_content` (must include `{body}`; may use `{timestamp}`, `{header:Name}` and fixed text), `timestamp_from` (`none`/`header`/`list`) with `timestamp_value`, and `max_age_seconds`. Secrets are never returned. Test settings without saving: `inkbox.inbound.check_signature("my-agent", signature={...}, headers={...}, body=raw)` or `source_id=src.id`; returns `verified` and `reason`.
 
-Hosted agents sleep after `idle_timeout_seconds` of inactivity (60, 300, 900, 1800 or 3600) or stay always on with `"idle_stop_enabled": False`. An always-on agent still stops when the organization's usage allowance or spending limit runs out.
+Use the latest `expected_generation` and omit unrelated settings. Set `idle_stop_enabled` to true and `idle_timeout_seconds` to 180 for three minutes. Check `ephemeral_available` before requesting `"execution_mode": "ephemeral"`. Preview grants with `ids.preview_execution_grant(handle, grant)`, then use `execution_grant` on inbound sources or in schedule fields. Read recent executions with `ids.list_hosting_executions(handle)`.
+
+Keep the existing execution mode unless the owner requests a switch. Review schedules, inbound sources and external MCP connections first. Third-party tools can provide access beyond Inkbox. Owner files stay on the persistent computer. Temporary files disappear when the session ends, and warm time is billable for up to three idle minutes.
+
+Hosted agents sleep after `idle_timeout_seconds` of inactivity (60, 180, 300, 900, 1800 or 3600) or stay always on with `"idle_stop_enabled": False`. An always-on agent still stops when the organization's usage allowance or spending limit runs out.
 
 The identity's `url_management` decides who may change its public URLs (ports, their public flag, default port and tokens, on every computer it owns) and its inbound URLs: `"agent"` (default) or `"owner_only"`. Only an admin API key or a console user can set it (`ids.update("my-agent", url_management="owner_only")`). Agent-key URL changes on an `owner_only` identity raise `UrlManagementOwnerOnlyError` (403).
 

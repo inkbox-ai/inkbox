@@ -5,6 +5,7 @@
  * `inbound.received` event.
  */
 
+import { validateGrant, type ExecutionGrant } from "./execution.js";
 import { HttpTransport } from "./_http.js";
 import type { InboundWebhookRequest } from "./webhooks/types.js";
 
@@ -87,6 +88,8 @@ export type InboundHandler =
   | { type: "script"; command: string };
 
 export interface InboundSource {
+  executionGrant?: ExecutionGrant;
+  resolvedAddresses?: string[];
   id: string;
   name: string;
   url: string;
@@ -116,6 +119,8 @@ export interface InboundEventPage {
 }
 
 interface RawInboundSource {
+  execution_grant?: ExecutionGrant;
+  resolved_addresses?: string[];
   id: string; name: string; url: string; signature?: RawInboundSignature | null;
   handler: InboundHandler; created_at: string; updated_at: string;
 }
@@ -128,6 +133,7 @@ interface RawInboundEvent {
 
 export function parseInboundSource(r: RawInboundSource): InboundSource {
   return {
+    executionGrant: r.execution_grant, resolvedAddresses: r.resolved_addresses,
     id: r.id, name: r.name, url: r.url, signature: r.signature ? parseSignature(r.signature) : null, handler: r.handler,
     createdAt: r.created_at, updatedAt: r.updated_at,
   };
@@ -151,9 +157,13 @@ export class InboundResource {
 
   async createSource(
     handle: string,
-    options: { name: string; handler: InboundHandler; signature?: InboundSignatureInput | null },
+    options: { name: string; handler: InboundHandler; signature?: InboundSignatureInput | null; executionGrant?: ExecutionGrant },
   ): Promise<InboundSource> {
-    const body = { name: options.name, signature: signatureBody(options.signature), handler: options.handler };
+    const body: Record<string, unknown> = { name: options.name, signature: signatureBody(options.signature), handler: options.handler };
+    if (options.executionGrant !== undefined) {
+      validateGrant(options.executionGrant);
+      body.execution_grant = options.executionGrant;
+    }
     return parseInboundSource(await this.http.post<RawInboundSource>(this.path(handle), body));
   }
 
@@ -170,9 +180,14 @@ export class InboundResource {
   async updateSource(
     handle: string,
     sourceId: string,
-    options: { name?: string; handler?: InboundHandler; signature?: InboundSignatureInput | null },
+    options: { name?: string; handler?: InboundHandler; signature?: InboundSignatureInput | null; executionGrant?: ExecutionGrant },
   ): Promise<InboundSource> {
-    const body: Record<string, unknown> = { ...options };
+    const { executionGrant, ...rest } = options;
+    const body: Record<string, unknown> = { ...rest };
+    if (executionGrant !== undefined) {
+      validateGrant(executionGrant);
+      body.execution_grant = executionGrant;
+    }
     if (options.signature !== undefined) body.signature = signatureBody(options.signature);
     return parseInboundSource(await this.http.patch<RawInboundSource>(this.path(handle, sourceId), body));
   }

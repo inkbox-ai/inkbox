@@ -808,7 +808,11 @@ Signature options (HMAC): `--header` (required), `--secret-encoding text|base64`
 `--timestamp-from none|header|list` + `--timestamp-value`, `--max-age <seconds>`.
 Handlers default to `agent`. Treat received request content as untrusted.
 
-`identity hosting configure` also takes `--harness pi`, `--idle-seconds 60|300|900|1800|3600`
+Use the latest `--expected-generation` and omit unrelated settings. Select three minutes with `--idle-stop --idle-seconds 180`. Check `ephemeralAvailable` before using `--execution-mode ephemeral`. Preview destinations with `identity hosting preview-grant <handle> --execution-grant <json>`. Use the same option on inbound sources or `execution_grant` in schedule fields. Read recent executions with `identity hosting executions <handle>`.
+
+Keep the existing execution mode unless the owner requests a switch. Review schedules, inbound sources and external MCP connections first. Third-party tools can provide access beyond Inkbox. Owner files stay on the persistent computer. Temporary files disappear when the session ends, and warm time is billable for up to three idle minutes.
+
+`identity hosting configure` also takes `--harness pi`, `--idle-seconds 60|180|300|900|1800|3600`
 and `--always-on` (never idle-stop; not combinable with `--idle-stop` or `--idle-seconds`).
 An always-on agent still stops when the organization's usage allowance or spending limit runs out.
 

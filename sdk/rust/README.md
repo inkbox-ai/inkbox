@@ -12,14 +12,14 @@ match the other SDKs exactly — they all speak to the same server.
 
 ```toml
 [dependencies]
-inkbox = "0.7.58"
+inkbox = "0.7.59"
 ```
 
 The tunnels data-plane runtime is behind an optional feature:
 
 ```toml
 [dependencies]
-inkbox = { version = "0.7.58", features = ["tunnels-runtime"] }
+inkbox = { version = "0.7.59", features = ["tunnels-runtime"] }
 ```
 
 ## Hosted agents and sandbox computers
@@ -38,6 +38,12 @@ let hosting = inkbox.identities().update_hosting("my-agent", &HostingUpdate {
 })?;
 println!("{}", hosting.state);
 ```
+
+The owner's computer defaults to a 60-second idle timeout. Use the current generation and set `idle_stop_enabled: Some(true)` and `idle_timeout_seconds: Some(180)` in `HostingUpdate` for three minutes.
+
+Execution defaults to `ExecutionMode::Persistent`. Check `ephemeral_available` and review the switch with the owner before setting `execution_mode: Some(ExecutionMode::Ephemeral)`. Set `ephemeral_mcp_server_ids: Some(vec![])` to clear the selected MCP connections. Third-party tools may have permissions beyond Inkbox. Use `inkbox.identities().list_hosting_executions("my-agent", 20, None)?` to read recent executions and pass `page.next_before.as_deref()` to continue.
+
+Use `inkbox::identities::ExecutionGrant` with `preview_execution_grant`, `inbound().create_source_with_grant` or `InboundSourceUpdate::execution_grant`. In schedule fields, pass `"execution_grant": {"contacts": [], "addresses": ["recipient@example.test"], "operations": ["send"]}`. Three empty lists clear correspondence access.
 
 To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
 

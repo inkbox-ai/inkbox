@@ -141,3 +141,18 @@ test("check-signature sends a sample with settings or a saved source", async () 
     ]);
   });
 });
+
+test("inbound grants require explicit destinations and operations, or three empty lists", async () => {
+  await withApi(async (run, requests) => {
+    const grant = {contacts: ["contact"], addresses: [], operations: ["read"]};
+    const clear = {contacts: [], addresses: [], operations: []};
+    assert.equal((await run(["create", "agent", "--name", "job", "--execution-grant", JSON.stringify(grant)])).code, 0);
+    assert.deepEqual(requests[0].body.execution_grant, grant);
+    assert.equal((await run(["update", "agent", "src", "--execution-grant", JSON.stringify(clear)])).code, 0);
+    assert.deepEqual(requests[1].body, {execution_grant: clear});
+    for (const bad of [{}, {...grant, operations: []}, {...grant, operations: ["other"]}]) {
+      assert.notEqual((await run(["update", "agent", "src", "--execution-grant", JSON.stringify(bad)])).code, 0);
+    }
+    assert.equal(requests.length, 2);
+  });
+});

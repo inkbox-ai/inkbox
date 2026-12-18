@@ -27,6 +27,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from ._file_lock import lock_file
+from .conversation import validate_conversation
 
 MAX_BYTES = 32 * 1024 * 1024
 MAX_EVENTS = 4096
@@ -55,6 +56,8 @@ class InboxFull(RuntimeError):
 class ManagedInbox:
     def __init__(self, path: Path, activation_id: str):
         self.activation_id = str(UUID(activation_id))
+        # Optional request hints disappear after claim or restart.
+        self._hints: dict[str, dict] = {}
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         info = path.parent.lstat()
         if not stat.S_ISDIR(info.st_mode) or (
@@ -103,6 +106,7 @@ class ManagedInbox:
             raise
 
     def close(self):
+        self._hints.clear()
         if self.db is not None:
             self.db.close()
             self.db = None
@@ -123,7 +127,7 @@ class ManagedInbox:
     def accept(self, envelope: dict) -> dict:
         metadata = envelope.get('hosted_delivery')
         if (not isinstance(metadata, dict)
-                or set(metadata) != {'version', 'activation_id', 'event_id', 'starts_agent'}
+                or set(metadata) - {'conversation'} != {'version', 'activation_id', 'event_id', 'starts_agent'}
                 or type(metadata['version']) is not int or metadata['version'] != 1
                 or type(metadata['starts_agent']) is not bool
                 or metadata['activation_id'] != self.activation_id
@@ -135,8 +139,26 @@ class ManagedInbox:
         size = len(payload.encode())
         if size > MAX_DELIVERY_BYTES:
             raise InboxError('Delivery exceeds size limit')
+        hints = {}
+        extra = 0
+        routing = metadata
+        if 'conversation' in metadata:
+            try:
+                bundle = validate_conversation(metadata['conversation'])
+            except ValueError:
+                raise InboxError('Invalid conversation') from None
+            if (bundle['mode'] != 'persistent' or bundle['activation_id'] != self.activation_id
+                    or bundle['trigger_id'] != metadata['event_id']):
+                raise InboxError('Mismatched conversation')
+            hints = {key: bundle[key] for key in ('facts', 'memories', 'recent')}
+            stored = {**bundle, **{key: [] for key in hints}}
+            envelope = {**envelope, 'hosted_delivery': {**metadata, 'conversation': stored}}
+            binding = {k: v for k, v in stored.items() if k not in (*hints, 'history', 'truncated')}
+            routing = {**metadata, 'conversation': binding}
+            payload = json.dumps(envelope, sort_keys=True, separators=(',', ':'), allow_nan=False, ensure_ascii=False)
+            extra = size - len(payload.encode())
         # Rehydrated attachment URLs and source projections can change on retry.
-        content = {'event_type': envelope.get('event_type'), 'hosted_delivery': metadata}
+        content = {'event_type': envelope.get('event_type'), 'hosted_delivery': routing}
         digest = hashlib.sha256(json.dumps(content, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
         with self.transaction():
             self.db.execute("DELETE FROM deliveries WHERE (state='completed' OR settled_at IS NOT NULL) AND finished<?",
@@ -149,16 +171,18 @@ class ManagedInbox:
                 if row[1] == 'pending':
                     # Refresh source projections, never the routing/scope identity.
                     refreshed = json.loads(row[4])
-                    for field in ('data', 'timestamp'):
+                    for field in ('data', 'timestamp', 'hosted_delivery'):
                         if field in envelope:
                             refreshed[field] = envelope[field]
                     payload = json.dumps(refreshed, sort_keys=True, separators=(',', ':'), allow_nan=False, ensure_ascii=False)
-                    size = len(payload.encode())
+                    size = len(payload.encode()) + extra
                     used = self.db.execute("SELECT coalesce(sum(bytes),0) FROM deliveries WHERE state != 'completed' AND settled_at IS NULL").fetchone()[0]
                     if size > MAX_DELIVERY_BYTES or used - row[3] + size > MAX_BYTES:
                         raise InboxFull('Delivery inbox is full')
                     self.db.execute("UPDATE deliveries SET payload=?,bytes=? WHERE activation=? AND event_id=? AND state='pending'",
                                     (payload, size, self.activation_id, metadata['event_id']))
+                    if hints:
+                        self._hints[metadata['event_id']] = hints
                 return self.receipt(metadata['event_id'], row[0], row[1])
             count, used = self.db.execute("SELECT count(*),coalesce(sum(bytes),0) FROM deliveries WHERE state != 'completed' AND settled_at IS NULL").fetchone()
             if count >= MAX_EVENTS or used + size > MAX_BYTES:
@@ -166,6 +190,8 @@ class ManagedInbox:
             receipt = uuid4().hex
             self.db.execute('INSERT INTO deliveries(activation,event_id,receipt,digest,payload,bytes,state,received,finished) VALUES(?,?,?,?,?,?,?, ?,NULL)',
                             (self.activation_id, metadata['event_id'], receipt, digest, payload, size, 'pending', time.time()))
+            if hints:
+                self._hints[metadata['event_id']] = hints
             return self.receipt(metadata['event_id'], receipt, 'pending')
 
     def claim(self, *, protocol_only: bool = False) -> tuple[str, dict] | None:
@@ -177,7 +203,11 @@ class ManagedInbox:
                 return None
             self.db.execute("UPDATE deliveries SET state='dispatching',boot_id=?,owner_id=? WHERE activation=? AND event_id=?",
                             (boot_id(), os.getenv('INKBOX_MANAGED_OWNER_ID'), self.activation_id, row[0]))
-            return row[0], json.loads(row[1])
+            payload = json.loads(row[1])
+            hints = self._hints.pop(row[0], None)
+            if hints:
+                payload['hosted_delivery']['conversation'].update(hints)
+            return row[0], payload
 
     def finish(self, event_id: str, *, completed: bool, failure: str | None = None,
                agent_turn: bool | None = None, diagnostics: dict | None = None) -> bool:

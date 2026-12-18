@@ -97,6 +97,24 @@ inkbox identity hosting configure my-agent --expected-generation 0 --harness cod
 inkbox identity hosting get my-agent
 ```
 
+Set `GENERATION` to the value from `hosting get`. The owner's computer defaults to a 60-second idle timeout. To select three minutes and read recent executions, run
+
+```bash
+inkbox identity hosting configure my-agent --expected-generation "$GENERATION" --idle-stop --idle-seconds 180
+inkbox identity hosting executions my-agent --limit 20
+```
+
+Pass `--before` with the returned `nextBefore` value for older executions. The default execution mode is `persistent`. Check `ephemeralAvailable` and review the switch with the owner before using `--execution-mode ephemeral`. Select trusted external connections with `--ephemeral-mcp-server-ids id1,id2` or clear them with `--ephemeral-mcp-server-ids ""`. Third-party tools may have permissions beyond Inkbox.
+
+Preview destinations before granting correspondence access to an inbound source or schedule.
+
+```bash
+grant='{"contacts":[],"addresses":["recipient@example.test"],"operations":["send"]}'
+inkbox identity hosting preview-grant my-agent --execution-grant "$grant"
+```
+
+Use the same `--execution-grant` option on `inkbox inbound create` or `inkbox inbound update`. For schedules, include `execution_grant` in `--fields`. Select `read`, `send` or both. Three empty lists clear correspondence access.
+
 To run a command on a separate [sandbox](https://inkbox.ai/docs/capabilities/computers), set `SANDBOX_ID` to the ID of a running sandbox from `inkbox computer list`:
 
 ```bash
