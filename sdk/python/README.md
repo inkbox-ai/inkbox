@@ -148,6 +148,8 @@ Scheduled runs and Inbound webhook handlers always run on the owner's persistent
 
 For hosted integrations, import `prepare_conversation` from `inkbox.conversation`. Use only a verified delivery whose event, activation, identity and execution match the current turn. Pass its `hosted_delivery["conversation"]` with `known_ids=[(message_id, revision)]` from the active session and the remaining history `budget`. Supply `history` in order as prior correspondence, use `temporary` only for this request and submit the live event once. Keep temporary notes out of logs, transcripts and summaries. The helper counts compact JSON bytes as a conservative token bound, up to 8,000 bytes and 30 prior messages.
 
+For an isolated turn, use `run_isolated` from `inkbox.conversation_delivery` after authenticating the delivery. Pass the expected organization, identity, activation, execution and scope revision from the trusted host. The helper checks the event binding before it asks the broker for tools. Its tool callback expires when the turn returns. The host remains responsible for accepting each event once.
+
 To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
 
 ```python

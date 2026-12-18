@@ -107,3 +107,30 @@ def test_owner_inbox_binds_delivery_and_does_not_store_hints(tmp_path):
         assert inbox.claim() is None
     finally:
         inbox.close()
+
+
+async def test_authenticated_event_binding_keeps_temporary_context_out_of_live_event():
+    from unittest.mock import AsyncMock
+
+    from inkbox.conversation_delivery import InvalidConversation, run_isolated
+
+    trigger = "evt_" + "f" * 64
+    bundle = dict(BASE, trigger_id=trigger, execution_id=str(uuid4()))
+    message = dict(id="live", conversation_id=bundle["conversation_id"], text="Current message")
+    payload = dict(id=trigger, event_type="imessage.received", data=dict(message=message),
+                   hosted_delivery=dict(version=1, activation_id=bundle["activation_id"], event_id=trigger,
+                                        starts_agent=True, conversation=bundle))
+    binding = {key: bundle[key] for key in ("activation_id", "identity_id", "organization_id", "execution_id", "scope_revision")}
+    broker = AsyncMock(return_value={"tools": [{"name": "reply"}]})
+    run = AsyncMock()
+    with pytest.raises(InvalidConversation):
+        await run_isolated(payload, run_turn=run, broker=broker, **dict(binding, identity_id="different"))
+    broker.assert_not_awaited()
+    await run_isolated(payload, run_turn=run, broker=broker, **binding)
+    request, invoke = run.await_args.args
+    assert request["live"] == {key: payload[key] for key in ("id", "event_type", "data")}
+    assert "temporary" not in request["live"] and BASE["history"][0]["text"] in request["context"]
+    assert request["tools"] == ["reply"]
+    with pytest.raises(InvalidConversation):
+        await invoke("late", "reply", {})
+    broker.assert_awaited_once()
