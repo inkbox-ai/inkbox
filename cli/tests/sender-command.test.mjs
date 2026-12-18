@@ -193,6 +193,26 @@ test("sender move-numbers", async () => {
     assert.ok(missing.error);
     assert.match(missing.stderr, /pass --numbers, --from-sender, or both/);
     assert.equal(requests.length, count);
+
+    for (const numbers of [[""], [" "], [","], [" , "], ["", ","]]) {
+      const empty = await run(url, [
+        "sender", "move-numbers", "inkbox", "--from-sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
+        ...numbers.flatMap((value) => ["--numbers", value]), "--acknowledge-sms-pause",
+      ]);
+      assert.ok(empty.error);
+      assert.match(empty.stderr, /--numbers was given but lists no phone number IDs/);
+      assert.equal(requests.length, count);
+    }
+
+    const sourceOnly = await run(url, [
+      "--json", "sender", "move-numbers", "inkbox", "--from-sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
+      "--acknowledge-sms-pause",
+    ]);
+    assert.ifError(sourceOnly.error);
+    assert.deepEqual(requests.at(-1).body, {
+      acknowledge_sms_pause: true,
+      from_sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
+    });
   });
 });
 

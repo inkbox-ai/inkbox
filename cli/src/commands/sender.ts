@@ -122,12 +122,16 @@ export function registerSenderCommands(program: Command): void {
         senderId: string,
         cmdOpts: { numbers?: string[]; fromSender?: string; acknowledgeSmsPause?: boolean },
       ): Promise<void> {
-        if (!cmdOpts.numbers?.length && cmdOpts.fromSender === undefined) {
+        // An empty --numbers must not fall through to a move of every number on --from-sender.
+        if (cmdOpts.numbers !== undefined && cmdOpts.numbers.length === 0) {
+          throw new Error("--numbers was given but lists no phone number IDs");
+        }
+        if (cmdOpts.numbers === undefined && cmdOpts.fromSender === undefined) {
           throw new Error("pass --numbers, --from-sender, or both");
         }
         const opts = getGlobalOpts(this);
         const results = await createClient(opts).senders.moveNumbers(senderId, {
-          ...(cmdOpts.numbers?.length ? { phoneNumberIds: cmdOpts.numbers } : {}),
+          ...(cmdOpts.numbers !== undefined ? { phoneNumberIds: cmdOpts.numbers } : {}),
           ...(cmdOpts.fromSender !== undefined ? { fromSenderId: cmdOpts.fromSender } : {}),
           acknowledgeSmsPause: !!cmdOpts.acknowledgeSmsPause,
         });
