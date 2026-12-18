@@ -196,7 +196,7 @@ export class PhoneNumbersResource {
     senderId: string,
     options: { acknowledgeSmsPause?: boolean } = {},
   ): Promise<PhoneNumber> {
-    const data = await this.http.put<RawPhoneNumber>(`${BASE}/${phoneNumberId}/sender`, {
+    const data = await this.http.put<RawPhoneNumber>(`${BASE}/${encodeURIComponent(phoneNumberId)}/sender`, {
       sender_id: senderId,
       acknowledge_sms_pause: options.acknowledgeSmsPause ?? false,
     });

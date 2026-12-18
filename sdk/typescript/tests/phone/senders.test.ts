@@ -144,6 +144,19 @@ describe("SendersResource", () => {
     });
   });
 
+  it("encodes the sender ID in the path", async () => {
+    const http = mockHttp();
+    vi.mocked(http.get).mockResolvedValue(RAW_SHARED);
+    vi.mocked(http.post).mockResolvedValue({ results: [] });
+    const res = new SendersResource(http);
+
+    await res.get("a/b?c");
+    await res.moveNumbers("a/b?c", { phoneNumberIds: ["n1"] });
+
+    expect(http.get).toHaveBeenCalledWith("/compliance/senders/a%2Fb%3Fc");
+    expect(vi.mocked(http.post).mock.calls[0][0]).toBe("/compliance/senders/a%2Fb%3Fc/numbers");
+  });
+
   it("moveNumbers needs ids or a source sender", async () => {
     const http = mockHttp();
     const res = new SendersResource(http);
@@ -226,5 +239,15 @@ describe("PhoneNumbersResource senders", () => {
     });
     expect(number.senderId).toBe("8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d");
     expect(number.smsResumesAt).toBeInstanceOf(Date);
+  });
+
+  it("moveToSender encodes the number ID in the path", async () => {
+    const http = mockHttp();
+    vi.mocked(http.put).mockResolvedValue({ ...RAW_PHONE_NUMBER, sender_id: "inkbox" });
+    const res = new PhoneNumbersResource(http);
+
+    await res.moveToSender("a/b?c", "inkbox");
+
+    expect(vi.mocked(http.put).mock.calls[0][0]).toBe("/numbers/a%2Fb%3Fc/sender");
   });
 });

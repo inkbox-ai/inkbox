@@ -403,6 +403,14 @@ class TestNumbersSenders:
         }
 
 
+    def test_move_to_sender_encodes_the_number_id(self, client, transport):
+        transport.put.return_value = {**PHONE_NUMBER_DICT, "sender_id": "inkbox"}
+
+        client._numbers.move_to_sender("a/b?c", "inkbox")
+
+        assert transport.put.call_args.args[0] == "/numbers/a%2Fb%3Fc/sender"
+
+
 class TestNumbersRelease:
     def test_release_deletes_by_id(self, client, transport):
         uid = "aaaa1111-0000-0000-0000-000000000001"

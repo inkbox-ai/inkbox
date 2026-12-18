@@ -3,15 +3,17 @@ inkbox/phone/resources/senders.py
 
 SMS senders: the businesses your US local numbers text as.
 
-Every organization has the shared sender (``"inkbox"``). Registered senders
-are created and edited in the Inkbox Console; this resource lists them,
-sets the default for new numbers, and moves numbers between them.
+Every organization has the shared sender (``"inkbox"``). This resource lists
+senders, sets the default for new numbers, and moves numbers between them.
+It does not create, rename, resubmit or delete senders: registered senders
+are created and edited in the Inkbox Console.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterable
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 from uuid import UUID
 
 from inkbox.phone.types import Sender, SenderNumberMoveResult
@@ -23,7 +25,11 @@ _BASE = "/compliance/senders"
 
 
 class SendersResource:
-    """List SMS senders, set the default, and move numbers between them."""
+    """List SMS senders, set the default, and move numbers between them.
+
+    Creating, renaming, resubmitting and deleting senders is done in the
+    Inkbox Console, not through this SDK.
+    """
 
     def __init__(self, http: HttpTransport) -> None:
         self._http = http
@@ -51,7 +57,7 @@ class SendersResource:
             sender_id: The sender's ID, or ``"inkbox"`` for the shared sender.
                 Unknown IDs raise a 404 ``sms_sender_not_found``.
         """
-        data = self._http.get(f"{_BASE}/{sender_id}")
+        data = self._http.get(f"{_BASE}/{quote(sender_id, safe='')}")
         return Sender._from_dict(data)
 
     def set_default(self, sender_id: str) -> Sender:
@@ -105,5 +111,5 @@ class SendersResource:
             body["phone_number_ids"] = [str(i) for i in phone_number_ids]
         if from_sender_id is not None:
             body["from_sender_id"] = from_sender_id
-        data = self._http.post(f"{_BASE}/{sender_id}/numbers", json=body)
+        data = self._http.post(f"{_BASE}/{quote(sender_id, safe='')}/numbers", json=body)
         return [SenderNumberMoveResult._from_dict(r) for r in data["results"]]

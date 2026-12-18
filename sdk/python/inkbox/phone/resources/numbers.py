@@ -7,6 +7,7 @@ Phone number CRUD, provisioning, release, and transcript search.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 from uuid import UUID
 
 from inkbox.mail.types import FilterMode
@@ -221,7 +222,7 @@ class PhoneNumbersResource:
             The number, with its new ``sender_id``.
         """
         data = self._http.put(
-            f"{_BASE}/{phone_number_id}/sender",
+            f"{_BASE}/{quote(str(phone_number_id), safe='')}/sender",
             json={"sender_id": sender_id, "acknowledge_sms_pause": acknowledge_sms_pause},
         )
         return PhoneNumber._from_dict(data)

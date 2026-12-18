@@ -283,6 +283,46 @@ fn numbers_filter_provision_and_move_by_sender() {
 }
 
 #[test]
+fn sender_and_number_ids_are_encoded_in_paths() {
+    let server = MockServer::start();
+    let get = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/compliance/senders/a%2Fb%3Fc");
+        then.status(200).json_body(shared_sender());
+    });
+    let move_numbers = server.mock(|when, then| {
+        when.method(POST)
+            .path("/api/v1/compliance/senders/a%2Fb%3Fc/numbers");
+        then.status(200).json_body(json!({"results": []}));
+    });
+    let move_number = server.mock(|when, then| {
+        when.method(PUT)
+            .path("/api/v1/phone/numbers/a%2Fb%3Fc/sender");
+        then.status(200)
+            .json_body(phone_number(json!({"sender_id": "inkbox"})));
+    });
+    let inkbox = client(&server);
+
+    inkbox.senders().get("a/b?c").unwrap();
+    inkbox
+        .senders()
+        .move_numbers(
+            "a/b?c",
+            SenderNumberSelection::PhoneNumbers(vec!["n1".into()]),
+            false,
+        )
+        .unwrap();
+    inkbox
+        .phone_numbers()
+        .move_to_sender("a/b?c", "inkbox", false)
+        .unwrap();
+
+    get.assert();
+    move_numbers.assert();
+    move_number.assert();
+}
+
+#[test]
 fn check_availability_sends_sender_id_only_when_given() {
     let server = MockServer::start();
     let with_sender = server.mock(|when, then| {

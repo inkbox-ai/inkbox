@@ -3,9 +3,10 @@
  *
  * SMS senders: the businesses your US local numbers text as.
  *
- * Every organization has the shared sender (`"inkbox"`). Registered senders
- * are created and edited in the Inkbox Console; this resource lists them,
- * sets the default for new numbers, and moves numbers between them.
+ * Every organization has the shared sender (`"inkbox"`). This resource lists
+ * senders, sets the default for new numbers, and moves numbers between them.
+ * It does not create, rename, resubmit or delete senders: registered senders
+ * are created and edited in the Inkbox Console.
  */
 
 import { HttpTransport } from "../../_http.js";
@@ -33,6 +34,11 @@ export interface MoveNumbersToSenderOptions {
   acknowledgeSmsPause?: boolean;
 }
 
+/**
+ * List SMS senders, set the default, and move numbers between them.
+ * Creating, renaming, resubmitting and deleting senders is done in the
+ * Inkbox Console, not through this SDK.
+ */
 export class SendersResource {
   constructor(private readonly http: HttpTransport) {}
 
@@ -53,7 +59,7 @@ export class SendersResource {
    *   Unknown IDs reject with 404 `sms_sender_not_found`.
    */
   async get(senderId: string): Promise<Sender> {
-    const data = await this.http.get<RawSender>(`${BASE}/${senderId}`);
+    const data = await this.http.get<RawSender>(`${BASE}/${encodeURIComponent(senderId)}`);
     return parseSender(data);
   }
 
@@ -93,7 +99,7 @@ export class SendersResource {
     if (options.phoneNumberIds !== undefined) body["phone_number_ids"] = options.phoneNumberIds;
     if (options.fromSenderId !== undefined) body["from_sender_id"] = options.fromSenderId;
     const data = await this.http.post<{ results: RawSenderNumberMoveResult[] }>(
-      `${BASE}/${senderId}/numbers`,
+      `${BASE}/${encodeURIComponent(senderId)}/numbers`,
       body,
     );
     return data.results.map(parseSenderNumberMoveResult);

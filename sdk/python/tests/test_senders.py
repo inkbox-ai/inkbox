@@ -189,6 +189,18 @@ def test_move_numbers_by_ids_and_from_sender(http: MagicMock) -> None:
     )
 
 
+def test_sender_id_is_encoded_in_the_path(http: MagicMock) -> None:
+    http.get.return_value = SHARED_SENDER
+    http.post.return_value = {"results": []}
+    resource = SendersResource(http)
+
+    resource.get("a/b?c")
+    resource.move_numbers("a/b?c", phone_number_ids=["aaaa1111-0000-0000-0000-000000000001"])
+
+    http.get.assert_called_once_with("/compliance/senders/a%2Fb%3Fc")
+    assert http.post.call_args.args[0] == "/compliance/senders/a%2Fb%3Fc/numbers"
+
+
 def test_move_numbers_needs_ids_or_source(http: MagicMock) -> None:
     resource = SendersResource(http)
     with pytest.raises(ValueError):

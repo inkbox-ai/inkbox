@@ -1,8 +1,9 @@
 //! SMS senders: the businesses your US local numbers text as.
 //!
-//! Every organization has the shared sender (`"inkbox"`). Registered senders
-//! are created and edited in the Inkbox Console; this resource lists them,
-//! sets the default for new numbers, and moves numbers between them.
+//! Every organization has the shared sender (`"inkbox"`). This resource lists
+//! senders, sets the default for new numbers, and moves numbers between them.
+//! It does not create, rename, resubmit or delete senders: registered senders
+//! are created and edited in the Inkbox Console.
 
 use std::sync::Arc;
 
@@ -11,6 +12,7 @@ use serde_json::{Map, Value};
 
 use crate::error::{InkboxError, Result};
 use crate::http::{HttpTransport, NO_QUERY};
+use crate::organization_domains::path_segment;
 use crate::phone::types::{Sender, SenderNumberMoveResult};
 
 const BASE: &str = "/compliance/senders";
@@ -44,6 +46,9 @@ fn require_sender_id(from: String) -> Result<Value> {
 }
 
 /// List SMS senders, set the default, and move numbers between them.
+///
+/// Creating, renaming, resubmitting and deleting senders is done in the
+/// Inkbox Console, not through this SDK.
 pub struct SendersResource {
     http: Arc<HttpTransport>,
 }
@@ -69,9 +74,10 @@ impl SendersResource {
     /// registration records (`business_details`, `campaign_details`). Unknown
     /// IDs return 404 `sms_sender_not_found`.
     pub fn get(&self, sender_id: &str) -> Result<Sender> {
-        Ok(serde_json::from_value(
-            self.http.get(&format!("{BASE}/{sender_id}"), NO_QUERY)?,
-        )?)
+        Ok(serde_json::from_value(self.http.get(
+            &format!("{BASE}/{}", path_segment(sender_id)),
+            NO_QUERY,
+        )?)?)
     }
 
     /// Set the sender new numbers join when provisioning names none.
@@ -121,7 +127,7 @@ impl SendersResource {
             }
         }
         let data = self.http.post(
-            &format!("{BASE}/{sender_id}/numbers"),
+            &format!("{BASE}/{}/numbers", path_segment(sender_id)),
             Some(&body),
             NO_QUERY,
         )?;

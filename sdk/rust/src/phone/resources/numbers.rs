@@ -6,6 +6,7 @@ use serde_json::{Map, Value};
 
 use crate::error::Result;
 use crate::http::HttpTransport;
+use crate::organization_domains::path_segment;
 use crate::phone::types::{
     AreaCodeAvailability, FilterMode, ForwardingTargetType, PhoneNumber, PhoneTranscript,
 };
@@ -326,9 +327,10 @@ impl PhoneNumbersResource {
             "sender_id": sender_id,
             "acknowledge_sms_pause": acknowledge_sms_pause,
         });
-        let data = self
-            .http
-            .put(&format!("{BASE}/{phone_number_id}/sender"), &body)?;
+        let data = self.http.put(
+            &format!("{BASE}/{}/sender", path_segment(phone_number_id)),
+            &body,
+        )?;
         Ok(serde_json::from_value(data)?)
     }
 
