@@ -413,9 +413,9 @@ export interface SmsOptIn {
   receiverNumber: string;
   status: SmsOptInStatus;
   source: SmsOptInSource;
-  /** Set when `status === OPTED_IN`, null otherwise. */
+  /** Time of the most recent opt-in, or null if there has been none. Read `status` for the current state. */
   optedInAt: Date | null;
-  /** Set when `status === OPTED_OUT`, null otherwise. */
+  /** Time of the most recent opt-out, or null if there has been none. Read `status` for the current state. */
   optedOutAt: Date | null;
   createdAt: Date;
   updatedAt: Date;

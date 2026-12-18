@@ -1058,10 +1058,11 @@ class SmsOptInSource(StrEnum):
 class SmsOptIn:
     """A per-(org, receiver) SMS consent row.
 
-    ``receiver_number`` is E.164 (``+15551234567``). Only one of
-    ``opted_in_at`` / ``opted_out_at`` is populated at a time — the
-    one matching the current ``status``. ``sender_id`` is the SMS sender
-    the consent belongs to (``"inkbox"`` for the shared sender).
+    ``receiver_number`` is E.164 (``+15551234567``). ``opted_in_at`` and
+    ``opted_out_at`` are each the time of the most recent event of that
+    kind, so both can be populated after the recipient has opted in and out;
+    ``status`` is the current state. ``sender_id`` is the SMS sender the
+    consent belongs to (``"inkbox"`` for the shared sender).
     """
 
     id: UUID
