@@ -14,7 +14,7 @@ from sample_data import PHONE_NUMBER_DICT, PHONE_TRANSCRIPT_DICT
 from inkbox import Inkbox
 from inkbox.mail.types import FilterMode
 from inkbox.phone.resources.numbers import PhoneNumbersResource
-from inkbox.phone.types import PhoneNumber, SmsStatus
+from inkbox.phone.types import PhoneNumber, SenderStatus, SmsStatus
 
 
 def test_phone_number_preserves_existing_direct_constructor():
@@ -313,6 +313,102 @@ class TestNumbersProvision:
         assert number.activation is not None
         assert number.activation.state == "under_review"
         assert number.activation.can_cancel is True
+
+
+class TestNumbersSenders:
+    def test_list_filters_by_sender(self, client, transport):
+        transport.get.return_value = [PHONE_NUMBER_DICT]
+
+        client._numbers.list(sender_id="inkbox")
+
+        transport.get.assert_called_once_with("/numbers", params={"sender_id": "inkbox"})
+
+    def test_parses_sender_fields(self, client, transport):
+        transport.get.return_value = {
+            **PHONE_NUMBER_DICT,
+            "sms_status": "pending",
+            "sms_error_code": "sender_move_hold",
+            "sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
+            "sender_status": "approved",
+            "sms_resumes_at": "2026-03-10T00:00:00Z",
+        }
+
+        number = client._numbers.get("aaaa1111-0000-0000-0000-000000000001")
+
+        assert number.sender_id == "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"
+        assert number.sender_status is SenderStatus.APPROVED
+        assert number.sms_resumes_at == datetime(2026, 3, 10, tzinfo=UTC)
+
+    def test_older_responses_leave_sender_fields_empty(self, client, transport):
+        transport.get.return_value = PHONE_NUMBER_DICT
+
+        number = client._numbers.get("aaaa1111-0000-0000-0000-000000000001")
+
+        assert number.sender_id is None
+        assert number.sender_status is None
+        assert number.sms_resumes_at is None
+
+    def test_provision_sends_sender_id(self, client, transport):
+        transport.post.return_value = {**PHONE_NUMBER_DICT, "sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"}
+
+        number = client._numbers.provision(agent_handle="sales-bot", sender_id="3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71")
+
+        transport.post.assert_called_once_with(
+            "/numbers",
+            json={"agent_handle": "sales-bot", "type": "local", "sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"},
+        )
+        assert number.sender_id == "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"
+
+    def test_check_availability_sends_sender_id_only_when_given(self, client, transport):
+        transport.get.return_value = {"country": "US", "area_code": "415", "available": False}
+
+        result = client._numbers.check_availability(
+            area_code="415", sender_id="3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"
+        )
+
+        transport.get.assert_called_once_with(
+            "/numbers/availability",
+            params={
+                "area_code": "415",
+                "country": "US",
+                "sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
+            },
+        )
+        assert result.available is False
+
+        client._numbers.check_availability(area_code="415")
+        assert transport.get.call_args.kwargs["params"] == {"area_code": "415", "country": "US"}
+
+    def test_move_to_sender(self, client, transport):
+        uid = "aaaa1111-0000-0000-0000-000000000001"
+        transport.put.return_value = {
+            **PHONE_NUMBER_DICT,
+            "sender_id": "inkbox",
+            "sms_resumes_at": "2026-03-10T00:00:00Z",
+        }
+
+        number = client._numbers.move_to_sender(uid, "inkbox")
+
+        transport.put.assert_called_once_with(
+            f"/numbers/{uid}/sender",
+            json={"sender_id": "inkbox", "acknowledge_sms_pause": False},
+        )
+        assert number.sender_id == "inkbox"
+        assert number.sms_resumes_at is not None
+
+        client._numbers.move_to_sender(uid, "8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d", acknowledge_sms_pause=True)
+        assert transport.put.call_args.kwargs["json"] == {
+            "sender_id": "8d2e4f60-1c3b-4a5e-b7d9-0f1e2a3b4c5d",
+            "acknowledge_sms_pause": True,
+        }
+
+
+    def test_move_to_sender_encodes_the_number_id(self, client, transport):
+        transport.put.return_value = {**PHONE_NUMBER_DICT, "sender_id": "inkbox"}
+
+        client._numbers.move_to_sender("a/b?c", "inkbox")
+
+        assert transport.put.call_args.args[0] == "/numbers/a%2Fb%3Fc/sender"
 
 
 class TestNumbersRelease:

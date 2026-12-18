@@ -7,6 +7,7 @@ Phone number CRUD, provisioning, release, and transcript search.
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
+from urllib.parse import quote
 from uuid import UUID
 
 from inkbox.mail.types import FilterMode
@@ -23,9 +24,17 @@ class PhoneNumbersResource:
     def __init__(self, http: HttpTransport) -> None:
         self._http = http
 
-    def list(self) -> list[PhoneNumber]:
-        """List all phone numbers for your organisation."""
-        data = self._http.get(_BASE)
+    def list(self, *, sender_id: str | None = None) -> list[PhoneNumber]:
+        """List all phone numbers for your organisation.
+
+        Args:
+            sender_id: Only numbers on this SMS sender (``"inkbox"`` for the
+                shared sender).
+        """
+        if sender_id is None:
+            data = self._http.get(_BASE)
+        else:
+            data = self._http.get(_BASE, params={"sender_id": sender_id})
         return [PhoneNumber._from_dict(n) for n in data]
 
     def get(self, phone_number_id: UUID | str) -> PhoneNumber:
@@ -105,6 +114,7 @@ class PhoneNumbersResource:
         *,
         area_code: str,
         country: str = "US",
+        sender_id: str | None = None,
     ) -> AreaCodeAvailability:
         """Check whether numbers are available in a specific 3-digit area code or mobile prefix.
 
@@ -112,14 +122,16 @@ class PhoneNumbersResource:
             area_code: 3-digit area code for ``US``/``CA`` (e.g. ``"415"``, ``"416"``)
                 or 3-digit mobile prefix for ``GB`` (``7xx``) / ``AU`` (``4xx``).
             country: ``"US"`` (default), ``"CA"``, ``"GB"``, or ``"AU"``.
+            sender_id: SMS sender the number would join; pass the same value you
+                will give ``provision``. Omit for the organization's default sender.
 
         Returns:
             Availability status for the requested area code or mobile prefix.
         """
-        data = self._http.get(
-            f"{_BASE}/availability",
-            params={"area_code": area_code, "country": country},
-        )
+        params: dict[str, str] = {"area_code": area_code, "country": country}
+        if sender_id is not None:
+            params["sender_id"] = sender_id
+        data = self._http.get(f"{_BASE}/availability", params=params)
         return AreaCodeAvailability._from_dict(data)
 
     def provision(
@@ -130,6 +142,7 @@ class PhoneNumbersResource:
         state: str | None = None,
         country: str | None = None,
         area_code: str | None = None,
+        sender_id: str | None = None,
     ) -> PhoneNumber:
         """Provision a new phone number and link it to an agent identity.
 
@@ -148,6 +161,12 @@ class PhoneNumbersResource:
             area_code: Optional 3-digit area code (US/CA) or 3-digit mobile
                 prefix (``7xx`` for GB, ``4xx`` for AU). Cannot be combined
                 with ``state``.
+            sender_id: SMS sender for a US local number. Omit to use the
+                organization's default sender. A number on a sender that is
+                not approved yet waits (``sms_error_code="sender_not_approved"``)
+                and starts texting once it is. Ignored for numbers other than
+                US local. Refused with 404 ``sms_sender_not_found``, or 409
+                ``sms_sender_incomplete`` or ``sms_sender_full``.
 
         Returns:
             The provisioned phone number (``status="active"`` or ``"pending"``).
@@ -165,7 +184,51 @@ class PhoneNumbersResource:
             body["country"] = country
         if area_code is not None:
             body["area_code"] = area_code
+        if sender_id is not None:
+            body["sender_id"] = sender_id
         data = self._http.post(_BASE, json=body)
+        return PhoneNumber._from_dict(data)
+
+    def move_to_sender(
+        self,
+        phone_number_id: UUID | str,
+        sender_id: str,
+        *,
+        acknowledge_sms_pause: bool = False,
+    ) -> PhoneNumber:
+        """Move a US local number to another SMS sender. Requires an admin API key.
+
+        A number that has been texting pauses for about 24 hours while
+        carriers switch it over; ``sms_resumes_at`` on the result says when
+        texting resumes. On a target sender that is not approved yet, it
+        resumes only after the sender is approved and that 24-hour switch-over
+        is complete; a number that has never been able to text starts once the
+        sender is approved. Calls are unaffected. Opt-ins and opt-outs stay with
+        the old sender; nothing is copied to the new one. Other refusals are 409
+        ``sms_sender_move_in_progress``, ``sms_sender_full``,
+        ``sms_sender_incomplete`` and ``sms_sender_not_editable`` (numbers
+        other than US local always use the shared sender). A number that is
+        not yours, or is released, is refused with 404
+        ``phone_number_not_found``; an unknown sender with 404
+        ``sms_sender_not_found``.
+
+        Args:
+            phone_number_id: UUID of the phone number.
+            sender_id: The target sender's ID, or ``"inkbox"`` for the shared
+                sender.
+            acknowledge_sms_pause: Accept that a number that can text now
+                pauses: about 24 hours while carriers switch it over, or, on a
+                target sender that is not approved yet, until it is approved
+                and that 24-hour switch-over is complete. Without it that move
+                is refused with 409 ``sms_pause_not_acknowledged``.
+
+        Returns:
+            The number, with its new ``sender_id``.
+        """
+        data = self._http.put(
+            f"{_BASE}/{quote(str(phone_number_id), safe='')}/sender",
+            json={"sender_id": sender_id, "acknowledge_sms_pause": acknowledge_sms_pause},
+        )
         return PhoneNumber._from_dict(data)
 
     def release(

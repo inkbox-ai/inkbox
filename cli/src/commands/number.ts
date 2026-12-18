@@ -30,6 +30,23 @@ function printActivationGuidance(
   }
 }
 
+// Explain why a number on an SMS sender cannot text yet.
+function printSenderGuidance(
+  num: { smsErrorCode?: string | null; smsResumesAt?: Date | null; senderId?: string | null },
+  asJson: boolean,
+): void {
+  if (asJson) return;
+  if (num.smsErrorCode === "sender_not_approved") {
+    printStatus(
+      num.senderId
+        ? `Texting starts once sender '${num.senderId}' is approved and, for a number that could text before, its 24-hour pause has ended. Check it with 'inkbox sender get ${num.senderId}'.`
+        : "Texting starts once the number's sender is approved and, for a number that could text before, its 24-hour pause has ended. Check it with 'inkbox sender list'.",
+    );
+  } else if (num.smsResumesAt && num.smsResumesAt.getTime() > Date.now()) {
+    printStatus(`Texting resumes at ${num.smsResumesAt.toISOString()}, after its 24-hour pause. Calls are unaffected.`);
+  }
+}
+
 function renderFilterModeChangeNotice(
   pn: { filterModeChangeNotice?: unknown },
 ): void {
@@ -262,11 +279,14 @@ export function registerNumberCommands(program: Command): void {
   number
     .command("list")
     .description("List all phone numbers")
+    .option("--sender <sender-id>", "Only numbers on this SMS sender ('inkbox' for the shared sender)")
     .action(
-      withErrorHandler(async function (this: Command): Promise<void> {
+      withErrorHandler(async function (this: Command, cmdOpts: { sender?: string }): Promise<void> {
         const opts = getGlobalOpts(this);
         const inkbox = createClient(opts);
-        const numbers = await inkbox.phoneNumbers.list();
+        const numbers = await inkbox.phoneNumbers.list(
+          cmdOpts.sender !== undefined ? { senderId: cmdOpts.sender } : {},
+        );
         if (opts.json) {
           output(numbers, { json: true });
           return;
@@ -284,6 +304,7 @@ export function registerNumberCommands(program: Command): void {
           outboundFilterMode: n.outboundFilterMode ?? n.filterMode,
           agentIdentityId: n.agentIdentityId,
           createdAt: n.createdAt,
+          senderId: n.senderId ?? "",
         }));
         output(rows, {
           json: false,
@@ -300,6 +321,7 @@ export function registerNumberCommands(program: Command): void {
             "outboundFilterMode",
             "agentIdentityId",
             "createdAt",
+            "senderId",
           ],
         });
       }),
@@ -310,16 +332,21 @@ export function registerNumberCommands(program: Command): void {
     .description("Check availability for a 3-digit area code or mobile prefix")
     .requiredOption("--area-code <code>", "3-digit area code (US/CA) or 3-digit mobile prefix (7xx for GB, 4xx for AU)")
     .option("--country <country>", "Country: US (default), CA, GB, or AU", "US")
+    .option(
+      "--sender <sender-id>",
+      "SMS sender the number would join; pass the same one you will give 'number provision' (default: your default sender)",
+    )
     .action(
       withErrorHandler(async function (
         this: Command,
-        cmdOpts: { areaCode: string; country: string },
+        cmdOpts: { areaCode: string; country: string; sender?: string },
       ): Promise<void> {
         const opts = getGlobalOpts(this);
         const inkbox = createClient(opts);
         const res = await inkbox.phoneNumbers.checkAvailability({
           areaCode: cmdOpts.areaCode,
           country: cmdOpts.country,
+          ...(cmdOpts.sender !== undefined ? { senderId: cmdOpts.sender } : {}),
         });
         output(
           {
@@ -340,10 +367,11 @@ export function registerNumberCommands(program: Command): void {
     .option("--state <state>", "State or province code (US/CA only, e.g. NY or ON with --country CA)")
     .option("--country <country>", "Country: US (default), CA, GB, or AU")
     .option("--area-code <code>", "Specific 3-digit area code (US/CA) or mobile prefix (GB 7xx / AU 4xx; mutually exclusive with --state)")
+    .option("--sender <sender-id>", "SMS sender for a US local number (default: your organization's default sender; ignored for other number types)")
     .action(
       withErrorHandler(async function (
         this: Command,
-        cmdOpts: { handle: string; type?: string; state?: string; country?: string; areaCode?: string },
+        cmdOpts: { handle: string; type?: string; state?: string; country?: string; areaCode?: string; sender?: string },
       ): Promise<void> {
         if (cmdOpts.state && cmdOpts.areaCode) {
           throw new Error("--state and --area-code are mutually exclusive");
@@ -356,6 +384,7 @@ export function registerNumberCommands(program: Command): void {
           state: cmdOpts.state,
           country: cmdOpts.country,
           areaCode: cmdOpts.areaCode,
+          ...(cmdOpts.sender !== undefined ? { senderId: cmdOpts.sender } : {}),
         });
         output(
           {
@@ -366,6 +395,9 @@ export function registerNumberCommands(program: Command): void {
             state: num.state,
             status: num.status,
             ...(num.activation ? { activation: num.activation } : {}),
+            senderId: num.senderId ?? null,
+            smsStatus: num.smsStatus,
+            smsErrorCode: num.smsErrorCode ?? null,
             filterMode: num.filterMode,
             inboundFilterMode: num.inboundFilterMode ?? num.filterMode,
             outboundFilterMode: num.outboundFilterMode ?? num.filterMode,
@@ -374,6 +406,7 @@ export function registerNumberCommands(program: Command): void {
           { json: !!opts.json },
         );
         printActivationGuidance(num.activation, !!opts.json);
+        printSenderGuidance(num, !!opts.json);
       }),
     );
 
@@ -395,6 +428,9 @@ export function registerNumberCommands(program: Command): void {
             smsErrorCode: num.smsErrorCode ?? null,
             smsErrorDetail: num.smsErrorDetail ?? null,
             smsReadyAt: num.smsReadyAt,
+            senderId: num.senderId ?? null,
+            senderStatus: num.senderStatus ?? null,
+            smsResumesAt: num.smsResumesAt ?? null,
             incomingCallAction: num.incomingCallAction ?? null,
             clientWebsocketUrl: num.clientWebsocketUrl ?? null,
             incomingCallWebhookUrl: num.incomingCallWebhookUrl ?? null,
@@ -413,6 +449,46 @@ export function registerNumberCommands(program: Command): void {
           { json: !!opts.json },
         );
         printActivationGuidance(num.activation, !!opts.json);
+        printSenderGuidance(num, !!opts.json);
+      }),
+    );
+
+  number
+    .command("move-sender <id>")
+    .description(
+      "Move a US local number to another SMS sender (admin-only). A number that has been " +
+        "texting pauses for about 24 hours, also when it moves from the shared sender to an approved one; on a sender that is not approved yet, " +
+        "it resumes only after that sender is approved and the 24-hour pause ends. Calls are unaffected. Opt-ins and opt-outs stay with the old sender. " +
+        "A number that is not yours, or is released, fails with 404 phone_number_not_found.",
+    )
+    .requiredOption("--sender <sender-id>", "Target sender ('inkbox' for the shared sender)")
+    .option(
+      "--acknowledge-sms-pause",
+      "Accept that a number that can text now pauses: ~24h, or, on an unapproved target sender, until it is approved and ~24h have passed",
+    )
+    .action(
+      withErrorHandler(async function (
+        this: Command,
+        id: string,
+        cmdOpts: { sender: string; acknowledgeSmsPause?: boolean },
+      ): Promise<void> {
+        const opts = getGlobalOpts(this);
+        const num = await createClient(opts).phoneNumbers.moveToSender(id, cmdOpts.sender, {
+          acknowledgeSmsPause: !!cmdOpts.acknowledgeSmsPause,
+        });
+        output(
+          {
+            number: num.number,
+            id: num.id,
+            senderId: num.senderId ?? null,
+            senderStatus: num.senderStatus ?? null,
+            smsStatus: num.smsStatus,
+            smsErrorCode: num.smsErrorCode ?? null,
+            smsResumesAt: num.smsResumesAt ?? null,
+          },
+          { json: !!opts.json },
+        );
+        printSenderGuidance(num, !!opts.json);
       }),
     );
 

@@ -433,14 +433,29 @@ impl AgentIdentity {
         country: Option<&str>,
         area_code: Option<&str>,
     ) -> Result<IdentityPhoneNumber> {
+        self.provision_phone_number_with_sender(r#type, state, country, area_code, None)
+    }
+
+    /// Provision a new phone number on an SMS sender and link it to this
+    /// identity. `sender_id` is the sender for a US local number (`"inkbox"`
+    /// for the shared sender); `None` uses the organization's default sender.
+    pub fn provision_phone_number_with_sender(
+        &self,
+        r#type: &str,
+        state: Option<&str>,
+        country: Option<&str>,
+        area_code: Option<&str>,
+        sender_id: Option<&str>,
+    ) -> Result<IdentityPhoneNumber> {
         // Provision at the org level scoped to this handle, then refetch to pick
         // up the freshly-linked channel (mirrors the Python two-step).
-        self.inkbox.phone_numbers().provision_with_options(
+        self.inkbox.phone_numbers().provision_with_sender(
             &self.agent_handle(),
             r#type,
             state,
             country,
             area_code,
+            sender_id,
         )?;
         let data = self.inkbox.identities().get(&self.agent_handle())?;
         let phone = data.phone_number.clone();

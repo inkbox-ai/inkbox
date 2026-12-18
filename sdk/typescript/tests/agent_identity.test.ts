@@ -271,6 +271,20 @@ describe("AgentIdentity channel management", () => {
     });
   });
 
+  it("provisionPhoneNumber forwards senderId", async () => {
+    const ink = mockInkbox();
+    vi.mocked(ink._numbers.provision).mockResolvedValue(undefined as never);
+    vi.mocked(ink._idsResource.get).mockResolvedValue(makeData());
+    const identity = new AgentIdentity(makeData({ phoneNumber: null }), ink);
+
+    await identity.provisionPhoneNumber({ senderId: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71" });
+
+    expect(ink._numbers.provision).toHaveBeenCalledWith({
+      agentHandle: "sales-agent",
+      senderId: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
+    });
+  });
+
   it("releasePhoneNumber releases the linked number", async () => {
     const ink = mockInkbox();
     vi.mocked(ink._idsResource.releasePhoneNumber).mockResolvedValue(undefined);
