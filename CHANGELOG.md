@@ -6,6 +6,7 @@
 
 - Python, TypeScript, Rust and the CLI support a three-minute idle timeout, execution mode, MCP connection selection and recent execution history for hosted agents. Omitted settings remain unchanged.
 - Hosting settings list supported ephemeral triggers. Execution results include 24-hour temporary compute usage on the first page and email IDs for messages you can access.
+- TypeScript integrations can use `AgentIdentity.refreshHostedConversation` to load current conversation context before processing a queued hosted event.
 - Python and TypeScript can prepare missing history and temporary context from a verified hosted delivery. Both SDKs use the same conversation examples and budget rules.
 
 ### Compatibility

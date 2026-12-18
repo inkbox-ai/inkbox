@@ -75,6 +75,27 @@ export class IdentitiesResource {
     return data.queued;
   }
 
+  /** Rebuild a queued hosted delivery using its current conversation access. */
+  async refreshHostedConversation(
+    handle: string,
+    ref: { activationId: string } & (
+      { eventId: string; taskId?: never; messageId?: never }
+      | { taskId: string; messageId: string; eventId?: never }
+    ),
+  ): Promise<Record<string, unknown>> {
+    const { activationId, eventId, taskId, messageId } = ref;
+    const valid = (value: unknown): value is string => typeof value === "string" && !!value.trim();
+    const byEvent = valid(eventId) && taskId === undefined && messageId === undefined;
+    const byTask = eventId === undefined && valid(taskId) && valid(messageId);
+    if (!valid(activationId) || !(byEvent || byTask)) {
+      throw new TypeError("Expected an activation and either an event or a task message");
+    }
+    return this.http.post(`/${encodeURIComponent(handle)}/hosting/conversation-context`, {
+      activation_id: activationId,
+      ...(byEvent ? { event_id: eventId } : { task_id: taskId, message_id: messageId }),
+    });
+  }
+
   async getHosting(handle: string): Promise<HostingConfiguration> {
     return parseHosting(await this.http.get(`/${encodeURIComponent(handle)}/hosting`));
   }

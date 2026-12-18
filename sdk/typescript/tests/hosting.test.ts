@@ -191,3 +191,29 @@ it("forwards the admin key when reading recent executions", async () => {
     fetch.mockRestore();
   }
 });
+
+it("refreshes only the selected hosted event or caller message and propagates refusals", async () => {
+  const { AgentIdentity } = await import("../src/agent_identity.js");
+  const post = vi.fn().mockResolvedValue({ id: "event", hosted_delivery: { conversation: {} } });
+  const identities = new IdentitiesResource({ post } as unknown as HttpTransport);
+  const agent = new AgentIdentity(
+    { agentHandle: "a/b" } as ConstructorParameters<typeof AgentIdentity>[0],
+    { identities } as Inkbox,
+  );
+  const event = { activationId: "current", eventId: "event" };
+  const task = { activationId: "current", taskId: "task", messageId: "question" };
+  expect(await agent.refreshHostedConversation(event)).toHaveProperty("hosted_delivery.conversation");
+  expect(post).toHaveBeenCalledWith("/a%2Fb/hosting/conversation-context", {
+    activation_id: "current", event_id: "event",
+  });
+  await agent.refreshHostedConversation(task);
+  expect(post).toHaveBeenLastCalledWith("/a%2Fb/hosting/conversation-context", {
+    activation_id: "current", task_id: "task", message_id: "question",
+  });
+  for (const ref of [{ ...task, ...event }, { ...task, messageId: "" }, { ...event, activationId: "" }]) {
+    await expect(agent.refreshHostedConversation(ref as typeof event)).rejects.toThrow(TypeError);
+  }
+  expect(post).toHaveBeenCalledTimes(2);
+  post.mockRejectedValueOnce(new Error("unavailable"));
+  await expect(agent.refreshHostedConversation(event)).rejects.toThrow("unavailable");
+});

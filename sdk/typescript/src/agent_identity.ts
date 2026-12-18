@@ -127,6 +127,13 @@ export class AgentIdentity {
   get whatsappNumber(): string | null {
     return this._data.whatsappNumber ?? null;
   }
+  /** Refresh an authorized hosted event immediately before processing a queued turn. */
+  refreshHostedConversation(
+    ref: Parameters<Inkbox["identities"]["refreshHostedConversation"]>[1],
+  ): Promise<Record<string, unknown>> {
+    return this._inkbox.identities.refreshHostedConversation(this.agentHandle, ref);
+  }
+
   /** Read this agent's WhatsApp message link and QR code. */
   getWhatsAppOnboarding() {
     return this._inkbox.whatsapp.getOnboarding({ agentIdentityId: this.id });
