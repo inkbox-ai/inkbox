@@ -177,3 +177,5 @@ export function prepareConversation(value: unknown, options: ConversationOptions
   if (recent.size) notes.push("Other recent correspondence: " + JSON.stringify([...recent.values()]));
   return { session_key, history, temporary: notes.join("\n"), truncated };
 }
+
+export { conversationReference, refreshConversation } from "./conversation-reference.js";
