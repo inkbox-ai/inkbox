@@ -178,5 +178,5 @@ export function prepareConversation(value: unknown, options: ConversationOptions
   return { session_key, history, temporary: notes.join("\n"), truncated };
 }
 
-export { conversationReference, refreshConversation } from "./conversation-reference.js";
+export { ConversationRefreshError, conversationReference, refreshConversation } from "./conversation-reference.js";
 export { preparePersistentConversation, runIsolatedConversation, type ConversationBinding } from "./conversation-binding.js";

@@ -61,3 +61,35 @@ it("recovers task discovery and refuses a downgrade of an enriched event", async
   event.data.context_id = "other";
   await expect(refreshConversation(user, "activation", { task })).rejects.toThrow();
 });
+
+it.each([
+  [410, "revoked", false],
+  [404, "unsupported", true],
+  [405, "unsupported", true],
+  [501, "unsupported", true],
+  [429, "transient", true],
+  [503, "transient", true],
+  [null, "transient", true],
+] as const)("retains only safe refresh failure metadata for %s", async (statusCode, kind, retryable) => {
+  const cause = Object.assign(new Error("private"), { statusCode, detail: "private" });
+  const user = { id: "worker", refreshHostedConversation: vi.fn().mockRejectedValue(cause) };
+  const request = refreshConversation(user, "activation", { task });
+  await expect(request).rejects.toMatchObject({
+    message: "Conversation source unavailable", statusCode, kind, retryable,
+  });
+  await request.catch(error => {
+    expect(error).not.toHaveProperty("cause");
+    expect(JSON.stringify(error)).not.toContain("private");
+  });
+});
+
+it("distinguishes an older client from an invalid binding", async () => {
+  const user = { id: "worker", refreshHostedConversation: vi.fn(async () => fixture()) };
+  await expect(refreshConversation(user, "changed", { task })).rejects.toMatchObject({
+    kind: "invalid", retryable: false, statusCode: null,
+  });
+  Reflect.deleteProperty(user, "refreshHostedConversation");
+  await expect(refreshConversation(user, "activation", { task })).rejects.toMatchObject({
+    kind: "unsupported", retryable: true, statusCode: null,
+  });
+});
