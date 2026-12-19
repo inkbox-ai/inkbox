@@ -37,6 +37,21 @@ function fields(args: Fields, names: string[]) {
   requireValid(object(args) && Object.keys(args).every((key) => names.includes(key)));
 }
 
+// Only explicit pre-effect broker refusals permit another final reply.
+function unstartedReply(result: unknown): boolean {
+  if (!object(result)) return false;
+  if (result.error === "invalid_arguments")
+    return (
+      Object.keys(result).every((key) => ["error", "reason", "field"].includes(key)) &&
+      typeof result.reason === "string" && !!result.reason.trim() &&
+      !("field" in result && (typeof result.field !== "string" || !result.field.trim()))
+    );
+  return (
+    Object.keys(result).length === 2 &&
+    result.error === "temporarily_unavailable" && result.retryable === true
+  );
+}
+
 const channels = new Map([
   ["message.received", "email"],
   ["text.received", "sms"],
@@ -195,9 +210,11 @@ export async function runIsolatedConversation(envelope: Fields, binding: Convers
   const taskId = data.task_id;
   const calls = new Set<string>();
   let active = true;
+  let finalReserved = false;
   const invoke: Invoke = async (callId, name, args) => {
     requireValid(
       active &&
+        !finalReserved &&
         typeof callId === "string" &&
         callId.trim() &&
         !calls.has(callId) &&
@@ -209,8 +226,10 @@ export async function runIsolatedConversation(envelope: Fields, binding: Convers
       args = { name, arguments: args };
       name = "mcp";
     } else if (task) {
-      fields(args, name === "task_read" ? ["task_id"] : ["task_id", "state", "text"]);
+      fields(args, name === "task_read" ? ["task_id", "cursor"] : ["task_id", "state", "text"]);
       requireValid(args.task_id === taskId);
+      if (name === "task_read" && "cursor" in args)
+        requireValid(typeof args.cursor === "string" && args.cursor.trim() && [...args.cursor].length <= 128);
       if (name === "task_reply")
         requireValid(
           ["working", "input_required", "completed", "failed"].includes(args.state) &&
@@ -261,8 +280,11 @@ export async function runIsolatedConversation(envelope: Fields, binding: Convers
         );
     }
     calls.add(callId);
-    if (name === "task_reply" && args.state !== "working") active = false;
-    return broker(operationId(execution_id, `tool:${callId}`), name, args);
+    const final = name === "task_reply" && args.state !== "working";
+    if (final) finalReserved = true;
+    const result = await broker(operationId(execution_id, `tool:${callId}`), name, args);
+    if (final && unstartedReply(result)) finalReserved = false;
+    return result;
   };
   try {
     await run_turn(

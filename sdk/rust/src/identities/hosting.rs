@@ -36,6 +36,7 @@ pub struct HostingExecution {
     pub trigger: String,
     pub state: String,
     pub created_at: String,
+    pub finished_at: Option<String>,
     pub duration_ms: Option<u64>,
     pub queue_ms: Option<u64>,
     pub reason: Option<String>,
@@ -147,6 +148,8 @@ pub struct HostingUpdate {
     pub execution_mode: Option<ExecutionMode>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ephemeral_mcp_server_ids: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewed_mcp_versions: Option<std::collections::BTreeMap<String, u64>>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]

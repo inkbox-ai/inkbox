@@ -57,7 +57,7 @@ export class IdentitiesResource {
       items: data.items.map(item => ({
         id: item.id, trigger: item.trigger, state: item.state, createdAt: item.created_at,
         durationMs: item.duration_ms, queueMs: item.queue_ms, reason: item.reason,
-        mailMessageId: item.mail_message_id,
+        mailMessageId: item.mail_message_id, finishedAt: item.finished_at,
         tools: item.tools.map(({ name, status }) => ({ name, status })),
       })),
       nextBefore: data.next_before,

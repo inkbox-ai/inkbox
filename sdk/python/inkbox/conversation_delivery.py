@@ -157,6 +157,17 @@ def _tools(event: str, data: _Event) -> list[str]:
     return ["history", "attachment", "reply", "private_reply"]
 
 
+def _unstarted_reply(result: object) -> bool:
+    """Only explicit pre-effect broker refusals permit another final reply."""
+    if not isinstance(result, dict):
+        return False
+    if result.get("error") == "invalid_arguments":
+        return (result.keys() <= {"error", "reason", "field"} and _text(result.get("reason"))
+                and ("field" not in result or _text(result["field"])))
+    return (result.keys() == {"error", "retryable"} and result["error"] == "temporarily_unavailable"
+            and result["retryable"] is True)
+
+
 async def run_isolated(
     envelope: _Event, *, activation_id: str, identity_id: str, organization_id: str,
     execution_id: str, scope_revision: str, run_turn: _Turn, broker: _Invoke, budget: int = 8000,
@@ -182,10 +193,11 @@ async def run_isolated(
     allowed = frozenset(tools)
     seen = set()
     active = True
+    final_reserved = False
 
     async def invoke(call_id: str, name: str, arguments: _Event) -> Any:
-        nonlocal active
-        _require(active and _text(call_id) and call_id not in seen
+        nonlocal final_reserved
+        _require(active and not final_reserved and _text(call_id) and call_id not in seen
                  and _text(name) and name in allowed and isinstance(arguments, dict))
         if name in ("task_read", "task_reply"):
             _require(arguments.get("task_id") == bundle["conversation_id"])
@@ -193,17 +205,23 @@ async def run_isolated(
                 _require(set(arguments) == {"task_id", "state", "text"} and _text(arguments["text"])
                          and arguments["state"] in ("working", "input_required", "completed", "failed"))
             else:
-                _require(set(arguments) == {"task_id"})
+                _require(arguments.keys() <= {"task_id", "cursor"})
+                if "cursor" in arguments:
+                    _require(_text(arguments["cursor"]) and len(arguments["cursor"]) <= 128)
         elif name == "private_reply":
             _require(set(arguments) == {"source_message_id", "channel", "text"}
                      and _text(arguments["channel"]) and _text(arguments["text"])
                      and arguments["source_message_id"] in bundle["live_ids"])
         elif name.startswith("mcp_"):
             name, arguments = "mcp", {"name": name, "arguments": arguments}
-        if name == "task_reply" and arguments["state"] != "working":
-            active = False
+        final = name == "task_reply" and arguments["state"] != "working"
+        if final:
+            final_reserved = True
         seen.add(call_id)
-        return await broker(str(uuid5(namespace, "tool:" + call_id)), name, arguments)
+        result = await broker(str(uuid5(namespace, "tool:" + call_id)), name, arguments)
+        if final and _unstarted_reply(result):
+            final_reserved = False
+        return result
 
     try:
         await run_turn({"session_key": prepared["session_key"], "live": live_event(envelope),

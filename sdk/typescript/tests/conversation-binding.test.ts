@@ -142,7 +142,7 @@ test(
   },
 );
 
-test("incoming tasks allow only triggering task reads and worker replies", async () => {
+function taskEvent() {
   const event = fixture();
   event.event_type = "a2a.task.message";
   Object.assign(event.hosted_delivery.conversation, {
@@ -158,7 +158,11 @@ test("incoming tasks allow only triggering task reads and worker replies", async
     context_id: "context",
     caller: { identity_id: "caller", organization_id: "caller-org" },
   });
-  await runIsolated(event, {
+  return event;
+}
+
+test("incoming tasks allow only triggering task reads and worker replies", async () => {
+  await runIsolated(taskEvent(), {
     ...binding,
     async broker(_id, operation) {
       return operation === "mcp" ? { tools: catalog.map((name) => ({ name })) } : operation;
@@ -412,3 +416,36 @@ test("persistent background belongs to the authenticated activation and identity
   assert.throws(() => preparePersistentConversation(event, "another", "active"));
   assert.throws(() => preparePersistentConversation(event, "agent", "another"));
 });
+
+test.each(["input_required", "completed", "failed"])(
+  "task pages and retry only before final effect (%s)",
+  async (state) => {
+    const results = [
+      { error: "invalid_arguments", reason: "string_too_long", field: "text" },
+      { error: "temporarily_unavailable", retryable: true },
+      { error: "unknown", retryable: true },
+    ];
+    await runIsolated(taskEvent(), {
+      ...binding,
+      async broker(_id, name, args) {
+        if (name === "mcp") return { tools: [{ name: "task_read" }, { name: "task_reply" }] };
+        return name === "task_read" ? args : results.shift();
+      },
+      async run_turn(_, invoke) {
+        const args = { task_id: "task", state, text: "Answer" };
+        const first = invoke("first", "task_reply", { ...args, text: "x".repeat(8001) });
+        await assert.rejects(invoke("concurrent", "task_reply", args));
+        await first;
+        await assert.rejects(invoke("first", "task_reply", args));
+        const page = { task_id: "task", cursor: "page" };
+        for (const patch of [
+          { task_id: "other" }, { offset: 2 }, { cursor: "" }, { cursor: null }, { cursor: "x".repeat(129) },
+        ]) await assert.rejects(invoke("bad", "task_read", { ...page, ...patch }));
+        assert.deepEqual(await invoke("page", "task_read", page), page);
+        await invoke("second", "task_reply", args);
+        await invoke("third", "task_reply", args);
+        await assert.rejects(invoke("fourth", "task_reply", args));
+      },
+    });
+  },
+);

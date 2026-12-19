@@ -134,3 +134,52 @@ async def test_authenticated_event_binding_keeps_temporary_context_out_of_live_e
     with pytest.raises(InvalidConversation):
         await invoke("late", "reply", {})
     broker.assert_awaited_once()
+
+
+@pytest.mark.parametrize("state", ["failed", "completed", "input_required"])
+async def test_task_pages_and_retry_only_before_final_effect(state):
+    import asyncio
+
+    from inkbox.conversation_delivery import InvalidConversation, run_isolated
+
+    trigger = "evt_" + "c" * 64
+    bundle = dict(BASE, channel="a2a", conversation_id="task", trigger_id=trigger, execution_id=str(uuid4()))
+    caller = dict(identity_id="caller", organization_id="org")
+    data = dict(task_id="task", context_id="context", state="working", caller=caller, sender=caller)
+    payload = dict(id=trigger, event_type="a2a.task.message", data=data,
+                   hosted_delivery=dict(version=1, activation_id=bundle["activation_id"], event_id=trigger,
+                                        starts_agent=True, conversation=bundle))
+    binding = {key: bundle[key] for key in ("activation_id", "identity_id", "organization_id", "execution_id", "scope_revision")}
+    results = iter([{"error": "invalid_arguments", "reason": "string_too_long", "field": "text"},
+                    {"error": "temporarily_unavailable", "retryable": True},
+                    {"error": "unknown", "retryable": True}])
+    args = dict(task_id="task", state=state, text="Answer")
+    page = dict(task_id="task", cursor="page")
+
+    async def broker(_, name, arguments):
+        if name == "mcp":
+            return {"tools": [{"name": "task_reply"}, {"name": "task_read"}]}
+        if name == "task_read":
+            return arguments
+        await asyncio.sleep(0)
+        return next(results)
+
+    async def run(_, invoke):
+        first = asyncio.create_task(invoke("first", "task_reply", dict(args, text="x" * 8001)))
+        await asyncio.sleep(0)
+        with pytest.raises(InvalidConversation):
+            await invoke("concurrent", "task_reply", args)
+        assert (await first)["error"] == "invalid_arguments"
+        with pytest.raises(InvalidConversation):
+            await invoke("first", "task_reply", args)
+        for bad in (dict(page, task_id="other"), dict(page, offset=2), dict(page, cursor=""),
+                    dict(page, cursor=None), dict(page, cursor="x" * 129)):
+            with pytest.raises(InvalidConversation):
+                await invoke("bad", "task_read", bad)
+        assert await invoke("read", "task_read", page) == page
+        assert (await invoke("second", "task_reply", args))["retryable"]
+        assert (await invoke("third", "task_reply", args))["error"] == "unknown"
+        with pytest.raises(InvalidConversation):
+            await invoke("fourth", "task_reply", args)
+
+    await run_isolated(payload, run_turn=run, broker=broker, **binding)

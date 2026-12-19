@@ -2208,14 +2208,22 @@ class AgentIdentity:
         intent: A2AReplyIntent | str,
         text: str | None = None,
         parts: list[dict[str, Any]] | None = None,
+        message_id: str | None = None,
+        expected_caller_message_id: str | None = None,
     ) -> A2ATask:
-        """Reply to an inbound A2A task and choose its next state."""
+        """Reply to an inbound A2A task and choose its next state.
+
+        Reuse message_id for exact retries. Set expected_caller_message_id
+        to require an active task with that latest caller protocol message.
+        """
         return self._inkbox._a2a.reply(
             self.agent_handle,
             str(task_id),
             intent=intent,
             text=text,
             parts=parts,
+            message_id=message_id,
+            expected_caller_message_id=expected_caller_message_id,
         )
 
     def a2a_contexts(

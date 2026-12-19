@@ -14,6 +14,7 @@ export interface HostingUpdate {
   expectedGeneration: number;
   executionMode?: ExecutionMode;
   ephemeralMcpServerIds?: string[];
+  reviewedMcpVersions?: Record<string, number>;
   enabled?: boolean;
   harness?: HostingHarness;
   /** Default for turns and scheduled work that do not override the model. */
@@ -126,11 +127,19 @@ export function hostingUpdateBody(options: HostingUpdate): Record<string, unknow
     throw new TypeError("Expected a nonnegative generation");
   if (options.executionMode !== undefined && !["persistent", "ephemeral"].includes(options.executionMode))
     throw new TypeError("Invalid execution mode");
-  if (options.ephemeralMcpServerIds !== undefined) validateIds(options.ephemeralMcpServerIds);
+  const { ephemeralMcpServerIds: ids = [], reviewedMcpVersions: versions } = options;
+  validateIds(ids);
+  if (ids.length > 3) throw new TypeError("Select at most three MCP connections");
+  if (versions !== undefined && (
+    !versions || typeof versions !== "object" || Array.isArray(versions) ||
+    Object.keys(versions).length !== ids.length ||
+    ids.some(id => !Object.hasOwn(versions, id) || !Number.isSafeInteger(versions[id]) || versions[id] < 1)
+  )) throw new TypeError("Review every selected MCP connection");
   if (options.idleTimeoutSeconds !== undefined && ![60, 180, 300, 900, 1800, 3600].includes(options.idleTimeoutSeconds))
     throw new TypeError("Unsupported idle timeout");
   return {
     execution_mode: options.executionMode, ephemeral_mcp_server_ids: options.ephemeralMcpServerIds,
+    reviewed_mcp_versions: options.reviewedMcpVersions,
     idle_stop_enabled: options.idleStopEnabled, reset_instructions: options.resetInstructions,
     expected_generation: options.expectedGeneration, enabled: options.enabled,
     harness: options.harness, tier: options.tier, instructions: options.instructions,
@@ -216,6 +225,7 @@ export interface HostingExecution {
   trigger: string;
   state: string;
   createdAt: string;
+  finishedAt?: string | null;
   durationMs: number | null;
   queueMs: number | null;
   mailMessageId?: string;
@@ -223,8 +233,9 @@ export interface HostingExecution {
   tools: { name: string; status: string }[];
 }
 
-export interface RawHostingExecution extends Omit<HostingExecution, "createdAt" | "durationMs" | "queueMs" | "mailMessageId"> {
+export interface RawHostingExecution extends Omit<HostingExecution, "createdAt" | "finishedAt" | "durationMs" | "queueMs" | "mailMessageId"> {
   created_at: string;
+  finished_at?: string | null;
   duration_ms: number | null;
   queue_ms: number | null;
   mail_message_id?: string;

@@ -109,11 +109,24 @@ impl IdentitiesResource {
         if options
             .ephemeral_mcp_server_ids
             .as_ref()
-            .is_some_and(|ids| !crate::identities::hosting::valid_ids(ids))
+            .is_some_and(|ids| ids.len() > 3 || !crate::identities::hosting::valid_ids(ids))
         {
             return Err(crate::InkboxError::InvalidArgument(
                 "Invalid MCP server IDs".into(),
             ));
+        }
+        if let Some(versions) = &options.reviewed_mcp_versions {
+            let ids = options
+                .ephemeral_mcp_server_ids
+                .as_deref()
+                .unwrap_or_default();
+            if versions.len() != ids.len()
+                || ids.iter().any(|id| !matches!(versions.get(id), Some(1..)))
+            {
+                return Err(crate::InkboxError::InvalidArgument(
+                    "Review every selected MCP connection".into(),
+                ));
+            }
         }
         Ok(serde_json::from_value(self.http.put(
             &format!("/{}/hosting", path_segment(handle)),

@@ -859,12 +859,15 @@ describe("A2AResource", () => {
 
     await resource.reply("helper", "task-1", {
       intent: "progress",
+      messageId: "a".repeat(64),
+      expectedCallerMessageId: "caller-id",
       text: "Still working",
     });
 
     expect(http.post).toHaveBeenCalledWith(
       "/identities/helper/a2a/tasks/task-1/reply",
-      { intent: "progress", parts: [{ text: "Still working" }] },
+      { intent: "progress", parts: [{ text: "Still working" }],
+        message_id: "a".repeat(64), expected_caller_message_id: "caller-id" },
     );
   });
 });

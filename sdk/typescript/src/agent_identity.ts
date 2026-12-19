@@ -1661,6 +1661,10 @@ export class AgentIdentity {
     taskId: string,
     options: {
       intent: A2AReplyIntent;
+      /** Reuse for exact retries of this reply. */
+      messageId?: string;
+      /** Require an active task with this latest caller protocol message. */
+      expectedCallerMessageId?: string;
       text?: string;
       parts?: Record<string, unknown>[];
     },

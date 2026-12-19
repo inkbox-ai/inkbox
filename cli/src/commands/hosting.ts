@@ -27,6 +27,7 @@ export function registerHostingCommands(identity: Command): void {
       });
       if (global.json) return output(page, {json: true});
       const columns = ["id", "createdAt", "trigger", "state", "durationMs", "queueMs", "reason", "tools"];
+      if (page.items.some(item => item.finishedAt)) columns.push("finishedAt");
       if (page.items.some(item => item.mailMessageId)) columns.push("mailMessageId");
       output(page.items, {json: false, columns});
       if (page.temporaryVcpuSeconds24h !== undefined) {
@@ -57,6 +58,7 @@ export function registerHostingCommands(identity: Command): void {
     .option("--reset-instructions", "Restore default hosted-agent instructions")
     .addOption(new Option("--execution-mode <mode>", "Where incoming correspondence runs. Schedules and Inbound handlers always use full owner permissions.").choices(["persistent", "ephemeral"]))
     .option("--ephemeral-mcp-server-ids <ids>", "Comma-separated MCP server IDs for temporary runs. Empty clears access. External tools retain their own permissions.")
+    .option("--reviewed-mcp-versions <json>", "JSON object mapping every selected MCP server ID to its reviewed version")
     .option("--idle-stop", "Enable idle shutdown")
     .option("--always-on", "Keep the agent running instead of stopping when idle")
     .option("--instructions-file <path>", "Read hosted-agent instructions from a UTF-8 file")
@@ -70,6 +72,7 @@ export function registerHostingCommands(identity: Command): void {
       shape?: string;
       executionMode?: ExecutionMode;
       ephemeralMcpServerIds?: string;
+      reviewedMcpVersions?: string;
       defaultModel?: HostingModel;
       instructionsFile?: string; events?: string; defaultEvents?: boolean; modelKey?: string;
       credits?: boolean; idleSeconds?: string; resetInstructions?: boolean; idleStop?: boolean; alwaysOn?: boolean;
@@ -85,6 +88,9 @@ export function registerHostingCommands(identity: Command): void {
       if (opts.ephemeralMcpServerIds !== undefined) {
         update.ephemeralMcpServerIds = opts.ephemeralMcpServerIds === ""
           ? [] : opts.ephemeralMcpServerIds.split(",").map(value => value.trim());
+      }
+      if (opts.reviewedMcpVersions !== undefined) {
+        update.reviewedMcpVersions = JSON.parse(opts.reviewedMcpVersions);
       }
       if (opts.idleStop) update.idleStopEnabled = true;
       if (opts.alwaysOn) update.idleStopEnabled = false;

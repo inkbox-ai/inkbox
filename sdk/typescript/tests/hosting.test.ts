@@ -141,16 +141,19 @@ it("preserves old defaults, validates execution settings and reads recent execut
   expect(await resource.getHosting("example")).toMatchObject({
     executionMode: "persistent", ephemeralAvailable: false, ephemeralMcpServerIds: [], ephemeralTriggerEvents: [], idleTimeoutSeconds: 60,
   });
-  const update = {expectedGeneration: 1, executionMode: "ephemeral" as const, ephemeralMcpServerIds: [],
+  const update = {expectedGeneration: 1, executionMode: "ephemeral" as const, ephemeralMcpServerIds: ["one"],
+    reviewedMcpVersions: {one: 2},
     idleStopEnabled: true, idleTimeoutSeconds: 180 as const};
   expect(await resource.updateHosting("example", update)).toMatchObject({
     executionMode: "ephemeral", ephemeralAvailable: true, ephemeralTriggerEvents: ["message.received"], idleTimeoutSeconds: 180,
   });
   expect(JSON.parse(JSON.stringify(http.put.mock.calls[0][1]))).toEqual({
-    expected_generation: 1, execution_mode: "ephemeral", ephemeral_mcp_server_ids: [],
+    expected_generation: 1, execution_mode: "ephemeral", ephemeral_mcp_server_ids: ["one"],
+    reviewed_mcp_versions: {one: 2},
     idle_stop_enabled: true, idle_timeout_seconds: 180,
   });
-  for (const invalid of [{executionMode: null}, {idleTimeoutSeconds: 181}, {ephemeralMcpServerIds: [""]}, {expectedGeneration: true}]) {
+  for (const invalid of [{reviewedMcpVersions: {one: 0}}, {reviewedMcpVersions: {two: 1}},
+    {executionMode: null}, {idleTimeoutSeconds: 181}, {ephemeralMcpServerIds: [""]}, {expectedGeneration: true}]) {
     await expect(resource.updateHosting("example", {...update, ...invalid} as never)).rejects.toThrow(TypeError);
   }
   expect(http.put).toHaveBeenCalledTimes(1);
@@ -163,6 +166,7 @@ it("preserves old defaults, validates execution settings and reads recent execut
   expect(page.nextBefore).toBe("next");
   expect(page.temporaryVcpuSeconds24h).toBeUndefined();
   expect(page.items[0].mailMessageId).toBeUndefined();
+  expect(page.items[0].finishedAt).toBeUndefined();
   expect(page.items[0].queueMs).toBe(0);
   expect(page.items[0].tools).toEqual([{name: "lookup", status: "ok"}]);
   expect(http.get).toHaveBeenCalledWith("/%40example%2Fone/hosting/executions", {limit: 20, before: "00000000-0000-4000-8000-000000000001"});
@@ -171,11 +175,12 @@ it("preserves old defaults, validates execution settings and reads recent execut
 it("returns first-page usage and the visible message ID", async () => {
   const http = {get: vi.fn().mockResolvedValue({items: [{
     id: "one", trigger: "message.received", state: "completed", created_at: "2026-01-01T00:00:00Z",
-    duration_ms: 15, queue_ms: 1, reason: null, tools: [], mail_message_id: "mail-1",
+    duration_ms: 15, queue_ms: 1, reason: null, tools: [], mail_message_id: "mail-1", finished_at: "2026-01-01T00:00:01Z",
   }], next_before: null, temporary_vcpu_seconds_24h: 0})};
   const page = await new IdentitiesResource(http as unknown as HttpTransport).listHostingExecutions("example");
   expect(page.temporaryVcpuSeconds24h).toBe(0);
   expect(page.items[0].mailMessageId).toBe("mail-1");
+  expect(page.items[0].finishedAt).toBe("2026-01-01T00:00:01Z");
 });
 
 it("forwards the admin key when reading recent executions", async () => {

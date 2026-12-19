@@ -336,12 +336,15 @@ test("execution mode and MCP selection change only on explicit updates", async (
     const args = ["configure", "example", "--expected-generation", "2"];
     for (const flags of [
       ["--execution-mode", "unknown"], ["--ephemeral-mcp-server-ids", "one,,two"],
+      ["--ephemeral-mcp-server-ids", "one,two,three,four"],
+      ["--ephemeral-mcp-server-ids", "one", "--reviewed-mcp-versions", '{"two":1}'],
       ["--ephemeral-mcp-server-ids", "one,one"], ["--idle-seconds", "1.8e2"],
     ]) assert.ok((await run([...args, ...flags])).error);
     assert.equal(requests.length, 0);
-    const result = await run([...args, "--execution-mode", "ephemeral", "--ephemeral-mcp-server-ids", "one,two"]);
+    const result = await run([...args, "--execution-mode", "ephemeral", "--ephemeral-mcp-server-ids", "one,two",
+      "--reviewed-mcp-versions", '{"one":2,"two":1}']);
     assert.ifError(result.error);
-    assert.deepEqual(requests[0].body, {expected_generation: 2, execution_mode: "ephemeral", ephemeral_mcp_server_ids: ["one", "two"]});
+    assert.deepEqual(requests[0].body, {expected_generation: 2, execution_mode: "ephemeral", ephemeral_mcp_server_ids: ["one", "two"], reviewed_mcp_versions: {one: 2, two: 1}});
     assert.equal(JSON.parse(result.stdout).ephemeralAvailable, true);
     assert.deepEqual(JSON.parse(result.stdout).ephemeralTriggerEvents, ["message.received"]);
     assert.ifError((await run([...args, "--ephemeral-mcp-server-ids", ""])).error);
@@ -357,13 +360,14 @@ test("execution output includes first-page usage and the visible message ID", as
     const page = JSON.parse(json.stdout);
     assert.equal(page.temporaryVcpuSeconds24h, 0);
     assert.equal(page.items[0].mailMessageId, "mail-1");
+    assert.equal(page.items[0].finishedAt, "2026-01-01T00:00:01Z");
     const text = await run(args, false);
     assert.ifError(text.error);
     assert.match(text.stdout, /temporaryVcpuSeconds24h +0/);
     assert.match(text.stdout, /mail-1/);
   }, () => ({items: [{
     id: "one", trigger: "message.received", state: "completed", created_at: "2026-01-01T00:00:00Z",
-    duration_ms: 15, queue_ms: 1, reason: null, tools: [], mail_message_id: "mail-1",
+    duration_ms: 15, queue_ms: 1, reason: null, tools: [], mail_message_id: "mail-1", finished_at: "2026-01-01T00:00:01Z",
   }], next_before: null, temporary_vcpu_seconds_24h: 0}));
 });
 

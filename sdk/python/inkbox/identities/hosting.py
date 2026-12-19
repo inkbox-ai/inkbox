@@ -60,6 +60,7 @@ class HostingUpdate(TypedDict):
     expected_generation: int
     execution_mode: NotRequired[Literal["persistent", "ephemeral"]]
     ephemeral_mcp_server_ids: NotRequired[list[str]]
+    reviewed_mcp_versions: NotRequired[dict[str, int]]
     enabled: NotRequired[bool]
     harness: NotRequired[HostingHarness]
     default_model: NotRequired[HostingModel]
@@ -140,13 +141,14 @@ class HostingExecution:
     reason: str | None
     tools: list[HostingExecutionTool]
     mail_message_id: str | None = None
+    finished_at: str | None = None
 
     @classmethod
     def from_dict(cls, data: dict[str, Any]) -> 'HostingExecution':
         return cls(
             id=data["id"], trigger=data["trigger"], state=data["state"], created_at=data["created_at"],
             duration_ms=data.get("duration_ms"), queue_ms=data.get("queue_ms"), reason=data.get("reason"),
-            mail_message_id=data.get("mail_message_id"),
+            mail_message_id=data.get("mail_message_id"), finished_at=data.get("finished_at"),
             tools=[{"name": t["name"], "status": t["status"]} for t in data["tools"]],
         )
 

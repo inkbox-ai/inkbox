@@ -404,7 +404,7 @@ fn execution_mode_round_trip() {
     let server = MockServer::start();
     let hosting = server.mock(|when, then| {
         when.method(PUT).path("/api/v1/identities/example/hosting").json_body(json!({
-            "execution_mode":"ephemeral", "ephemeral_mcp_server_ids":[], "idle_timeout_seconds":180,
+            "execution_mode":"ephemeral", "ephemeral_mcp_server_ids":["one"], "reviewed_mcp_versions":{"one":2}, "idle_timeout_seconds":180,
             "expected_generation":1
         }));
         then.status(200).json_body(json!({
@@ -429,7 +429,8 @@ fn execution_mode_round_trip() {
     let mut update = HostingUpdate {
         expected_generation: 1,
         execution_mode: Some(ExecutionMode::Ephemeral),
-        ephemeral_mcp_server_ids: Some(vec![]),
+        ephemeral_mcp_server_ids: Some(vec!["one".into()]),
+        reviewed_mcp_versions: Some([("one".into(), 2)].into()),
         idle_timeout_seconds: Some(180),
         ..Default::default()
     };
@@ -441,6 +442,12 @@ fn execution_mode_round_trip() {
     assert!(view.ephemeral_available);
     assert_eq!(view.ephemeral_trigger_events, ["message.received"]);
     assert_eq!(view.idle_timeout_seconds, 180);
+    update.reviewed_mcp_versions = Some([("one".into(), 0)].into());
+    assert!(matches!(
+        client.identities().update_hosting("example", &update),
+        Err(inkbox::InkboxError::InvalidArgument(_))
+    ));
+    update.reviewed_mcp_versions = None;
     update.idle_timeout_seconds = Some(181);
     assert!(matches!(
         client.identities().update_hosting("example", &update),
@@ -453,6 +460,7 @@ fn execution_mode_round_trip() {
     assert_eq!(page.next_before.as_deref(), Some("next"));
     assert_eq!(page.items[0].tools[0].status, "ok");
     assert_eq!(page.temporary_vcpu_seconds_24h, None);
+    assert_eq!(page.items[0].finished_at, None);
     assert_eq!(page.items[0].mail_message_id, None);
     for mock in [hosting, recent] {
         mock.assert_hits(1);
@@ -464,10 +472,14 @@ fn recent_execution_page_preserves_usage_and_visible_message() {
     let page: inkbox::identities::HostingExecutionPage = serde_json::from_value(json!({
         "items": [{
             "id":"one", "trigger":"message.received", "state":"completed", "created_at":"2026-01-01T00:00:00Z",
-            "mail_message_id":"mail-1", "tools":[]
+            "mail_message_id":"mail-1", "finished_at":"2026-01-01T00:00:01Z", "tools":[]
         }], "temporary_vcpu_seconds_24h":0
     }))
     .unwrap();
     assert_eq!(page.temporary_vcpu_seconds_24h, Some(0));
+    assert_eq!(
+        page.items[0].finished_at.as_deref(),
+        Some("2026-01-01T00:00:01Z")
+    );
     assert_eq!(page.items[0].mail_message_id.as_deref(), Some("mail-1"));
 }

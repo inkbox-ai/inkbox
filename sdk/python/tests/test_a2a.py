@@ -858,6 +858,8 @@ def test_inbox_reply_supports_progress_updates() -> None:
         "task-1",
         intent=A2AReplyIntent.PROGRESS,
         text="Still working",
+        message_id="a" * 64,
+        expected_caller_message_id="caller-id",
     )
 
     assert task.state is A2ATaskState.WORKING
@@ -865,6 +867,8 @@ def test_inbox_reply_supports_progress_updates() -> None:
         "/identities/helper/a2a/tasks/task-1/reply",
         json={
             "intent": "progress",
+            "message_id": "a" * 64,
+            "expected_caller_message_id": "caller-id",
             "parts": [{"text": "Still working"}],
         },
     )

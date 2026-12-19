@@ -394,6 +394,8 @@ class A2AResource:
         intent: A2AReplyIntent | str,
         text: str | None = None,
         parts: list[dict[str, Any]] | None = None,
+        message_id: str | None = None,
+        expected_caller_message_id: str | None = None,
     ) -> A2ATask:
         if (text is None) == (parts is None):
             raise ValueError("Pass exactly one of text or parts")
@@ -403,6 +405,9 @@ class A2AResource:
             json={
                 "intent": intent.value if isinstance(intent, A2AReplyIntent) else intent,
                 "parts": reply_parts,
+                **({"message_id": message_id} if message_id is not None else {}),
+                **({"expected_caller_message_id": expected_caller_message_id}
+                   if expected_caller_message_id is not None else {}),
             },
         )
         return parse_task(data)

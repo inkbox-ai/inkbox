@@ -56,8 +56,15 @@ class IdentitiesResource:
             raise ValueError("Expected a nonnegative generation")
         if "execution_mode" in options and options["execution_mode"] not in ("persistent", "ephemeral"):
             raise ValueError("Invalid execution mode")
-        if "ephemeral_mcp_server_ids" in options:
-            validate_ids(options["ephemeral_mcp_server_ids"])
+        ids = options.get("ephemeral_mcp_server_ids", [])
+        validate_ids(ids)
+        if len(ids) > 3:
+            raise ValueError("Select at most three MCP connections")
+        if "reviewed_mcp_versions" in options:
+            versions = options["reviewed_mcp_versions"]
+            if (not isinstance(versions, dict) or versions.keys() != set(ids)
+                    or any(type(v) is not int or v < 1 for v in versions.values())):
+                raise ValueError("Review every selected MCP connection")
         if "idle_timeout_seconds" in options and (
             type(options["idle_timeout_seconds"]) is not int
             or options["idle_timeout_seconds"] not in (60, 180, 300, 900, 1800, 3600)

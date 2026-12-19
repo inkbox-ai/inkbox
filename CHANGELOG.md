@@ -4,6 +4,9 @@
 
 ### Added
 
+- Hosting updates can include reviewed MCP connection versions to detect changes before saving. The CLI accepts `--reviewed-mcp-versions` as a JSON object keyed by the selected server IDs. Execution history includes the finish time when available.
+- Python and TypeScript A2A replies accept an optional message ID for retries and an optional latest caller message ID to guard against superseded turns. Isolated turns can page task history and retry final replies after a confirmed pre-dispatch refusal.
+
 - Python and TypeScript integrations can use `inkbox.conversation_delivery` and `@inkbox/sdk/conversation` respectively to bind authenticated events to a conversation and prepare a scoped turn.
 - Python delivery handlers can use `ManagedInbox.lookup_receipt` to recognize a verified retry without changing queued messages.
 - Python, TypeScript, Rust and the CLI support a three-minute idle timeout, execution mode, MCP connection selection and recent execution history for hosted agents. Omitted settings remain unchanged.
