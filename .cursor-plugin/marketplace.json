@@ -5,14 +5,14 @@
     "email": "hello@inkbox.ai"
   },
   "metadata": {
-    "description": "Give your Cursor agent its own email, phone, iMessage, and WhatsApp. Connect Slack, manage contacts and notes, and send tasks to other agents."
+    "description": "Give your Grok Bot its own agent email address and phone number, separate from yours. Send and receive email, SMS text messages, iMessage, WhatsApp, and Slack; place voice calls; check your agent inbox; and hand off tasks agent to agent (A2A). Browser sign-in, no API key. Free plan available."
   },
   "plugins": [
     {
       "name": "inkbox",
       "source": ".",
-      "description": "Give your Cursor agent its own email, phone, iMessage, and WhatsApp. Connect Slack, manage contacts and notes, and send tasks to other agents.",
-      "category": "Productivity"
+      "description": "Give your Grok Bot its own agent email address and phone number, separate from yours. Send and receive email, SMS text messages, iMessage, WhatsApp, and Slack; place voice calls; check your agent inbox; and hand off tasks agent to agent (A2A). Browser sign-in, no API key. Free plan available.",
+      "category": "Inbox And Collaboration"
     }
   ]
 }

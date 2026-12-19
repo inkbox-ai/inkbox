@@ -1,0 +1,21 @@
+{
+  "name": "inkbox",
+  "version": "1.0.8",
+  "description": "Give your agent its own email address, phone number, iMessage, and WhatsApp. Send and receive email, SMS, iMessage, WhatsApp, and Slack, place calls, and delegate tasks to other agents over A2A. Includes SDK skills for building with Inkbox.",
+  "author": {
+    "name": "Inkbox AI",
+    "email": "hello@inkbox.ai",
+    "url": "https://inkbox.ai"
+  },
+  "homepage": "https://inkbox.ai",
+  "repository": "https://github.com/inkbox-ai/inkbox",
+  "license": "MIT",
+  "keywords": [
+    "inkbox",
+    "inkbox email",
+    "inkbox phone",
+    "inkbox mcp"
+  ],
+  "skills": "./skills/",
+  "mcpServers": "./.mcp.json"
+}

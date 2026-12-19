@@ -1,0 +1,9 @@
+{
+  "mcpServers": {
+    "inkbox": {
+      "type": "http",
+      "url": "https://inkbox.ai/mcp",
+      "note": "Official hosted Inkbox MCP server. Uses browser-based OAuth on first connection; no API key is required for communication tools."
+    }
+  }
+}

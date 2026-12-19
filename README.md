@@ -56,18 +56,31 @@ optional notices. See the [Companion mode guide](https://inkbox.ai/docs/capabili
 - [Rust: `client.companion().load_initialization`](./sdk/rust/README.md#companion-mode)
 - [CLI: `inkbox identity companion`](./cli/README.md#companion-mode)
 
-## Cursor plugin
+## Cursor plugin and Grok Bot
+
+Give your Grok Bot its own agent email address and phone number, separate from
+yours. Send and receive email, SMS text messages, iMessage, WhatsApp, and Slack;
+place voice calls; check your agent inbox; and hand off tasks agent to agent
+(A2A). Browser sign-in, no API key. Free plan available.
 
 Inkbox is available in the
-[Cursor Marketplace](https://cursor.com/marketplace/inkbox). The plugin is an
-MCP-only package that connects to `https://inkbox.ai/mcp/cursor` and gives
-Cursor an Inkbox identity for email, SMS, iMessage, WhatsApp, Slack, voice
-calls, contacts, notes, and agent-to-agent tasks.
+[Cursor Marketplace](https://cursor.com/marketplace/inkbox) and in Grok Bot.
+Add it to Grok Bot with the
+[one-click install link](https://cursor.com/grok-bot/link/v1/plugin/add?id=57102943).
+The plugin connects to `https://inkbox.ai/mcp/cursor` and includes skills for
+setup, sending messages, checking the agent inbox, placing voice calls,
+delegating tasks to other agents, and connecting incoming messages to a Grok Bot
+routine.
 
-Install **Inkbox** from Cursor's **Customize** view, enable the Inkbox MCP
-server, and select **Connect** to authorize an organization and identity in the
-browser. No API key, client secret, local process, or bundled Cursor skills are
-required.
+Install **Inkbox** from Cursor's **Customize** view, or add it in Grok Bot.
+Enable the Inkbox MCP server if prompted, and select **Connect** to authorize an
+organization and identity in the browser. No API key, client secret, or local
+process is required.
+
+Dedicated phone numbers and SMS text messages need a paid Developer plan. The
+Free plan includes agent email and shared iMessage. Connecting Inkbox does not
+start automatic replies; set up a webhook-triggered routine after connecting if
+you want Grok Bot to answer incoming messages.
 
 ---
 
