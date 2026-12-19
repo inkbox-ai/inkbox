@@ -89,6 +89,11 @@ class ManagedInbox:
                     received REAL NOT NULL, finished REAL,
                     PRIMARY KEY(activation,event_id)
                 );
+                CREATE TABLE IF NOT EXISTS delivery_fences (
+                    activation TEXT NOT NULL, event_id TEXT NOT NULL, attempt INTEGER NOT NULL,
+                    updated REAL NOT NULL, PRIMARY KEY(activation,event_id)
+                );
+                CREATE INDEX IF NOT EXISTS delivery_fence_age ON delivery_fences(updated);
                 CREATE INDEX IF NOT EXISTS deliveries_pending ON deliveries(activation,state,received);
             ''')
             columns = {row[1] for row in self.db.execute('PRAGMA table_info(deliveries)')}
@@ -134,7 +139,47 @@ class ManagedInbox:
         """Look up a verified delivery without queuing it or updating its contents."""
         return self._delivery(envelope, lookup=True)
 
+    def reconcile_delivery(self, command: dict) -> dict:
+        """Private owner control only. Return acceptance or fence delayed requests.
+
+        The controller authenticates the owner and machine. The inbox binds
+        that request to its own activation. A miss is proof only after the
+        fence commits under the same write lock used by accept().
+        """
+        if (not isinstance(command, dict)
+                or set(command) != {'action', 'activation_id', 'event_id', 'attempt'}
+                or command['action'] != 'delivery_receipt'
+                or command['activation_id'] != self.activation_id
+                or not isinstance(command['event_id'], str)
+                or not re.fullmatch(r'evt_[a-f0-9]{64}', command['event_id'])
+                or type(command['attempt']) is not int or not 2 <= command['attempt'] <= 2147483647):
+            raise InboxError('Invalid receipt request')
+        event, attempt = command['event_id'], command['attempt']
+        result = dict(version=1, activation_id=self.activation_id, event_id=event, attempt=attempt)
+        with self.transaction():
+            row = self.db.execute('SELECT receipt FROM deliveries WHERE activation=? AND event_id=?',
+                                  (self.activation_id, event)).fetchone()
+            if row is not None:
+                return dict(result, receipt_id=row[0])
+            now = time.time()
+            self.db.execute('DELETE FROM delivery_fences WHERE updated<?', (now - RECEIPT_RETENTION,))
+            change = self.db.execute(
+                'INSERT INTO delivery_fences(activation,event_id,attempt,updated) VALUES(?,?,?,?) '
+                'ON CONFLICT(activation,event_id) DO UPDATE SET attempt=excluded.attempt,updated=excluded.updated '
+                'WHERE excluded.attempt>=delivery_fences.attempt', (self.activation_id, event, attempt, now))
+            if not change.rowcount:
+                raise InboxError('Stale receipt request')
+            return dict(result, fenced=True)
+
     def _delivery(self, envelope: dict, *, lookup: bool) -> dict | None:
+        # The attempt is signed transport metadata. Keep it out of stored
+        # messages, routing digests and the native handler's payload.
+        attempt = envelope.get('hosted_attempt', 1)
+        if type(attempt) is not int or not 1 <= attempt <= 2147483647:
+            raise InboxError('Invalid delivery attempt')
+        if 'hosted_attempt' in envelope:
+            envelope = dict(envelope)
+            del envelope['hosted_attempt']
         metadata = envelope.get('hosted_delivery')
         if (not isinstance(metadata, dict)
                 or set(metadata) - {'conversation'} != {'version', 'activation_id', 'event_id', 'starts_agent'}
@@ -189,6 +234,10 @@ class ManagedInbox:
                 raise InboxError('Conflicting delivery content')
             return self.receipt(metadata['event_id'], row[0], row[1])
         with self.transaction():
+            fence = self.db.execute('SELECT attempt FROM delivery_fences WHERE activation=? AND event_id=?',
+                                    (self.activation_id, metadata['event_id'])).fetchone()
+            if fence and attempt < fence[0]:
+                raise InboxError('Fenced delivery attempt')
             self.db.execute("DELETE FROM deliveries WHERE (state='completed' OR settled_at IS NOT NULL) AND finished<?",
                             (time.time() - RECEIPT_RETENTION,))
             row = self.db.execute('SELECT receipt,state,digest,bytes,payload,source_digest FROM deliveries WHERE activation=? AND event_id=?',
