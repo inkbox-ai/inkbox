@@ -24,9 +24,15 @@ const BASE = "/numbers";
 export class PhoneNumbersResource {
   constructor(private readonly http: HttpTransport) {}
 
-  /** List all phone numbers for your organisation. */
-  async list(): Promise<PhoneNumber[]> {
-    const data = await this.http.get<RawPhoneNumber[]>(BASE);
+  /**
+   * List all phone numbers for your organisation.
+   *
+   * @param options.senderId - Only numbers on this SMS sender (`"inkbox"` for the shared sender).
+   */
+  async list(options: { senderId?: string } = {}): Promise<PhoneNumber[]> {
+    const data = options.senderId === undefined
+      ? await this.http.get<RawPhoneNumber[]>(BASE)
+      : await this.http.get<RawPhoneNumber[]>(BASE, { sender_id: options.senderId });
     return data.map(parsePhoneNumber);
   }
 
@@ -97,16 +103,20 @@ export class PhoneNumbersResource {
    *
    * @param options.areaCode - 3-digit area code (`US`/`CA`) or 3-digit mobile prefix (`7xx` for `GB`, `4xx` for `AU`).
    * @param options.country - `"US"` (default), `"CA"`, `"GB"`, or `"AU"`.
+   * @param options.senderId - SMS sender the number would join; pass the same value
+   *   you will give `provision`. Omit for the organization's default sender.
    */
   async checkAvailability(options: {
     areaCode: string;
     country?: string;
+    senderId?: string;
   }): Promise<AreaCodeAvailability> {
     const data = await this.http.get<RawAreaCodeAvailability>(
       `${BASE}/availability`,
       {
         area_code: options.areaCode,
         country: options.country ?? "US",
+        ...(options.senderId !== undefined ? { sender_id: options.senderId } : {}),
       },
     );
     return parseAreaCodeAvailability(data);
@@ -123,6 +133,11 @@ export class PhoneNumbersResource {
    *   and may return `status: "pending"` with `activation` details while activating.
    * @param options.areaCode - Optional 3-digit area code (US/CA) or 3-digit mobile
    *   prefix (`7xx` for GB, `4xx` for AU). Cannot be combined with `state`.
+   * @param options.senderId - SMS sender for a US local number. Omit to use the
+   *   organization's default sender. A number on a sender that is not approved
+   *   yet waits (`smsErrorCode: "sender_not_approved"`) and starts texting once
+   *   it is. Ignored for numbers other than US local. Rejects with 404
+   *   `sms_sender_not_found`, or 409 `sms_sender_incomplete` or `sms_sender_full`.
    */
   async provision(options: {
     agentHandle: string;
@@ -130,6 +145,7 @@ export class PhoneNumbersResource {
     state?: string;
     country?: string;
     areaCode?: string;
+    senderId?: string;
   }): Promise<PhoneNumber> {
     const normalizedCountry = options.country?.toUpperCase();
     const resolvedType =
@@ -150,7 +166,45 @@ export class PhoneNumbersResource {
     if (options.areaCode !== undefined) {
       body["area_code"] = options.areaCode;
     }
+    if (options.senderId !== undefined) {
+      body["sender_id"] = options.senderId;
+    }
     const data = await this.http.post<RawPhoneNumber>(BASE, body);
+    return parsePhoneNumber(data);
+  }
+
+  /**
+   * Move a US local number to another SMS sender. Requires an admin API key.
+   *
+   * A number that has been texting pauses for about 24 hours while carriers
+   * switch it over; `smsResumesAt` on the result says when texting resumes.
+   * On a target sender that is not approved yet, it resumes only after the
+   * sender is approved and that 24-hour switch-over is complete; a number that
+   * has never been able to text starts once the sender is approved.
+   * Calls are unaffected. Opt-ins and opt-outs stay with the old sender;
+   * nothing is copied to the new one. Other refusals are 409
+   * `sms_sender_move_in_progress`, `sms_sender_full`, `sms_sender_incomplete`
+   * and `sms_sender_not_editable` (numbers other than US local always use the
+   * shared sender). A number that is not yours, or is released, rejects with
+   * 404 `phone_number_not_found`; an unknown sender with 404 `sms_sender_not_found`.
+   *
+   * @param phoneNumberId - UUID of the phone number.
+   * @param senderId - The target sender's ID, or `"inkbox"` for the shared sender.
+   * @param options.acknowledgeSmsPause - Accept that a number that can text now
+   *   pauses: about 24 hours while carriers switch it over, or, on a target
+   *   sender that is not approved yet, until it is approved and that 24-hour
+   *   switch-over is complete. Without it that move rejects with 409
+   *   `sms_pause_not_acknowledged`.
+   */
+  async moveToSender(
+    phoneNumberId: string,
+    senderId: string,
+    options: { acknowledgeSmsPause?: boolean } = {},
+  ): Promise<PhoneNumber> {
+    const data = await this.http.put<RawPhoneNumber>(`${BASE}/${encodeURIComponent(phoneNumberId)}/sender`, {
+      sender_id: senderId,
+      acknowledge_sms_pause: options.acknowledgeSmsPause ?? false,
+    });
     return parsePhoneNumber(data);
   }
 

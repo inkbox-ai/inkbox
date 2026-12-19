@@ -50,6 +50,7 @@ use crate::phone::resources::hosted_agent::HostedAgentConfigResource;
 use crate::phone::resources::identity_contact_rules::PhoneIdentityContactRulesResource;
 use crate::phone::resources::incoming_call_action::IncomingCallActionResource;
 use crate::phone::resources::numbers::PhoneNumbersResource;
+use crate::phone::resources::senders::SendersResource;
 use crate::phone::resources::sms_opt_ins::SmsOptInsResource;
 use crate::phone::resources::texts::TextsResource;
 use crate::regulatory_profiles::RegulatoryProfilesResource;
@@ -169,6 +170,7 @@ pub struct Inkbox {
     phone_contact_rules: PhoneContactRulesResource,
     sms_opt_ins: SmsOptInsResource,
     caller_ids: CallerIdsResource,
+    senders: SendersResource,
 
     // Identity-keyed contact rules (forward-looking; ride the api-root transport).
     mail_identity_contact_rules: MailIdentityContactRulesResource,
@@ -312,6 +314,7 @@ impl Inkbox {
             phone_contact_rules: PhoneContactRulesResource::new(phone_http.clone()),
             sms_opt_ins: SmsOptInsResource::new(phone_http.clone()),
             caller_ids: CallerIdsResource::new(phone_http.clone()),
+            senders: SendersResource::new(api_http.clone()),
 
             // Identity-keyed contact rules ride the api-root transport (base
             // /api/v1) so they reach both /identities/{handle}/...-contact-rules
@@ -458,8 +461,15 @@ impl Inkbox {
     pub fn phone_contact_rules(&self) -> &PhoneContactRulesResource {
         &self.phone_contact_rules
     }
+    /// SMS opt-in / opt-out registry, kept per SMS sender.
     pub fn sms_opt_ins(&self) -> &SmsOptInsResource {
         &self.sms_opt_ins
+    }
+    /// SMS senders: the businesses your US local numbers text as. List
+    /// senders, set the default for new numbers, and move numbers between
+    /// senders. Senders are registered in the Inkbox Console.
+    pub fn senders(&self) -> &SendersResource {
+        &self.senders
     }
     /// Verified caller IDs: numbers you control that outbound calls can
     /// present. Verify a number with a code texted to it, then set it as

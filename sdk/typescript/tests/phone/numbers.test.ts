@@ -211,6 +211,29 @@ describe("PhoneNumbersResource.provision", () => {
     });
   });
 
+  it("sends senderId with an availability check only when given", async () => {
+    const http = mockHttp();
+    vi.mocked(http.get).mockResolvedValue({ country: "US", area_code: "415", available: false });
+    const res = new PhoneNumbersResource(http);
+
+    const availability = await res.checkAvailability({
+      areaCode: "415",
+      senderId: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
+    });
+    await res.checkAvailability({ areaCode: "415" });
+
+    expect(http.get).toHaveBeenNthCalledWith(1, "/numbers/availability", {
+      area_code: "415",
+      country: "US",
+      sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
+    });
+    expect(http.get).toHaveBeenNthCalledWith(2, "/numbers/availability", {
+      area_code: "415",
+      country: "US",
+    });
+    expect(availability.available).toBe(false);
+  });
+
 });
 
 describe("PhoneNumbersResource.release", () => {

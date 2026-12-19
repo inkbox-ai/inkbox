@@ -96,6 +96,13 @@ test("number availability checks area code availability", async () => {
       areaCode: "416",
       available: true,
     });
+
+    const withSender = await run(url, ["--json", "number", "availability", "--area-code", "415", "--sender", "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"]);
+    assert.ifError(withSender.error);
+    assert.equal(
+      requests.at(-1).url,
+      "/api/v1/phone/numbers/availability?area_code=415&country=US&sender_id=3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
+    );
   });
 });
 

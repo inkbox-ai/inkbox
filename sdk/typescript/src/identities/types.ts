@@ -16,6 +16,7 @@ import {
   SmsStatus,
   parsePhoneNumberActivation,
   type PhoneNumberActivation,
+  type SenderStatus,
   type RawPhoneNumberActivation,
 } from "../phone/types.js";
 import type { RawTunnelSummary, TLSMode, TunnelSummary } from "../tunnels/types.js";
@@ -52,6 +53,8 @@ export interface IdentityPhoneNumberCreateOptions {
    * mobile prefix (`7xx` for GB, `4xx` for AU). Cannot be combined with `state`.
    */
   areaCode?: string;
+  /** SMS sender for a US local number; omit for the organization's default sender. */
+  senderId?: string;
   incomingCallAction?: string;
   clientWebsocketUrl?: string;
   incomingCallWebhookUrl?: string;
@@ -192,6 +195,12 @@ export interface IdentityPhoneNumber {
   country?: string;
   /** Async carrier activation details for international (GB/AU) mobile numbers. */
   activation?: PhoneNumberActivation | null;
+  /** SMS sender the number texts through (`"inkbox"` for the shared sender). */
+  senderId?: string | null;
+  /** Status of the number's sender. */
+  senderStatus?: SenderStatus | (string & {}) | null;
+  /** When texting resumes after the 24-hour pause that follows a sender move or a sender resubmission. */
+  smsResumesAt?: Date | null;
   /**
    * UUID of the owning agent identity. On the embedded variant this
    * always equals the owning identity's ID.
@@ -316,6 +325,9 @@ export interface RawIdentityPhoneNumber {
   state?: string | null;
   country?: string;
   activation?: RawPhoneNumberActivation | null;
+  sender_id?: string | null;
+  sender_status?: string | null;
+  sms_resumes_at?: string | null;
   agent_identity_id?: string | null;
   filter_mode_change_notice?: RawFilterModeChangeNotice | null;
   created_at: string;
@@ -406,6 +418,9 @@ export function parseIdentityPhoneNumber(r: RawIdentityPhoneNumber): IdentityPho
     state: r.state ?? null,
     country: r.country ?? "US",
     activation: r.activation ? parsePhoneNumberActivation(r.activation) : null,
+    senderId: r.sender_id ?? null,
+    senderStatus: r.sender_status ?? null,
+    smsResumesAt: r.sms_resumes_at ? new Date(r.sms_resumes_at) : null,
     agentIdentityId: r.agent_identity_id ?? null,
     createdAt: new Date(r.created_at),
     updatedAt: new Date(r.updated_at),
@@ -510,6 +525,7 @@ export function identityPhoneNumberCreateOptionsToWire(
   if (options.state !== undefined) body["state"] = options.state;
   if (options.country !== undefined) body["country"] = options.country;
   if (options.areaCode !== undefined) body["area_code"] = options.areaCode;
+  if (options.senderId !== undefined) body["sender_id"] = options.senderId;
   if (options.incomingCallAction !== undefined) body["incoming_call_action"] = options.incomingCallAction;
   if (options.clientWebsocketUrl !== undefined) body["client_websocket_url"] = options.clientWebsocketUrl;
   if (options.incomingCallWebhookUrl !== undefined) body["incoming_call_webhook_url"] = options.incomingCallWebhookUrl;

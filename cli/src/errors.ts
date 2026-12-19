@@ -21,6 +21,26 @@ function importAlreadyInFlight(err: InkboxAPIError): boolean {
   );
 }
 
+function errorCode(err: InkboxAPIError): unknown {
+  return typeof err.detail === "object" && err.detail !== null ? err.detail["error"] : undefined;
+}
+
+// Point SMS sender refusals at the flag or command that resolves them.
+function senderHint(err: InkboxAPIError): string | null {
+  switch (errorCode(err)) {
+    case "sms_pause_not_acknowledged":
+      return "Hint: Re-run with --acknowledge-sms-pause to accept that texting pauses during the move.";
+    case "sender_id_required":
+      return "Hint: Pass --sender <sender-id>. List senders with 'inkbox sender list'.";
+    case "sms_sender_not_found":
+      return "Hint: List senders with 'inkbox sender list'.";
+    case "phone_number_not_found":
+      return "Hint: List your numbers with 'inkbox number list'.";
+    default:
+      return null;
+  }
+}
+
 function renderDetail(detail: string | Record<string, unknown>): string {
   if (typeof detail === "string") return detail;
   const message = detail?.message;
@@ -133,6 +153,8 @@ export function withErrorHandler<T extends unknown[]>(
           if (err.statusCode === 401) {
             console.error("Hint: Check your API key.");
           }
+          const hint = senderHint(err);
+          if (hint) console.error(hint);
           if (importAlreadyInFlight(err)) {
             console.error(
               "Hint: List the mailbox's jobs with 'inkbox mailbox imports list <email>' " +

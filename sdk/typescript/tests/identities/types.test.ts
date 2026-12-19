@@ -196,4 +196,25 @@ describe("identityPhoneNumberCreateOptionsToWire", () => {
       area_code: "415",
     });
   });
+
+  it("serializes senderId as sender_id", () => {
+    expect(identityPhoneNumberCreateOptionsToWire({ senderId: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71" })).toEqual({
+      sender_id: "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
+    });
+  });
+});
+
+describe("parseIdentityPhoneNumber senders", () => {
+  it("parses sender fields and defaults them to null", () => {
+    const p = parseIdentityPhoneNumber({
+      ...RAW_IDENTITY_PHONE,
+      sender_id: "inkbox",
+      sender_status: "approved",
+      sms_resumes_at: "2026-03-10T00:00:00Z",
+    });
+    expect(p.senderId).toBe("inkbox");
+    expect(p.senderStatus).toBe("approved");
+    expect(p.smsResumesAt).toBeInstanceOf(Date);
+    expect(parseIdentityPhoneNumber(RAW_IDENTITY_PHONE).senderId).toBeNull();
+  });
 });

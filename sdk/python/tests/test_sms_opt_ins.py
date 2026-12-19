@@ -101,3 +101,35 @@ class TestSmsOptInsResource:
         assert row.status is SmsOptInStatus.OPTED_OUT
         assert row.opted_out_at is not None
         assert row.opted_in_at is None
+
+    def test_sender_id_is_parsed_and_sent(self, transport):
+        transport.get.return_value = [{**OPT_IN_DICT, "sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"}]
+        resource = SmsOptInsResource(transport)
+
+        rows = resource.list(sender_id="3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71")
+
+        transport.get.assert_called_once_with(
+            "/sms-opt-ins", params={"sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"}
+        )
+        assert rows[0].sender_id == "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"
+
+        transport.get.return_value = OPT_IN_DICT
+        assert resource.get("+15551234567", sender_id="inkbox").sender_id is None
+        transport.get.assert_called_with(
+            "/sms-opt-ins/+15551234567", params={"sender_id": "inkbox"}
+        )
+
+    def test_writes_send_sender_id_as_query(self, transport):
+        transport.post.return_value = OPT_IN_DICT
+        resource = SmsOptInsResource(transport)
+
+        resource.opt_in("+15551234567", sender_id="3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71")
+        transport.post.assert_called_with(
+            "/sms-opt-ins/+15551234567/opt-in", params={"sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71"}
+        )
+
+        transport.post.return_value = OPT_OUT_DICT
+        resource.opt_out("+15551234567", sender_id="inkbox")
+        transport.post.assert_called_with(
+            "/sms-opt-ins/+15551234567/opt-out", params={"sender_id": "inkbox"}
+        )
