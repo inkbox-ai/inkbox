@@ -31,10 +31,40 @@ import {
   vaultSecretIdsToWire,
 } from "../types.js";
 
-import { parseHosting, parseHostingDelivery, hostingUpdateBody, parseHostingPorts, hostingPortsUpdateBody, type HostingDelivery, type HostingConfiguration, type HostingUpdate, type HostingPorts, type HostingPortsUpdate, type RawHostingPorts } from "../hosting.js";
+import {
+  parseHosting, parseHostingDelivery, hostingUpdateBody, parseHostingPorts, hostingPortsUpdateBody,
+  type HostingExecutionPage, type RawHostingExecution, type HostingDelivery, type HostingConfiguration,
+  type HostingUpdate, type HostingPorts, type HostingPortsUpdate, type RawHostingPorts,
+} from "../hosting.js";
 
 export class IdentitiesResource {
   workspace(handle:string):HostedWorkspace {return new HostedWorkspace(this.http,handle);}
+
+  async listHostingExecutions(
+    handle: string, { limit = 20, before }: { limit?: number; before?: string } = {},
+  ): Promise<HostingExecutionPage> {
+    if (!Number.isSafeInteger(limit) || limit < 1) throw new TypeError("Expected a positive limit");
+    if (before !== undefined && (typeof before !== "string"
+        || !/^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(before))) {
+      throw new TypeError("Expected an execution UUID");
+    }
+    const data = await this.http.get<{
+      items: RawHostingExecution[]; next_before: string | null; temporary_vcpu_seconds_24h?: number;
+    }>(
+      `/${encodeURIComponent(handle)}/hosting/executions`, { limit, before },
+    );
+    return {
+      items: data.items.map(item => ({
+        id: item.id, trigger: item.trigger, state: item.state, createdAt: item.created_at,
+        durationMs: item.duration_ms, queueMs: item.queue_ms, reason: item.reason,
+        mailMessageId: item.mail_message_id,
+        tools: item.tools.map(({ name, status }) => ({ name, status })),
+      })),
+      nextBefore: data.next_before,
+      temporaryVcpuSeconds24h: data.temporary_vcpu_seconds_24h,
+    };
+  }
+
   async listHostingDeliveries(handle: string, before?: string): Promise<HostingDelivery[]> {
     const data = await this.http.get<{items: Parameters<typeof parseHostingDelivery>[0][]}>(`/${encodeURIComponent(handle)}/hosting/deliveries`, {before});
     return data.items.map(parseHostingDelivery);
@@ -43,6 +73,27 @@ export class IdentitiesResource {
   async retryHostingDelivery(handle: string, deliveryId: string): Promise<boolean> {
     const data = await this.http.post<{queued: boolean}>(`/${encodeURIComponent(handle)}/hosting/deliveries/${encodeURIComponent(deliveryId)}/retry`, {});
     return data.queued;
+  }
+
+  /** Rebuild a queued hosted delivery using its current conversation access. */
+  async refreshHostedConversation(
+    handle: string,
+    ref: { activationId: string } & (
+      { eventId: string; taskId?: never; messageId?: never }
+      | { taskId: string; messageId: string; eventId?: never }
+    ),
+  ): Promise<Record<string, unknown>> {
+    const { activationId, eventId, taskId, messageId } = ref;
+    const valid = (value: unknown): value is string => typeof value === "string" && !!value.trim();
+    const byEvent = valid(eventId) && taskId === undefined && messageId === undefined;
+    const byTask = eventId === undefined && valid(taskId) && valid(messageId);
+    if (!valid(activationId) || !(byEvent || byTask)) {
+      throw new TypeError("Expected an activation and either an event or a task message");
+    }
+    return this.http.post(`/${encodeURIComponent(handle)}/hosting/conversation-context`, {
+      activation_id: activationId,
+      ...(byEvent ? { event_id: eventId } : { task_id: taskId, message_id: messageId }),
+    });
   }
 
   async getHosting(handle: string): Promise<HostingConfiguration> {

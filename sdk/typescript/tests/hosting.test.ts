@@ -1,4 +1,5 @@
 import { expect, it, vi } from "vitest";
+import { Inkbox } from "../src/index.js";
 import { IdentitiesResource } from "../src/identities/resources/identities.js";
 import type { HttpTransport } from "../src/_http.js";
 import { ComputersResource } from "../src/computers.js";
@@ -129,4 +130,90 @@ it("consumes the authoritative server hosting fixture", async () => {
   });
   expect(JSON.parse(JSON.stringify(http.put.mock.calls[0][1]))).toEqual(wire.hosting_update);
   expect(result.defaultModel).toBe(wire.hosting.default_model);
+});
+
+it("preserves old defaults, validates execution settings and reads recent executions", async () => {
+  const wire = {mode: "inkbox", identity_id: "agent"};
+  const http = {get: vi.fn().mockResolvedValue(wire), put: vi.fn().mockResolvedValue({
+    ...wire, execution_mode: "ephemeral", ephemeral_available: true, ephemeral_trigger_events: ["message.received"], idle_timeout_seconds: 180,
+  })};
+  const resource = new IdentitiesResource(http as unknown as HttpTransport);
+  expect(await resource.getHosting("example")).toMatchObject({
+    executionMode: "persistent", ephemeralAvailable: false, ephemeralMcpServerIds: [], ephemeralTriggerEvents: [], idleTimeoutSeconds: 60,
+  });
+  const update = {expectedGeneration: 1, executionMode: "ephemeral" as const, ephemeralMcpServerIds: [],
+    idleStopEnabled: true, idleTimeoutSeconds: 180 as const};
+  expect(await resource.updateHosting("example", update)).toMatchObject({
+    executionMode: "ephemeral", ephemeralAvailable: true, ephemeralTriggerEvents: ["message.received"], idleTimeoutSeconds: 180,
+  });
+  expect(JSON.parse(JSON.stringify(http.put.mock.calls[0][1]))).toEqual({
+    expected_generation: 1, execution_mode: "ephemeral", ephemeral_mcp_server_ids: [],
+    idle_stop_enabled: true, idle_timeout_seconds: 180,
+  });
+  for (const invalid of [{executionMode: null}, {idleTimeoutSeconds: 181}, {ephemeralMcpServerIds: [""]}, {expectedGeneration: true}]) {
+    await expect(resource.updateHosting("example", {...update, ...invalid} as never)).rejects.toThrow(TypeError);
+  }
+  expect(http.put).toHaveBeenCalledTimes(1);
+  http.get.mockResolvedValue({items: [{
+    id: "one", trigger: "message", state: "running", created_at: "2026-01-01T00:00:00Z",
+    duration_ms: null, queue_ms: 0, reason: null, tools: [{name: "lookup", status: "ok", extra: 1}],
+  }], next_before: "next"});
+  await expect(resource.listHostingExecutions("example", {before: "bad"})).rejects.toThrow(TypeError);
+  const page = await resource.listHostingExecutions("@example/one", {before: "00000000-0000-4000-8000-000000000001"});
+  expect(page.nextBefore).toBe("next");
+  expect(page.temporaryVcpuSeconds24h).toBeUndefined();
+  expect(page.items[0].mailMessageId).toBeUndefined();
+  expect(page.items[0].queueMs).toBe(0);
+  expect(page.items[0].tools).toEqual([{name: "lookup", status: "ok"}]);
+  expect(http.get).toHaveBeenCalledWith("/%40example%2Fone/hosting/executions", {limit: 20, before: "00000000-0000-4000-8000-000000000001"});
+});
+
+it("returns first-page usage and the visible message ID", async () => {
+  const http = {get: vi.fn().mockResolvedValue({items: [{
+    id: "one", trigger: "message.received", state: "completed", created_at: "2026-01-01T00:00:00Z",
+    duration_ms: 15, queue_ms: 1, reason: null, tools: [], mail_message_id: "mail-1",
+  }], next_before: null, temporary_vcpu_seconds_24h: 0})};
+  const page = await new IdentitiesResource(http as unknown as HttpTransport).listHostingExecutions("example");
+  expect(page.temporaryVcpuSeconds24h).toBe(0);
+  expect(page.items[0].mailMessageId).toBe("mail-1");
+});
+
+it("forwards the admin key when reading recent executions", async () => {
+  const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({items: [], next_before: null}));
+  try {
+    const client = new Inkbox({apiKey: "synthetic-admin-key", baseUrl: "https://example.test"});
+    expect((await client.identities.listHostingExecutions("example")).items).toEqual([]);
+    const [url, init] = fetch.mock.calls[0];
+    expect(String(url)).toBe("https://example.test/api/v1/identities/example/hosting/executions?limit=20");
+    expect(init?.method).toBe("GET");
+    expect(new Headers(init?.headers).get("X-API-Key")).toBe("synthetic-admin-key");
+  } finally {
+    fetch.mockRestore();
+  }
+});
+
+it("refreshes only the selected hosted event or caller message and propagates refusals", async () => {
+  const { AgentIdentity } = await import("../src/agent_identity.js");
+  const post = vi.fn().mockResolvedValue({ id: "event", hosted_delivery: { conversation: {} } });
+  const identities = new IdentitiesResource({ post } as unknown as HttpTransport);
+  const agent = new AgentIdentity(
+    { agentHandle: "a/b" } as ConstructorParameters<typeof AgentIdentity>[0],
+    { identities } as Inkbox,
+  );
+  const event = { activationId: "current", eventId: "event" };
+  const task = { activationId: "current", taskId: "task", messageId: "question" };
+  expect(await agent.refreshHostedConversation(event)).toHaveProperty("hosted_delivery.conversation");
+  expect(post).toHaveBeenCalledWith("/a%2Fb/hosting/conversation-context", {
+    activation_id: "current", event_id: "event",
+  });
+  await agent.refreshHostedConversation(task);
+  expect(post).toHaveBeenLastCalledWith("/a%2Fb/hosting/conversation-context", {
+    activation_id: "current", task_id: "task", message_id: "question",
+  });
+  for (const ref of [{ ...task, ...event }, { ...task, messageId: "" }, { ...event, activationId: "" }]) {
+    await expect(agent.refreshHostedConversation(ref as typeof event)).rejects.toThrow(TypeError);
+  }
+  expect(post).toHaveBeenCalledTimes(2);
+  post.mockRejectedValueOnce(new Error("unavailable"));
+  await expect(agent.refreshHostedConversation(event)).rejects.toThrow("unavailable");
 });

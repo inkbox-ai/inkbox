@@ -1,4 +1,4 @@
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 from inkbox.identities.resources.identities import IdentitiesResource
 
 
@@ -163,3 +163,64 @@ def test_hosting_configuration_keeps_its_positional_order():
         "credential_binding_id", "idle_timeout_seconds", "idle_stop_enabled", "last_error",
         "updated_at", "url", "delivery",
     ]
+
+
+def test_execution_settings_and_recent_executions():
+    import pytest
+    http = Mock()
+    resource = IdentitiesResource(http)
+    http.get.return_value = {"mode": "inkbox", "identity_id": "agent"}
+    old = resource.get_hosting("example")
+    assert old.execution_mode == "persistent" and not old.ephemeral_available
+    assert old.ephemeral_trigger_events == []
+    assert old.ephemeral_mcp_server_ids == [] and old.idle_timeout_seconds == 60
+    update = {"expected_generation": 1, "execution_mode": "ephemeral", "ephemeral_mcp_server_ids": [],
+              "idle_stop_enabled": True, "idle_timeout_seconds": 180}
+    http.put.return_value = {**http.get.return_value, **update, "ephemeral_available": True,
+                             "ephemeral_trigger_events": ["message.received"]}
+    result = resource.update_hosting("example", update)
+    assert result.execution_mode == "ephemeral" and result.ephemeral_available
+    assert result.ephemeral_trigger_events == ["message.received"]
+    assert result.idle_timeout_seconds == 180
+    for invalid in ({"execution_mode": None}, {"idle_timeout_seconds": 181},
+                    {"ephemeral_mcp_server_ids": [""]}, {"expected_generation": True}):
+        with pytest.raises(ValueError):
+            resource.update_hosting("example", {**update, **invalid})
+    http.put.assert_called_once_with("/example/hosting", json=update)
+    http.get.return_value = {"items": [{
+        "id": "one", "trigger": "message", "state": "running", "created_at": "2026-01-01T00:00:00Z",
+        "duration_ms": None, "queue_ms": 0, "reason": None, "tools": [{"name": "lookup", "status": "ok", "extra": 1}],
+    }], "next_before": "next"}
+    with pytest.raises(ValueError):
+        resource.list_hosting_executions("example", before="bad")
+    page = resource.list_hosting_executions("@example/one", before="00000000-0000-4000-8000-000000000001")
+    assert page.items[0].tools == [{"name": "lookup", "status": "ok"}]
+    assert page.next_before == "next" and page.items[0].queue_ms == 0
+    assert page.temporary_vcpu_seconds_24h is None and page.items[0].mail_message_id is None
+    http.get.assert_called_with("/%40example%2Fone/hosting/executions", params={"limit": 20, "before": "00000000-0000-4000-8000-000000000001"})
+
+
+def test_recent_execution_usage_and_visible_message():
+    http = Mock()
+    http.get.return_value = {"items": [{
+        "id": "one", "trigger": "message.received", "state": "completed", "created_at": "2026-01-01T00:00:00Z",
+        "mail_message_id": "mail-1", "tools": [],
+    }], "temporary_vcpu_seconds_24h": 0}
+    page = IdentitiesResource(http).list_hosting_executions("example")
+    assert page.temporary_vcpu_seconds_24h == 0
+    assert page.items[0].mail_message_id == "mail-1"
+
+
+def test_recent_executions_forward_admin_key():
+    import httpx
+    from inkbox import Inkbox
+
+    def respond(request):
+        assert request.method == "GET"
+        assert request.url.path == "/api/v1/identities/example/hosting/executions"
+        assert request.headers["X-API-Key"] == "synthetic-admin-key"
+        return httpx.Response(200, json={"items": [], "next_before": None})
+
+    with patch("inkbox._http.httpx.HTTPTransport", return_value=httpx.MockTransport(respond)):
+        with Inkbox(api_key="synthetic-admin-key", base_url="https://example.test") as client:
+            assert client.identities.list_hosting_executions("example").items == []

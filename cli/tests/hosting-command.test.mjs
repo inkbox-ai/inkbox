@@ -129,7 +129,7 @@ test("conflicting hosting options and invalid generations fail before a request"
 
 test("hosting accepts only supported idle choices and preserves the default model", async () => {
   await withApi(async (run, requests) => {
-    for (const seconds of [60, 300]) {
+    for (const seconds of [60, 180, 300]) {
       const result = await run(["configure", "example", "--expected-generation", "1", "--idle-seconds", String(seconds), "--idle-stop", "--default-model", "gpt-6-luna"]);
       assert.ifError(result.error);
       assert.deepEqual(requests.at(-1).body, {expected_generation:1,idle_timeout_seconds:seconds,idle_stop_enabled:true,default_model:"gpt-6-luna"});
@@ -326,7 +326,75 @@ test("hosting configuration keeps a pi agent always on or sets a longer idle tim
     assert.deepEqual(requests.at(-1).body, {expected_generation: 2, idle_timeout_seconds: 3600});
     const conflict = await run(["configure", "example", "--expected-generation", "2", "--always-on", "--idle-seconds", "900"]);
     assert.match(conflict.stderr, /always on or an idle timeout/);
-    assert.match((await run(["configure", "example", "--expected-generation", "2", "--idle-seconds", "600"])).stderr, /60, 300, 900, 1800 or 3600/);
+    assert.match((await run(["configure", "example", "--expected-generation", "2", "--idle-seconds", "600"])).stderr, /60, 180, 300, 900, 1800 or 3600/);
     assert.equal(requests.length, 2);
+  });
+});
+
+test("execution mode and MCP selection change only on explicit updates", async () => {
+  await withApi(async (run, requests) => {
+    const args = ["configure", "example", "--expected-generation", "2"];
+    for (const flags of [
+      ["--execution-mode", "unknown"], ["--ephemeral-mcp-server-ids", "one,,two"],
+      ["--ephemeral-mcp-server-ids", "one,one"], ["--idle-seconds", "1.8e2"],
+    ]) assert.ok((await run([...args, ...flags])).error);
+    assert.equal(requests.length, 0);
+    const result = await run([...args, "--execution-mode", "ephemeral", "--ephemeral-mcp-server-ids", "one,two"]);
+    assert.ifError(result.error);
+    assert.deepEqual(requests[0].body, {expected_generation: 2, execution_mode: "ephemeral", ephemeral_mcp_server_ids: ["one", "two"]});
+    assert.equal(JSON.parse(result.stdout).ephemeralAvailable, true);
+    assert.deepEqual(JSON.parse(result.stdout).ephemeralTriggerEvents, ["message.received"]);
+    assert.ifError((await run([...args, "--ephemeral-mcp-server-ids", ""])).error);
+    assert.deepEqual(requests[1].body, {expected_generation: 2, ephemeral_mcp_server_ids: []});
+  }, () => ({...config, ephemeral_available: true, ephemeral_trigger_events: ["message.received"]}));
+});
+
+test("execution output includes first-page usage and the visible message ID", async () => {
+  await withApi(async run => {
+    const args = ["executions", "example"];
+    const json = await run(args);
+    assert.ifError(json.error);
+    const page = JSON.parse(json.stdout);
+    assert.equal(page.temporaryVcpuSeconds24h, 0);
+    assert.equal(page.items[0].mailMessageId, "mail-1");
+    const text = await run(args, false);
+    assert.ifError(text.error);
+    assert.match(text.stdout, /temporaryVcpuSeconds24h +0/);
+    assert.match(text.stdout, /mail-1/);
+  }, () => ({items: [{
+    id: "one", trigger: "message.received", state: "completed", created_at: "2026-01-01T00:00:00Z",
+    duration_ms: 15, queue_ms: 1, reason: null, tools: [], mail_message_id: "mail-1",
+  }], next_before: null, temporary_vcpu_seconds_24h: 0}));
+});
+
+test("recent executions validate and forward the cursor", async () => {
+  await withApi(async (run, requests) => {
+    assert.ok((await run(["executions", "example", "--limit", "0"])).error);
+    assert.ok((await run(["executions", "example", "--before", "bad"])).error);
+    const result = await run(["executions", "example", "--limit", "4", "--before", "00000000-0000-4000-8000-000000000001"]);
+    assert.ifError(result.error);
+    assert.equal(requests[0].path, "/api/v1/identities/example/hosting/executions?limit=4&before=00000000-0000-4000-8000-000000000001");
+    assert.equal(JSON.parse(result.stdout).nextBefore, "next");
+  }, req => {
+    assert.equal(req.method, "GET");
+    assert.equal(req.headers["x-api-key"], "test-key");
+    return {items: [], next_before: "next"};
+  });
+});
+
+test("owner schedules send the specified task and preserve it on a timing-only edit", async () => {
+  await withApi(async (run, requests) => {
+    const fields = {name: "Digest", task: {kind: "prompt", prompt: "Summarize the inbox"},
+      timing: {kind: "interval", seconds: 3600}};
+    const edit = {timing: {kind: "interval", seconds: 7200}};
+    assert.ifError((await run(["workspace", "create-schedule", "example", "--fields", JSON.stringify(fields),
+      "--idempotency-key", "create"])).error);
+    assert.ifError((await run(["workspace", "update-schedule", "example", "job", "--expected-revision", "1",
+      "--fields", JSON.stringify(edit), "--idempotency-key", "edit"])).error);
+    const path = "/api/v1/identities/example/hosting/workspace/schedules";
+    assert.deepEqual(requests, [
+      {method: "POST", path, body: {expected_revision: 0, fields}},
+      {method: "PUT", path: path + "/job", body: {expected_revision: 1, fields: edit}},
+    ]);
   });
 });

@@ -1,6 +1,6 @@
 {
   "name": "@inkbox/sdk",
-  "version": "0.7.59",
+  "version": "0.7.60",
   "description": "TypeScript SDK for Inkbox: agent computers, email, phone, iMessage, and WhatsApp",
   "license": "MIT",
   "type": "module",
@@ -10,6 +10,10 @@
     ".": {
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js"
+    },
+    "./conversation": {
+      "types": "./dist/conversation.d.ts",
+      "import": "./dist/conversation.js"
     },
     "./tunnels/connect": {
       "types": "./dist/tunnels/client/index.d.ts",

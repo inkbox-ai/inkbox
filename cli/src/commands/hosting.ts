@@ -2,7 +2,7 @@ import { registerWorkspaceCommands } from "./workspace.js";
 import { readFile } from "node:fs/promises";
 import { Command, Option } from "commander";
 import { InkboxAPIError, type Inkbox } from "@inkbox/sdk";
-import type { HostingHarness, HostingModel, HostingPorts, HostingPortsUpdate, HostingUpdate } from "@inkbox/sdk";
+import type { ExecutionMode, HostingHarness, HostingModel, HostingPorts, HostingPortsUpdate, HostingUpdate } from "@inkbox/sdk";
 import { createClient, getGlobalOpts } from "../client.js";
 import { output } from "../output.js";
 import { withErrorHandler } from "../errors.js";
@@ -15,6 +15,25 @@ export function registerHostingCommands(identity: Command): void {
     output(await createClient(opts).identities.getHosting(handle), { json: !!opts.json });
   }));
   registerPortCommands(hosting);
+  hosting.command("executions <handle>")
+    .description("List recent executions and tool statuses with an admin API key")
+    .option("--before <id>", "Read older executions using nextBefore")
+    .option("--limit <count>", "Number of executions to read", "20")
+    .action(withErrorHandler(async function (this: Command, handle: string, options: {before?: string; limit: string}) {
+      if (!/^[1-9]\d*$/.test(options.limit)) throw new Error("Expected a positive limit");
+      const global = getGlobalOpts(this);
+      const page = await createClient(global).identities.listHostingExecutions(handle, {
+        before: options.before, limit: Number(options.limit),
+      });
+      if (global.json) return output(page, {json: true});
+      const columns = ["id", "createdAt", "trigger", "state", "durationMs", "queueMs", "reason", "tools"];
+      if (page.items.some(item => item.mailMessageId)) columns.push("mailMessageId");
+      output(page.items, {json: false, columns});
+      if (page.temporaryVcpuSeconds24h !== undefined) {
+        output({temporaryVcpuSeconds24h: page.temporaryVcpuSeconds24h}, {json: false});
+      }
+      if (page.nextBefore) output({nextBefore: page.nextBefore}, {json: false});
+    }));
   hosting.command("deliveries <handle>")
     .description("List event handoffs; accepted does not mean replied")
     .option("--before <id>", "Read older deliveries before this ID")
@@ -36,6 +55,8 @@ export function registerHostingCommands(identity: Command): void {
     .addOption(new Option("--size <size>", "Legacy size label; it does not set the allocation (use --shape)").choices(["medium"]))
     .option("--shape <id>", "Initial CPU/RAM allocation from computers shapes")
     .option("--reset-instructions", "Restore default hosted-agent instructions")
+    .addOption(new Option("--execution-mode <mode>", "Where incoming correspondence runs. Schedules and Inbound handlers always use full owner permissions.").choices(["persistent", "ephemeral"]))
+    .option("--ephemeral-mcp-server-ids <ids>", "Comma-separated MCP server IDs for temporary runs. Empty clears access. External tools retain their own permissions.")
     .option("--idle-stop", "Enable idle shutdown")
     .option("--always-on", "Keep the agent running instead of stopping when idle")
     .option("--instructions-file <path>", "Read hosted-agent instructions from a UTF-8 file")
@@ -43,10 +64,12 @@ export function registerHostingCommands(identity: Command): void {
     .option("--default-events", "Restore default trigger events")
     .option("--model-key <id>", "Use a saved organization model-key ID")
     .option("--credits", "Bill model usage to Inkbox (requires a payment method)")
-    .option("--idle-seconds <seconds>", "Stop after 60, 300, 900, 1800 or 3600 idle seconds")
+    .option("--idle-seconds <seconds>", "Stop after 60, 180, 300, 900, 1800 or 3600 idle seconds")
     .action(withErrorHandler(async function (this: Command, handle: string, opts: {
       expectedGeneration: string; harness?: HostingHarness; size?: "medium";
       shape?: string;
+      executionMode?: ExecutionMode;
+      ephemeralMcpServerIds?: string;
       defaultModel?: HostingModel;
       instructionsFile?: string; events?: string; defaultEvents?: boolean; modelKey?: string;
       credits?: boolean; idleSeconds?: string; resetInstructions?: boolean; idleStop?: boolean; alwaysOn?: boolean;
@@ -58,6 +81,11 @@ export function registerHostingCommands(identity: Command): void {
       const update: HostingUpdate = { expectedGeneration, harness: opts.harness, tier: opts.size, shapeId: opts.shape, defaultModel: opts.defaultModel };
       if (opts.resetInstructions && opts.instructionsFile) throw new Error("Choose reset or custom instructions");
       if (opts.alwaysOn && (opts.idleStop || opts.idleSeconds !== undefined)) throw new Error("Choose always on or an idle timeout, not both");
+      if (opts.executionMode !== undefined) update.executionMode = opts.executionMode;
+      if (opts.ephemeralMcpServerIds !== undefined) {
+        update.ephemeralMcpServerIds = opts.ephemeralMcpServerIds === ""
+          ? [] : opts.ephemeralMcpServerIds.split(",").map(value => value.trim());
+      }
       if (opts.idleStop) update.idleStopEnabled = true;
       if (opts.alwaysOn) update.idleStopEnabled = false;
       if (opts.resetInstructions) update.resetInstructions = true;
@@ -71,7 +99,7 @@ export function registerHostingCommands(identity: Command): void {
       if (opts.credits) update.credentialBindingId = null;
       if (opts.idleSeconds !== undefined) {
         const seconds = Number(opts.idleSeconds);
-        if (![60, 300, 900, 1800, 3600].includes(seconds)) throw new Error("Idle seconds must be 60, 300, 900, 1800 or 3600");
+        if (!/^[1-9]\d*$/.test(opts.idleSeconds) || ![60, 180, 300, 900, 1800, 3600].includes(seconds)) throw new Error("Idle seconds must be 60, 180, 300, 900, 1800 or 3600");
         update.idleTimeoutSeconds = seconds as NonNullable<HostingUpdate["idleTimeoutSeconds"]>;
       }
       const global = getGlobalOpts(this);

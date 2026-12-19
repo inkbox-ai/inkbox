@@ -175,6 +175,30 @@ const hosting = await inkbox.identities.updateHosting("my-agent", {
 console.log(hosting.state);
 ```
 
+Set a three-minute idle timeout on the owner's computer and inspect recent executions with the current generation.
+
+```typescript
+const ids = inkbox.identities;
+const current = await ids.getHosting("my-agent");
+await ids.updateHosting("my-agent", {
+  expectedGeneration: current.generation,
+  idleStopEnabled: true,
+  idleTimeoutSeconds: 180,
+});
+const page = await ids.listHostingExecutions("my-agent", { limit: 20 });
+for (const run of page.items) console.log(run.state, run.durationMs);
+```
+
+Use an admin API key to list executions. Pass `{ before: page.nextBefore }` if a cursor is present. The default `executionMode` is `"persistent"`. Review availability with the owner and compare selected events with `ephemeralTriggerEvents` before switching to ephemeral execution. API key reads always return `false` for `ephemeralAvailable` and hide selected connections. Set `ephemeralMcpServerIds: []` to clear selected connections. Third-party tools may grant additional access outside Inkbox.
+
+The first page reports temporary compute usage over the last 24 hours in `temporaryVcpuSeconds24h` (vCPU-seconds). An execution includes `mailMessageId` when you have access to its incoming email.
+
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+
+For hosted integrations, import `prepareConversation` from `@inkbox/sdk/conversation`. Use only a verified delivery whose event, activation, identity and execution match the current turn. Pass its `hosted_delivery.conversation` with `{ knownIds: [[messageId, revision]], budget }` from the active session. Supply `history` in order as prior correspondence, use `temporary` only for this request and submit the live event once. Keep temporary notes out of logs, transcripts and summaries. The helper counts compact JSON bytes as a conservative token bound, up to 8,000 bytes and 30 prior messages.
+
+The same entry point provides two helpers for authenticated hosts. `preparePersistentConversation(event, identityId, activationId)` returns transient context and a reference for later refresh. Pass `false` as the fourth argument to omit memories. `runIsolatedConversation(event, binding)` checks a delivery against the host's `ConversationBinding`, filters the offered tools and invokes `run_turn` once. Provide a fresh turn with no other tools or saved transcript. Authenticate the delivery before either call and enforce current permissions on every broker request.
+
 To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
 
 ```typescript

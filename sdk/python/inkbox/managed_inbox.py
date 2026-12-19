@@ -27,6 +27,7 @@ from pathlib import Path
 from uuid import UUID, uuid4
 
 from ._file_lock import lock_file
+from .conversation import validate_conversation
 
 MAX_BYTES = 32 * 1024 * 1024
 MAX_EVENTS = 4096
@@ -55,6 +56,8 @@ class InboxFull(RuntimeError):
 class ManagedInbox:
     def __init__(self, path: Path, activation_id: str):
         self.activation_id = str(UUID(activation_id))
+        # Optional request hints disappear after claim or restart.
+        self._hints: dict[str, dict] = {}
         path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         info = path.parent.lstat()
         if not stat.S_ISDIR(info.st_mode) or (
@@ -86,12 +89,18 @@ class ManagedInbox:
                     received REAL NOT NULL, finished REAL,
                     PRIMARY KEY(activation,event_id)
                 );
+                CREATE TABLE IF NOT EXISTS delivery_fences (
+                    activation TEXT NOT NULL, event_id TEXT NOT NULL, attempt INTEGER NOT NULL,
+                    updated REAL NOT NULL, PRIMARY KEY(activation,event_id)
+                );
+                CREATE INDEX IF NOT EXISTS delivery_fence_age ON delivery_fences(updated);
                 CREATE INDEX IF NOT EXISTS deliveries_pending ON deliveries(activation,state,received);
             ''')
             columns = {row[1] for row in self.db.execute('PRAGMA table_info(deliveries)')}
             if 'owner_id' not in columns:
                 self.db.execute('ALTER TABLE deliveries ADD COLUMN owner_id TEXT')
             for name, kind in (('boot_id', 'TEXT'), ('settled_at', 'REAL'), ('failure_code', 'TEXT'), ('agent_turn', 'INTEGER'),
+                               ('source_digest', 'TEXT'),
                                ('attempts', 'INTEGER NOT NULL DEFAULT 0'), ('not_before', 'REAL'), ('diagnostics', 'TEXT')):
                 if name not in columns:
                     self.db.execute(f'ALTER TABLE deliveries ADD COLUMN {name} {kind}')
@@ -103,6 +112,7 @@ class ManagedInbox:
             raise
 
     def close(self):
+        self._hints.clear()
         if self.db is not None:
             self.db.close()
             self.db = None
@@ -121,9 +131,58 @@ class ManagedInbox:
             raise
 
     def accept(self, envelope: dict) -> dict:
+        receipt = self._delivery(envelope, lookup=False)
+        assert receipt is not None
+        return receipt
+
+    def lookup_receipt(self, envelope: dict) -> dict | None:
+        """Look up a verified delivery without queuing it or updating its contents."""
+        return self._delivery(envelope, lookup=True)
+
+    def reconcile_delivery(self, command: dict) -> dict:
+        """Private owner control only. Return acceptance or fence delayed requests.
+
+        The controller authenticates the owner and machine. The inbox binds
+        that request to its own activation. A miss is proof only after the
+        fence commits under the same write lock used by accept().
+        """
+        if (not isinstance(command, dict)
+                or set(command) != {'action', 'activation_id', 'event_id', 'attempt'}
+                or command['action'] != 'delivery_receipt'
+                or command['activation_id'] != self.activation_id
+                or not isinstance(command['event_id'], str)
+                or not re.fullmatch(r'evt_[a-f0-9]{64}', command['event_id'])
+                or type(command['attempt']) is not int or not 2 <= command['attempt'] <= 2147483647):
+            raise InboxError('Invalid receipt request')
+        event, attempt = command['event_id'], command['attempt']
+        result = dict(version=1, activation_id=self.activation_id, event_id=event, attempt=attempt)
+        with self.transaction():
+            row = self.db.execute('SELECT receipt FROM deliveries WHERE activation=? AND event_id=?',
+                                  (self.activation_id, event)).fetchone()
+            if row is not None:
+                return dict(result, receipt_id=row[0])
+            now = time.time()
+            self.db.execute('DELETE FROM delivery_fences WHERE updated<?', (now - RECEIPT_RETENTION,))
+            change = self.db.execute(
+                'INSERT INTO delivery_fences(activation,event_id,attempt,updated) VALUES(?,?,?,?) '
+                'ON CONFLICT(activation,event_id) DO UPDATE SET attempt=excluded.attempt,updated=excluded.updated '
+                'WHERE excluded.attempt>=delivery_fences.attempt', (self.activation_id, event, attempt, now))
+            if not change.rowcount:
+                raise InboxError('Stale receipt request')
+            return dict(result, fenced=True)
+
+    def _delivery(self, envelope: dict, *, lookup: bool) -> dict | None:
+        # The attempt is signed transport metadata. Keep it out of stored
+        # messages, routing digests and the native handler's payload.
+        attempt = envelope.get('hosted_attempt', 1)
+        if type(attempt) is not int or not 1 <= attempt <= 2147483647:
+            raise InboxError('Invalid delivery attempt')
+        if 'hosted_attempt' in envelope:
+            envelope = dict(envelope)
+            del envelope['hosted_attempt']
         metadata = envelope.get('hosted_delivery')
         if (not isinstance(metadata, dict)
-                or set(metadata) != {'version', 'activation_id', 'event_id', 'starts_agent'}
+                or set(metadata) - {'conversation'} != {'version', 'activation_id', 'event_id', 'starts_agent'}
                 or type(metadata['version']) is not int or metadata['version'] != 1
                 or type(metadata['starts_agent']) is not bool
                 or metadata['activation_id'] != self.activation_id
@@ -135,37 +194,83 @@ class ManagedInbox:
         size = len(payload.encode())
         if size > MAX_DELIVERY_BYTES:
             raise InboxError('Delivery exceeds size limit')
+        hints = {}
+        extra = 0
+        routing = metadata
+        if 'conversation' in metadata:
+            try:
+                bundle = validate_conversation(metadata['conversation'])
+            except ValueError:
+                raise InboxError('Invalid conversation') from None
+            if (bundle['mode'] != 'persistent' or bundle['activation_id'] != self.activation_id
+                    or bundle['trigger_id'] != metadata['event_id']):
+                raise InboxError('Mismatched conversation')
+            hints = {key: bundle[key] for key in ('facts', 'memories', 'recent')}
+            stored = {**bundle, **{key: [] for key in hints}}
+            envelope = {**envelope, 'hosted_delivery': {**metadata, 'conversation': stored}}
+            binding = {k: v for k, v in stored.items() if k not in (*hints, 'history', 'truncated')}
+            routing = {**metadata, 'conversation': binding}
+            payload = json.dumps(envelope, sort_keys=True, separators=(',', ':'), allow_nan=False, ensure_ascii=False)
+            extra = size - len(payload.encode())
         # Rehydrated attachment URLs and source projections can change on retry.
-        content = {'event_type': envelope.get('event_type'), 'hosted_delivery': metadata}
+        content = {'event_type': envelope.get('event_type'), 'hosted_delivery': routing}
         digest = hashlib.sha256(json.dumps(content, sort_keys=True, separators=(',', ':'), allow_nan=False).encode()).hexdigest()
+        source_digest = None
+        if 'conversation' in metadata:
+            # A changed scope cannot replace an accepted conversation. The same
+            # signed source can still recover its receipt after a lost response.
+            source = {**content, 'hosted_delivery': {
+                **metadata, 'conversation': {key: value for key, value in binding.items() if key != 'scope_revision'},
+            }}
+            source_digest = hashlib.sha256(json.dumps(source, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+        if lookup:
+            row = self.db.execute(
+                'SELECT receipt,state,digest,source_digest FROM deliveries WHERE activation=? AND event_id=?',
+                (self.activation_id, metadata['event_id']),
+            ).fetchone()
+            if row is None:
+                return None
+            if row[2] != digest and (not source_digest or row[3] != source_digest):
+                raise InboxError('Conflicting delivery content')
+            return self.receipt(metadata['event_id'], row[0], row[1])
         with self.transaction():
+            fence = self.db.execute('SELECT attempt FROM delivery_fences WHERE activation=? AND event_id=?',
+                                    (self.activation_id, metadata['event_id'])).fetchone()
+            if fence and attempt < fence[0]:
+                raise InboxError('Fenced delivery attempt')
             self.db.execute("DELETE FROM deliveries WHERE (state='completed' OR settled_at IS NOT NULL) AND finished<?",
                             (time.time() - RECEIPT_RETENTION,))
-            row = self.db.execute('SELECT receipt,state,digest,bytes,payload FROM deliveries WHERE activation=? AND event_id=?',
+            row = self.db.execute('SELECT receipt,state,digest,bytes,payload,source_digest FROM deliveries WHERE activation=? AND event_id=?',
                                   (self.activation_id, metadata['event_id'])).fetchone()
             if row is not None:
                 if row[2] != digest:
+                    if source_digest and row[5] == source_digest:
+                        return self.receipt(metadata['event_id'], row[0], row[1])
                     raise InboxError('Conflicting delivery content')
                 if row[1] == 'pending':
                     # Refresh source projections, never the routing/scope identity.
                     refreshed = json.loads(row[4])
-                    for field in ('data', 'timestamp'):
+                    for field in ('data', 'timestamp', 'hosted_delivery'):
                         if field in envelope:
                             refreshed[field] = envelope[field]
                     payload = json.dumps(refreshed, sort_keys=True, separators=(',', ':'), allow_nan=False, ensure_ascii=False)
-                    size = len(payload.encode())
+                    size = len(payload.encode()) + extra
                     used = self.db.execute("SELECT coalesce(sum(bytes),0) FROM deliveries WHERE state != 'completed' AND settled_at IS NULL").fetchone()[0]
                     if size > MAX_DELIVERY_BYTES or used - row[3] + size > MAX_BYTES:
                         raise InboxFull('Delivery inbox is full')
                     self.db.execute("UPDATE deliveries SET payload=?,bytes=? WHERE activation=? AND event_id=? AND state='pending'",
                                     (payload, size, self.activation_id, metadata['event_id']))
+                    if hints:
+                        self._hints[metadata['event_id']] = hints
                 return self.receipt(metadata['event_id'], row[0], row[1])
             count, used = self.db.execute("SELECT count(*),coalesce(sum(bytes),0) FROM deliveries WHERE state != 'completed' AND settled_at IS NULL").fetchone()
             if count >= MAX_EVENTS or used + size > MAX_BYTES:
                 raise InboxFull('Delivery inbox is full')
             receipt = uuid4().hex
-            self.db.execute('INSERT INTO deliveries(activation,event_id,receipt,digest,payload,bytes,state,received,finished) VALUES(?,?,?,?,?,?,?, ?,NULL)',
-                            (self.activation_id, metadata['event_id'], receipt, digest, payload, size, 'pending', time.time()))
+            self.db.execute('INSERT INTO deliveries(activation,event_id,receipt,digest,payload,bytes,state,received,finished,source_digest) VALUES(?,?,?,?,?,?,?,?,NULL,?)',
+                            (self.activation_id, metadata['event_id'], receipt, digest, payload, size, 'pending', time.time(), source_digest))
+            if hints:
+                self._hints[metadata['event_id']] = hints
             return self.receipt(metadata['event_id'], receipt, 'pending')
 
     def claim(self, *, protocol_only: bool = False) -> tuple[str, dict] | None:
@@ -177,7 +282,11 @@ class ManagedInbox:
                 return None
             self.db.execute("UPDATE deliveries SET state='dispatching',boot_id=?,owner_id=? WHERE activation=? AND event_id=?",
                             (boot_id(), os.getenv('INKBOX_MANAGED_OWNER_ID'), self.activation_id, row[0]))
-            return row[0], json.loads(row[1])
+            payload = json.loads(row[1])
+            hints = self._hints.pop(row[0], None)
+            if hints:
+                payload['hosted_delivery']['conversation'].update(hints)
+            return row[0], payload
 
     def finish(self, event_id: str, *, completed: bool, failure: str | None = None,
                agent_turn: bool | None = None, diagnostics: dict | None = None) -> bool:

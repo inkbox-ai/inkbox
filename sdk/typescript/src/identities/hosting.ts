@@ -1,3 +1,6 @@
+import { validateIds } from "../execution.js";
+
+export type ExecutionMode = "persistent" | "ephemeral";
 export type HostingHarness = "codex" | "hermes" | "claude_code" | "opencode" | "deepseek" | "openclaw" | "pi";
 export type HostingModel = "gpt-6-luna" | "gpt-6.1-terra" | "gpt-6.1-sol" | "gpt-6-astra" | "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5" | "claude-fable-5-2" | "deepseek-flash" | "deepseek-v4-pro";
 
@@ -9,6 +12,8 @@ export type HostingModel = "gpt-6-luna" | "gpt-6.1-terra" | "gpt-6.1-sol" | "gpt
  */
 export interface HostingUpdate {
   expectedGeneration: number;
+  executionMode?: ExecutionMode;
+  ephemeralMcpServerIds?: string[];
   enabled?: boolean;
   harness?: HostingHarness;
   /** Default for turns and scheduled work that do not override the model. */
@@ -21,7 +26,7 @@ export interface HostingUpdate {
   followDefaults?: boolean;
   credentialBindingId?: string | null;
   /** Inactivity timeout; new agents default to 60 seconds. */
-  idleTimeoutSeconds?: 60 | 300 | 900 | 1800 | 3600;
+  idleTimeoutSeconds?: 60 | 180 | 300 | 900 | 1800 | 3600;
   /** False keeps the agent always on; usage limits still stop it. */
   idleStopEnabled?: boolean;
   resetInstructions?: boolean;
@@ -37,6 +42,10 @@ export interface HostingQuotaBlocker {
 export interface HostingConfiguration {
   mode: "external" | "inkbox";
   identityId: string;
+  executionMode: ExecutionMode;
+  ephemeralAvailable: boolean;
+  ephemeralTriggerEvents: string[];
+  ephemeralMcpServerIds: string[];
   machineId: string | null;
   harness: string | null;
   defaultModel: HostingModel;
@@ -64,6 +73,10 @@ export interface HostingConfiguration {
 interface RawHostingConfiguration {
   mode: HostingConfiguration["mode"];
   identity_id: string;
+  execution_mode?: ExecutionMode;
+  ephemeral_available?: boolean;
+  ephemeral_trigger_events?: string[];
+  ephemeral_mcp_server_ids?: string[];
   machine_id?: string | null;
   harness?: string | null;
   default_model?: HostingModel;
@@ -88,6 +101,10 @@ interface RawHostingConfiguration {
 
 export function parseHosting(data: RawHostingConfiguration): HostingConfiguration {
   return {
+    executionMode: data.execution_mode ?? "persistent",
+    ephemeralAvailable: data.ephemeral_available ?? false,
+    ephemeralTriggerEvents: data.ephemeral_trigger_events ?? [],
+    ephemeralMcpServerIds: data.ephemeral_mcp_server_ids ?? [],
     mode: data.mode, identityId: data.identity_id, machineId: data.machine_id ?? null,
     harness: data.harness ?? null, tier: data.tier ?? null, state: data.state,
     shapeId: data.shape_id ?? null,
@@ -105,7 +122,15 @@ export function parseHosting(data: RawHostingConfiguration): HostingConfiguratio
 }
 
 export function hostingUpdateBody(options: HostingUpdate): Record<string, unknown> {
+  if (!Number.isSafeInteger(options.expectedGeneration) || options.expectedGeneration < 0)
+    throw new TypeError("Expected a nonnegative generation");
+  if (options.executionMode !== undefined && !["persistent", "ephemeral"].includes(options.executionMode))
+    throw new TypeError("Invalid execution mode");
+  if (options.ephemeralMcpServerIds !== undefined) validateIds(options.ephemeralMcpServerIds);
+  if (options.idleTimeoutSeconds !== undefined && ![60, 180, 300, 900, 1800, 3600].includes(options.idleTimeoutSeconds))
+    throw new TypeError("Unsupported idle timeout");
   return {
+    execution_mode: options.executionMode, ephemeral_mcp_server_ids: options.ephemeralMcpServerIds,
     idle_stop_enabled: options.idleStopEnabled, reset_instructions: options.resetInstructions,
     expected_generation: options.expectedGeneration, enabled: options.enabled,
     harness: options.harness, tier: options.tier, instructions: options.instructions,
@@ -184,4 +209,29 @@ export function hostingPortsUpdateBody(options: HostingPortsUpdate): Record<stri
   if (options.defaultPort !== undefined) body.default_port = options.defaultPort;
   if (options.ports !== undefined) body.ports = options.ports.map((p) => ({ port: p.port, public: p.public }));
   return body;
+}
+
+export interface HostingExecution {
+  id: string;
+  trigger: string;
+  state: string;
+  createdAt: string;
+  durationMs: number | null;
+  queueMs: number | null;
+  mailMessageId?: string;
+  reason: string | null;
+  tools: { name: string; status: string }[];
+}
+
+export interface RawHostingExecution extends Omit<HostingExecution, "createdAt" | "durationMs" | "queueMs" | "mailMessageId"> {
+  created_at: string;
+  duration_ms: number | null;
+  queue_ms: number | null;
+  mail_message_id?: string;
+}
+
+export interface HostingExecutionPage {
+  items: HostingExecution[];
+  nextBefore: string | null;
+  temporaryVcpuSeconds24h?: number;
 }

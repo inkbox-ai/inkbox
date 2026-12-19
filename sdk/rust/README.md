@@ -12,14 +12,14 @@ match the other SDKs exactly — they all speak to the same server.
 
 ```toml
 [dependencies]
-inkbox = "0.7.58"
+inkbox = "0.7.60"
 ```
 
 The tunnels data-plane runtime is behind an optional feature:
 
 ```toml
 [dependencies]
-inkbox = { version = "0.7.58", features = ["tunnels-runtime"] }
+inkbox = { version = "0.7.60", features = ["tunnels-runtime"] }
 ```
 
 ## Hosted agents and sandbox computers
@@ -38,6 +38,14 @@ let hosting = inkbox.identities().update_hosting("my-agent", &HostingUpdate {
 })?;
 println!("{}", hosting.state);
 ```
+
+The owner's computer defaults to a 60-second idle timeout. Use the current generation and set `idle_stop_enabled: Some(true)` and `idle_timeout_seconds: Some(180)` in `HostingUpdate` for three minutes.
+
+Execution defaults to `ExecutionMode::Persistent`. Review availability with the owner and compare selected events with `ephemeral_trigger_events` before switching to ephemeral execution. API key reads always return `false` for `ephemeral_available` and hide selected connections. Set `ephemeral_mcp_server_ids: Some(vec![])` to clear the selected MCP connections. Third-party tools may have permissions beyond Inkbox. With an admin API key, use `inkbox.identities().list_hosting_executions("my-agent", 20, None)?` to read recent executions and pass `page.next_before.as_deref()` to continue.
+
+The first page reports temporary compute usage over the last 24 hours in `temporary_vcpu_seconds_24h` (vCPU-seconds). An execution includes `mail_message_id` when you have access to its incoming email.
+
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
 
 To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
 
