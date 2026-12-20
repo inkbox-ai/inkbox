@@ -62,7 +62,8 @@ def validate_forward_target(
     """Validate ``forward_to`` against the loopback-only allowlist.
 
     Default behavior refuses any host that isn't a literal loopback form
-    (``localhost``, IPv4 in ``127.0.0.0/8``, or IPv6 ``::1``). Hostnames
+    (``localhost``, IPv4 in ``127.0.0.0/8`` including IPv4-mapped IPv6
+    addresses, or IPv6 ``::1``). Hostnames
     that *would* resolve to loopback are also refused — the SDK doesn't
     invoke the system resolver, so DNS rebinding can't be used to slip
     a sensitive target past the check.
@@ -92,9 +93,10 @@ def validate_forward_target(
             "pass allow_remote_forwarding=True to bypass (review the SSRF "
             "tradeoff first)",
         ) from None
-    if isinstance(ip, ipaddress.IPv4Address) and ip.is_loopback:
-        return
-    if isinstance(ip, ipaddress.IPv6Address) and ip.is_loopback:
+    # Older Python versions don't check the embedded IPv4 address for loopback.
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    if ip.is_loopback:
         return
     raise ForwardTargetRefused(
         f"forward_to address {host!r} is not loopback; pass "
