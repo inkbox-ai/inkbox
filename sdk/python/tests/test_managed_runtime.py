@@ -82,6 +82,46 @@ def test_inbox_measures_non_ascii_deliveries_in_utf8_bytes(tmp_path):
         inbox.close()
 
 
+def test_inbox_restart_replays_only_unfinished_preparation(tmp_path):
+    activation, path = str(uuid4()), tmp_path / "inbox.sqlite"
+    inbox = ManagedInbox(path, activation)
+    waiting, started = event(activation), event(activation, 2)
+    try:
+        inbox.accept(waiting)
+        with pytest.raises(InboxError):
+            inbox.begin_preparation(waiting["id"])
+        first, _ = inbox.claim()
+        token = inbox.begin_preparation(first)
+        assert inbox.claim() is None
+        inbox.accept(started)
+        second, _ = inbox.claim()
+        inbox.end_preparation(second, inbox.begin_preparation(second))
+    finally:
+        inbox.close()
+
+    inbox = ManagedInbox(path, activation)
+    try:
+        assert inbox.accept(started)["state"] == "unknown"
+        assert inbox.claim() == (first, waiting)
+        current = inbox.begin_preparation(first)
+        with pytest.raises(InboxError):
+            inbox.end_preparation(first, token)
+        inbox.defer(first, delay_seconds=0)
+        assert inbox.claim() == (first, waiting)
+        with pytest.raises(InboxError):
+            inbox.end_preparation(first, current)
+        assert inbox.claim() is None
+    finally:
+        inbox.close()
+
+    inbox = ManagedInbox(path, activation)
+    try:
+        assert inbox.accept(waiting)["state"] == "unknown"
+        assert inbox.claim() is None
+    finally:
+        inbox.close()
+
+
 def test_inbox_uncertain_execution_requires_owner_replacement_before_quarantine(tmp_path, monkeypatch):
     activation, path = str(uuid4()), tmp_path / "events" / "inbox.sqlite"
     monkeypatch.setenv("INKBOX_MANAGED_OWNER_ID", "owner-one")
