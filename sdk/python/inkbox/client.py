@@ -14,6 +14,7 @@ from uuid import UUID
 
 import httpx
 
+from inkbox._proxy import proxy_mounts
 from inkbox._http import CONNECT_RETRIES, HttpTransport, sdk_user_agent
 from inkbox._config import resolve_client_settings
 from inkbox._cookies import CookieJar
@@ -767,6 +768,7 @@ class Inkbox:
         with httpx.Client(
             timeout=timeout,
             transport=httpx.HTTPTransport(retries=CONNECT_RETRIES),
+            mounts=proxy_mounts(CONNECT_RETRIES),
         ) as client:
             resp = client.request(method, url, headers=headers, json=json)
 

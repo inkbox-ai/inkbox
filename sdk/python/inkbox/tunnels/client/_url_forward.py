@@ -43,6 +43,19 @@ class ForwardTargetRefused(ValueError):
     """``forward_to`` points outside the allowlist and ``allow_remote_forwarding`` is False."""
 
 
+def local_bypass(forward_to: object) -> dict[str, None]:
+    """Keep local webhook traffic off the environment proxy, including 127/8."""
+    if isinstance(forward_to, str):
+        try:
+            validate_forward_target(forward_to, allow_remote_forwarding=False)
+        except ForwardTargetRefused:
+            return {}
+        parsed = urlsplit(forward_to)
+        host = parsed.hostname
+        return {f"all://[{host}]" if host == "::1" else f"all://{host}": None}
+    return {}
+
+
 def validate_forward_target(
     forward_to: str, *, allow_remote_forwarding: bool,
 ) -> None:

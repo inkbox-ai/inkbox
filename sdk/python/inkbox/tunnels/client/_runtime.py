@@ -62,11 +62,13 @@ from inkbox.tunnels.client._envelope import (
     filter_response_headers,
     parse_envelope,
 )
+from inkbox.tunnels.client._proxy import open_tunnel_stream
 from inkbox.tunnels.client._tls import (
     TLSTerminator,
     create_default_verify_context,
 )
 from inkbox.tunnels.client._url_forward import (
+    local_bypass,
     forward_envelope_to_url,
     validate_envelope_path,
 )
@@ -1083,9 +1085,7 @@ class TunnelRuntime:
         ctx = create_default_verify_context()
         ctx.set_alpn_protocols(["h2"])
         logger.info("connecting to https://%s/_system/connect", self._zone)
-        conn.reader, conn.writer = await asyncio.open_connection(
-            host=self._zone, port=443, ssl=ctx, server_hostname=self._zone,
-        )
+        conn.reader, conn.writer = await open_tunnel_stream(self._zone, ctx)
         sock = conn.writer.get_extra_info("socket")
         if sock is not None:
             try:
@@ -1790,7 +1790,7 @@ class TunnelRuntime:
                 ca_bundle=self._forward_to_ca_bundle,
             )
             self._http_client = httpx.AsyncClient(
-                timeout=30.0, verify=verify_arg,
+                timeout=30.0, verify=verify_arg, mounts=local_bypass(self._forward_to),
             )
         return self._http_client
 

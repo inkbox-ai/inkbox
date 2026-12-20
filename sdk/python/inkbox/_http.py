@@ -13,6 +13,7 @@ from typing import Any
 
 import httpx
 
+from inkbox._proxy import proxy_mounts
 from inkbox._cookies import CookieJar
 from inkbox.response_metadata import ResponseObserver, _observe_response
 from inkbox.exceptions import (
@@ -71,6 +72,7 @@ class HttpTransport:
             headers=headers,
             timeout=timeout,
             transport=httpx.HTTPTransport(retries=CONNECT_RETRIES),
+            mounts=proxy_mounts(CONNECT_RETRIES),
         )
         self._cookie_jar = cookie_jar or CookieJar()
         self._response_observer = response_observer

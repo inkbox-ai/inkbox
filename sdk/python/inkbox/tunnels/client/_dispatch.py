@@ -31,6 +31,7 @@ import httpx
 from inkbox.tunnels.client._envelope import HOP_BY_HOP_REQUEST
 from inkbox.tunnels.client._upstream_tls import build_upstream_tls_context
 from inkbox.tunnels.client._url_forward import (
+    local_bypass,
     join_forward_path,
     validate_envelope_path,
 )
@@ -145,6 +146,7 @@ class UpstreamUrlDispatch:
         # Use HTTP/1.1 to upstream — we transcode anyway.
         self._client = httpx.AsyncClient(
             verify=verify_arg,
+            mounts=local_bypass(self._forward_to),
             http2=False,
             limits=httpx.Limits(
                 max_connections=64, max_keepalive_connections=16,
