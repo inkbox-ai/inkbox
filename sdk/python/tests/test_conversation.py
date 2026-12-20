@@ -165,6 +165,17 @@ async def test_task_pages_and_retry_only_before_final_effect(state):
         return next(results)
 
     async def run(_, invoke):
+        for reason, patch in [
+            ("missing", {}), ("string_too_short", {"text": ""}), ("string_type", {"text": None}),
+            ("string_pattern_mismatch", {"text": " \t\n"}),
+        ]:
+            bad = dict(task_id="task", state=state, **patch)
+            assert await invoke(reason, "task_reply", bad) == {
+                "error": "invalid_arguments", "reason": reason, "field": "text",
+            }
+            with pytest.raises(InvalidConversation):
+                await invoke(reason, "task_reply", args)
+        assert (await invoke("space", "task_reply", dict(args, state="working", text=" ")))["error"] == "invalid_arguments"
         first = asyncio.create_task(invoke("first", "task_reply", dict(args, text="x" * 8001)))
         await asyncio.sleep(0)
         with pytest.raises(InvalidConversation):

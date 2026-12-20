@@ -157,6 +157,24 @@ def _tools(event: str, data: _Event) -> list[str]:
     return ["history", "attachment", "reply", "private_reply"]
 
 
+def _reply_error(arguments: _Event) -> dict[str, str] | None:
+    """Report correctable errors without reflecting private arguments or reserving a final reply."""
+    if arguments.keys() - {"task_id", "state", "text"}:
+        return {"error": "invalid_arguments", "reason": "extra_forbidden"}
+    for field in ("state", "text"):
+        if field not in arguments:
+            return {"error": "invalid_arguments", "reason": "missing", "field": field}
+    if arguments["state"] not in ("working", "input_required", "completed", "failed"):
+        return {"error": "invalid_arguments", "reason": "literal_error", "field": "state"}
+    if not isinstance(arguments["text"], str):
+        return {"error": "invalid_arguments", "reason": "string_type", "field": "text"}
+    if not arguments["text"]:
+        return {"error": "invalid_arguments", "reason": "string_too_short", "field": "text"}
+    if not arguments["text"].strip():
+        return {"error": "invalid_arguments", "reason": "string_pattern_mismatch", "field": "text"}
+    return None
+
+
 def _unstarted_reply(result: object) -> bool:
     """Only explicit pre-effect broker refusals permit another final reply."""
     if not isinstance(result, dict):
@@ -202,8 +220,10 @@ async def run_isolated(
         if name in ("task_read", "task_reply"):
             _require(arguments.get("task_id") == bundle["conversation_id"])
             if name == "task_reply":
-                _require(set(arguments) == {"task_id", "state", "text"} and _text(arguments["text"])
-                         and arguments["state"] in ("working", "input_required", "completed", "failed"))
+                error = _reply_error(arguments)
+                if error:
+                    seen.add(call_id)
+                    return error
             else:
                 _require(arguments.keys() <= {"task_id", "cursor"})
                 if "cursor" in arguments:

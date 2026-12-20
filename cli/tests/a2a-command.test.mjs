@@ -329,6 +329,23 @@ async function startServer(t, handler) {
   return { requests, baseUrl, run };
 }
 
+test("worker replies pass both safeguards through to the API only when requested", async (t) => {
+  const { requests, run } = await startServer(t, (request, response) => {
+    response.end(JSON.stringify(request.method === "GET"
+      ? { id: "worker-id", agent_handle: "worker", organization_id: "org" }
+      : { id: "task", state: "working", caller: { identity_id: "caller", organization_id: "other" } }));
+  });
+  const args = ["--json", "a2a", "reply", "task", "-i", "worker", "--progress", "--text", "Checking"];
+  await run(...args, "--message-id", "update", "--expected-caller-message-id", "turn");
+  await run(...args);
+  const body = { intent: "progress", parts: [{ text: "Checking" }] };
+  const posts = requests.filter(({ method }) => method === "POST");
+  assert.deepEqual(posts.map(({ body }) => JSON.parse(body)), [
+    { ...body, message_id: "update", expected_caller_message_id: "turn" },
+    body,
+  ]);
+});
+
 test("an unclaimed agent key sends, checks, and cancels without an identity lookup", async (t) => {
   const { requests, baseUrl, run } = await startServer(t, (request, response, body) => {
     if (request.url === "/api/whoami") {

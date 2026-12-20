@@ -172,7 +172,9 @@ test("incoming tasks allow only triggering task reads and worker replies", async
       const args = { task_id: "task", state: "working", text: "Checking" };
       await assert.rejects(invoke("x", "task_reply", { ...args, task_id: "sibling" }));
       await assert.rejects(invoke("x", "task_read", { task_id: "sibling" }));
-      await assert.rejects(invoke("x", "task_reply", { ...args, state: "caller" }));
+      assert.deepEqual(await invoke("x", "task_reply", { ...args, state: "caller" }), {
+        error: "invalid_arguments", reason: "literal_error", field: "state",
+      });
       await assert.rejects(invoke("x", "schedule", {}));
       assert.equal(await invoke("a", "task_reply", args), "task_reply");
     },
@@ -433,6 +435,18 @@ test.each(["input_required", "completed", "failed"])(
       },
       async run_turn(_, invoke) {
         const args = { task_id: "task", state, text: "Answer" };
+        for (const [reason, patch] of [
+          ["missing", {}], ["string_too_short", { text: "" }], ["string_type", { text: null }],
+          ["string_pattern_mismatch", { text: " \t\n" }],
+        ] as const) {
+          assert.deepEqual(await invoke(reason, "task_reply", { task_id: "task", state, ...patch }), {
+            error: "invalid_arguments", reason, field: "text",
+          });
+          await assert.rejects(invoke(reason, "task_reply", args));
+        }
+        assert.deepEqual(await invoke("space", "task_reply", { ...args, state: "working", text: " " }), {
+          error: "invalid_arguments", reason: "string_pattern_mismatch", field: "text",
+        });
         const first = invoke("first", "task_reply", { ...args, text: "x".repeat(8001) });
         await assert.rejects(invoke("concurrent", "task_reply", args));
         await first;

@@ -768,6 +768,8 @@ inkbox a2a call https://example.test/a2a/researcher/card --text "Summarize the f
 inkbox a2a check https://example.test/a2a/researcher/card <task-id> --wait
 
 # A worker can request more input or finish a task.
+inkbox a2a reply <task-id> -i researcher --progress --text "Checking" \
+  --message-id <reply-id> --expected-caller-message-id <caller-message-id>
 inkbox a2a reply <task-id> -i researcher --ask --text "Which quarter?"
 inkbox a2a reply <task-id> -i researcher --complete --text "Done."
 ```

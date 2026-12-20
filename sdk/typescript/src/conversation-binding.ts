@@ -37,6 +37,24 @@ function fields(args: Fields, names: string[]) {
   requireValid(object(args) && Object.keys(args).every((key) => names.includes(key)));
 }
 
+// Report correctable errors without echoing private arguments or reserving a final reply.
+function replyError(args: Fields) {
+  if (Object.keys(args).some((key) => !["task_id", "state", "text"].includes(key)))
+    return { error: "invalid_arguments", reason: "extra_forbidden" };
+  for (const field of ["state", "text"])
+    if (!(field in args)) return { error: "invalid_arguments", reason: "missing", field };
+  if (!["working", "input_required", "completed", "failed"].includes(args.state))
+    return { error: "invalid_arguments", reason: "literal_error", field: "state" };
+  if (typeof args.text !== "string")
+    return { error: "invalid_arguments", reason: "string_type", field: "text" };
+  if (!args.text)
+    return { error: "invalid_arguments", reason: "string_too_short", field: "text" };
+  // Match Python str.strip(), including the four ASCII information separators.
+  if (!/[^\p{White_Space}\u001c-\u001f]/u.test(args.text))
+    return { error: "invalid_arguments", reason: "string_pattern_mismatch", field: "text" };
+  return undefined;
+}
+
 // Only explicit pre-effect broker refusals permit another final reply.
 function unstartedReply(result: unknown): boolean {
   if (!object(result)) return false;
@@ -226,15 +244,18 @@ export async function runIsolatedConversation(envelope: Fields, binding: Convers
       args = { name, arguments: args };
       name = "mcp";
     } else if (task) {
-      fields(args, name === "task_read" ? ["task_id", "cursor"] : ["task_id", "state", "text"]);
-      requireValid(args.task_id === taskId);
-      if (name === "task_read" && "cursor" in args)
-        requireValid(typeof args.cursor === "string" && args.cursor.trim() && [...args.cursor].length <= 128);
-      if (name === "task_reply")
-        requireValid(
-          ["working", "input_required", "completed", "failed"].includes(args.state) &&
-            typeof args.text === "string",
-        );
+      requireValid(object(args) && args.task_id === taskId);
+      if (name === "task_read") {
+        fields(args, ["task_id", "cursor"]);
+        if ("cursor" in args)
+          requireValid(typeof args.cursor === "string" && args.cursor.trim() && [...args.cursor].length <= 128);
+      } else {
+        const error = replyError(args);
+        if (error) {
+          calls.add(callId);
+          return error;
+        }
+      }
     } else if (name === "private_reply") {
       fields(args, ["source_message_id", "channel", "text"]);
       requireValid(
