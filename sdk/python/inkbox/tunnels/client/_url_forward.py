@@ -52,7 +52,7 @@ def local_bypass(forward_to: object) -> dict[str, None]:
             return {}
         parsed = urlsplit(forward_to)
         host = parsed.hostname
-        return {f"all://[{host}]" if host == "::1" else f"all://{host}": None}
+        return {f"all://[{host}]" if host and ":" in host else f"all://{host}": None}
     return {}
 
 

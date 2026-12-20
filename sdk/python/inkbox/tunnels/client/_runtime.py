@@ -62,7 +62,7 @@ from inkbox.tunnels.client._envelope import (
     filter_response_headers,
     parse_envelope,
 )
-from inkbox.tunnels.client._proxy import open_tunnel_stream
+from inkbox.tunnels.client._proxy import ProxyConfigurationError, open_tunnel_stream
 from inkbox.tunnels.client._tls import (
     TLSTerminator,
     create_default_verify_context,
@@ -551,6 +551,9 @@ class TunnelRuntime:
                     self._notify_status("reconnecting")
             except asyncio.CancelledError:
                 raise
+            except ProxyConfigurationError:
+                self._notify_status("closed")
+                raise
             except _TunnelAuthError:
                 logger.error(
                     "/_system/hello rejected the API key — refusing to retry. "
@@ -898,7 +901,7 @@ class TunnelRuntime:
                 )
                 # A rejected key or a takeover is terminal; never retry either
                 # (retrying a takeover would boot the client that replaced us).
-                if isinstance(exc, (_TunnelAuthError, _TunnelSupersededError)):
+                if isinstance(exc, (_TunnelAuthError, _TunnelSupersededError, ProxyConfigurationError)):
                     raise
                 # A takeover GOAWAY that landed mid-hello sets _superseded but
                 # surfaces here as a plain reset/status-0 error; stop now so we
