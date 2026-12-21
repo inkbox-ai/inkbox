@@ -4,7 +4,7 @@
 
 ### Added
 
-- Voice AI tool activity now includes `arguments`, the input the agent submitted to the tool, exactly as recorded, for both built-in and external MCP tools. It is usually an object but can be any JSON value, and is null when no input was recorded or the input exceeded 64 KiB. Python: `HostedAgentToolInvocation.arguments`; TypeScript: `HostedAgentToolInvocation.arguments` (`unknown`); Rust: `HostedAgentToolInvocation::arguments` (`Option<serde_json::Value>`). `inkbox phone tool-activity --json` includes it. Responses without the field read as null.
+- Voice AI tool activity now includes `arguments`, the input the agent submitted to the tool, exactly as recorded, for both built-in and external MCP tools. It is usually an object but can be any JSON value, and is null when no input was recorded, or the input exceeded 64 KiB or was nested more than 32 levels deep. Python: `HostedAgentToolInvocation.arguments`; TypeScript: `HostedAgentToolInvocation.arguments` (`unknown`); Rust: `HostedAgentToolInvocation::arguments` (`Option<serde_json::Value>`). `inkbox phone tool-activity --json` includes it. Responses without the field read as null.
 
 ### Compatibility
 

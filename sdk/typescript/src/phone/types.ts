@@ -628,7 +628,7 @@ export enum HostedAgentToolInvocationStatus {
 
 export type HostedAgentToolResultValue = string | number | boolean | null;
 
-/** Safe activity record for one Voice AI tool invocation. */
+/** Activity record for one Voice AI tool invocation. */
 export interface HostedAgentToolInvocation {
   id: string;
   callId: string;
@@ -650,7 +650,7 @@ export interface HostedAgentToolInvocation {
   /**
    * Input the agent submitted to the tool, exactly as recorded. Usually an
    * object but can be any JSON value; null when no input was recorded or the
-   * input exceeded 64 KiB.
+   * input was too large or too deeply nested to return.
    */
   arguments?: unknown;
 }

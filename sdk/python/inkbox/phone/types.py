@@ -796,11 +796,12 @@ class HostedAgentToolInvocationStatus(StrEnum):
 
 @dataclass
 class HostedAgentToolInvocation:
-    """Safe activity record for one Voice AI tool invocation.
+    """Activity record for one Voice AI tool invocation.
 
     ``arguments`` holds the input the agent submitted to the tool, exactly as
     recorded. It is usually an object but can be any JSON value, and is
-    ``None`` when no input was recorded or the input exceeded 64 KiB.
+    ``None`` when no input was recorded or the input was too large or too
+    deeply nested to return.
     """
 
     id: UUID

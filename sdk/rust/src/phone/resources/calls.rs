@@ -131,9 +131,10 @@ impl CallsResource {
         Ok(serde_json::from_value(data)?)
     }
 
-    /// List a page of safe Voice AI tool activity for a call.
+    /// List a page of Voice AI tool activity for a call.
     ///
-    /// Tool arguments and provider details are intentionally excluded.
+    /// Each item includes the arguments the agent submitted to the tool. Arguments
+    /// can contain message text and keypad digits; full tool results are excluded.
     pub fn tool_invocations(
         &self,
         call_id: &str,

@@ -958,7 +958,7 @@ pub enum HostedAgentToolInvocationStatus {
     Unknown,
 }
 
-/// Safe activity record for one Voice AI tool invocation.
+/// Activity record for one Voice AI tool invocation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HostedAgentToolInvocation {
     pub id: Uuid,
@@ -992,7 +992,7 @@ pub struct HostedAgentToolInvocation {
     pub observed_at: Option<String>,
     /// Input the agent submitted to the tool, exactly as recorded. Usually an
     /// object but can be any JSON value; `None` when no input was recorded or
-    /// the input exceeded 64 KiB.
+    /// the input was too large or too deeply nested to return.
     #[serde(default)]
     pub arguments: Option<serde_json::Value>,
 }
