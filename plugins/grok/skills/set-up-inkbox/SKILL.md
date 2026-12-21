@@ -12,7 +12,7 @@ user-invocable: true
 4. For a channel the user wants that is not ready, get the current instructions:
    - **iMessage (shared line):** call `inkbox_imessage_onboarding_get`. If it says the connection instructions need to be set up or refreshed, call `inkbox_imessage_onboarding_setup` once, then read again. Each person connects their own phone by sending the prefilled message. Until they do, the agent cannot message them. If a connection has expired, the person repeats this step.
    - **SMS:** needs a dedicated phone number on the identity. `inkbox_sms_onboarding_get` returns the link a recipient uses to opt in. Without a number, point the user to the [Inkbox Console](https://inkbox.ai/console).
-   - **WhatsApp:** call `inkbox_whatsapp_onboarding_get`. If it reports that WhatsApp is not enabled, say so and stop; do not retry setup. When it is enabled, show the QR code or link. The person sends the prefilled message first.
+   - **WhatsApp:** call `inkbox_whatsapp_onboarding_get`. It returns a link and QR code only when the agent has a dedicated WhatsApp number. If there is no link, call `inkbox_whatsapp_onboarding_setup` once and show the router number, connect command, link, and QR code it returns. Each person connects by sending the prefilled message from their own phone. Stop only if setup says WhatsApp is not enabled; say so and do not retry.
    - **Slack:** `inkbox_slack_connections_list` shows connected workspaces. Connect a new one in the Console.
    - **Calls:** use the `phone-calls` skill.
 5. Show links, numbers, and connect commands exactly as returned. They can change, so do not reuse old ones.
