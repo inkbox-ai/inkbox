@@ -796,7 +796,13 @@ class HostedAgentToolInvocationStatus(StrEnum):
 
 @dataclass
 class HostedAgentToolInvocation:
-    """Safe activity record for one Voice AI tool invocation."""
+    """Activity record for one Voice AI tool invocation.
+
+    ``arguments`` holds the input the agent submitted to the tool, exactly as
+    recorded. It is usually an object but can be any JSON value, and is
+    ``None`` when no input was recorded or the input was too large or too
+    deeply nested to return.
+    """
 
     id: UUID
     call_id: UUID
@@ -815,6 +821,7 @@ class HostedAgentToolInvocation:
     arguments_available: bool | None = None
     result_available: bool | None = None
     observed_at: datetime | None = None
+    arguments: Any = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> HostedAgentToolInvocation:
@@ -836,7 +843,7 @@ class HostedAgentToolInvocation:
             arguments_available=d.get("arguments_available"),
             result_available=d.get("result_available"),
             observed_at=_dt(d.get("observed_at")),
-
+            arguments=d.get("arguments"),
         )
 
 
