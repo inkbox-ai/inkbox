@@ -13,6 +13,6 @@ a fresh TLS and HTTP/2 session, and return the second webhook response within
 the 30-second test window. The edge checks both response bodies and statuses.
 
 Python and TypeScript start with the public SDK and look up the tunnel over
-HTTPS. Node runs with `NODE_USE_ENV_PROXY=1`. Rust starts at the tunnel runtime
+HTTPS. Both rely on `connect()` alone to start receiving requests. Node runs with `NODE_USE_ENV_PROXY=1`. Rust starts at the tunnel runtime
 with a test-only CA. This test covers abrupt disconnects. It does not simulate
 a particular provider's idle timeouts or TLS inspection policies.

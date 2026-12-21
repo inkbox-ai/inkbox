@@ -1675,6 +1675,12 @@ console.log(listener.lastConnectedAt); // latest successful HELLO, or null
 await listener.wait();
 ```
 
+`await connect(...)` starts connecting in the background. Check
+`listener.isConnected` for readiness. Both `wait()` and `serveForever()`
+wait for the same runtime to finish. A long-running app can continue
+working and call `await listener.close()` on shutdown. To defer startup
+until you call `wait()` or `serveForever()`, set `autoStart: false`.
+
 Transient connect, HELLO, transport, and PING failures retry with bounded
 establishment and exponential backoff. `status` is `idle`, `connecting`,
 `connected`, `reconnecting`, `closed`, or `superseded`; the timestamp remains

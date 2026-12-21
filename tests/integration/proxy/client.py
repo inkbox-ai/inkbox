@@ -45,7 +45,12 @@ def run_python():
         forward_to="http://127.0.0.1:8080",
         pool_size=1,
     )
-    listener.wait()
+    # Keep the process alive while the edge verifies both requests. Calling
+    # listener.wait() here would mask a regression in automatic startup.
+    try:
+        threading.Event().wait(35)
+    finally:
+        listener.close()
 
 
 # Ignore lowercase defaults injected by the local Docker CLI.

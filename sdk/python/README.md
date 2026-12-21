@@ -1557,19 +1557,22 @@ with Inkbox(api_key="ApiKey_...") as inkbox:
     print(listener.is_connected)      # local runtime liveness
     print(listener.last_connected_at) # aware UTC datetime, or None
     listener.wait()                   # blocks until close()/Ctrl-C
-
-    # Or forward to an in-process ASGI app (FastAPI / Starlette / yours)
-    listener = inkbox.tunnels.connect(name="my-app", forward_to=fastapi_app)
-
-    # Passthrough TLS — tls_mode is fixed at identity-create time:
-    inkbox.create_identity("my-app-pt", tunnel={"tls_mode": "passthrough"})
-    listener = inkbox.tunnels.connect(
-        name="my-app-pt",
-        forward_to="http://127.0.0.1:8080",
-    )
 ```
 
-Async variant (`serve_forever()` / `aclose()`) is available for callers already inside an event loop. Pick one pair; don't mix `wait`/`close` with the async APIs.
+`connect()` starts connecting in the background. Check `listener.is_connected`
+before relying on the tunnel. A standalone script can use `listener.wait()`
+to stay alive and surface terminal errors. A long-running app can continue
+working and call `listener.close()` on shutdown.
+
+Inside a running asyncio loop, the listener starts on that loop. Use
+`await listener.serve_forever()` to wait and `await listener.aclose()` to
+shut down. Waiting joins the existing connection attempt. To defer startup
+until you wait, pass `auto_start=False` to `connect()`.
+
+For an in-process ASGI app, pass `forward_to=fastapi_app` instead of a URL.
+For passthrough TLS, create the identity with
+`inkbox.create_identity("my-app-pt", tunnel={"tls_mode": "passthrough"})`
+and connect with `name="my-app-pt"` and a local URL.
 
 The listener retries transient connect, HELLO, transport, and PING failures with
 bounded establishment and exponential backoff. `status` is one of `idle`,
