@@ -58,10 +58,10 @@ optional notices. See the [Companion mode guide](https://inkbox.ai/docs/capabili
 
 ## Cursor plugin and Grok Bot
 
-Give your Grok Bot its own agent email address and phone number, separate from
-yours. Send and receive email, SMS text messages, iMessage, WhatsApp, and Slack;
-place voice calls; check your agent inbox; and hand off tasks agent to agent
-(A2A). Browser sign-in, no API key. Free plan available.
+Give your agent its own email address, phone number and iMessage. Send and
+receive email, SMS, iMessage, WhatsApp and Slack messages, place phone calls,
+and hand off tasks to other agents (A2A). Sign in with your browser, no API key
+needed.
 
 Inkbox is available in the
 [Cursor Marketplace](https://cursor.com/marketplace/inkbox) and in Grok Bot.
@@ -77,10 +77,16 @@ Enable the Inkbox MCP server if prompted, and select **Connect** to authorize an
 organization and identity in the browser. No API key, client secret, or local
 process is required.
 
-Dedicated phone numbers and SMS text messages need a paid Developer plan. The
-Free plan includes agent email and shared iMessage. Connecting Inkbox does not
-start automatic replies; set up a webhook-triggered routine after connecting if
-you want Grok Bot to answer incoming messages.
+The Free plan includes agent email, a shared iMessage line with a one-time
+allowance of call minutes, and A2A. Dedicated phone numbers, SMS, and WhatsApp
+need the Developer plan; a dedicated iMessage number, which can message people
+first and run group chats, needs the Startup plan. See
+[pricing](https://inkbox.ai/pricing).
+
+Connecting Inkbox does not start automatic replies. To have Grok Bot answer
+incoming messages, ask it to set up automatic replies after connecting; the
+`auto-reply-routine` skill connects Inkbox to a webhook-triggered Grok Bot
+routine.
 
 ---
 

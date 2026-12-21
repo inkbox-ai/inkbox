@@ -27,7 +27,7 @@ This skill is for code the user is writing. To send or read messages in this con
 | Incoming events | https://inkbox.ai/docs/webhooks.md |
 
 3. Keep API keys in environment variables or the project's secret store. Never print, log, or commit them.
-4. Ask before creating a phone number, changing incoming routing, or sending test messages. These affect the user's account or reach real people. Dedicated phone numbers and SMS need a paid Developer plan.
+4. Ask before creating a phone number, changing incoming routing, or sending test messages. These affect the user's account or reach real people. Dedicated phone numbers, SMS, and WhatsApp need the Developer plan; dedicated iMessage numbers need the Startup plan.
 5. Verify webhook signatures against the raw request body.
 
 Vault is available through the SDKs and CLI, not through this plugin's connected tools.
