@@ -8,6 +8,14 @@ from inkbox.contacts.resources.communication_policy import (
     ContactVisibilityDecisions, ContactIdentityVisibilityDecisions, ContactVisibilityPolicy, ContactVisibilityResult,
     ContactPermissionSummary, ContactPermissionVisibility, ContactPermissionEffective, ContactPermissionEntry, ContactPermissionPage, IdentifierPermission,
 )
+from inkbox.contacts.resources.links import (
+    ContactLinkRef,
+    ContactLink,
+    ContactLinkPage,
+    ContactLinkOutcome,
+    ContactLinkConfirmation,
+    ContactLinksResource,
+)
 from inkbox.contacts.types import (
     CallCorrespondenceItem,
     Contact,
@@ -64,6 +72,12 @@ __all__ = [
     "CallCorrespondenceItem",
     "Contact",
     "ContactSlackAccount",
+    "ContactLinkRef",
+    "ContactLink",
+    "ContactLinkPage",
+    "ContactLinkOutcome",
+    "ContactLinkConfirmation",
+    "ContactLinksResource",
     "ContactCreatePermissions",
     "ContactAccessSettings", "ContactChannelAccess", "ContactChannelAccessUpdate",
     "ContactAccess",

@@ -10,6 +10,7 @@ import { ContactCommunicationPolicyResource, type ContactAddressUpdate, type Con
 import { ContactPermissionsResource, contactPermissionsToWire, type UpdateContactPermissions } from "./permissions.js";
 import { ContactCorrespondenceResource } from "./correspondence.js";
 import { ContactFactsResource } from "./contactFacts.js";
+import { ContactLinksResource } from "./links.js";
 import { VCardsResource } from "./vcards.js";
 import {
   Contact,
@@ -118,6 +119,8 @@ export interface UpdateContactOptions {
   dates?: ContactDate[] | null;
   addresses?: ContactAddress[] | null;
   customFields?: ContactCustomField[] | null;
+  /** Replace all associated Slack accounts. Requires an admin API key. */
+  slackAccounts?: { workspaceId: string; userId: string }[];
   reviewStatus?: ContactReviewStatus;
 }
 
@@ -139,6 +142,7 @@ export interface MergeContactsOptions {
 }
 
 export class ContactsResource {
+  readonly links: ContactLinksResource;
   readonly access: ContactAccessResource;
   readonly correspondence: ContactCorrespondenceResource;
   readonly facts: ContactFactsResource;
@@ -147,6 +151,7 @@ export class ContactsResource {
   readonly permissions: ContactPermissionsResource;
 
   constructor(private readonly http: HttpTransport) {
+    this.links = new ContactLinksResource(http);
     this.access = new ContactAccessResource(http);
     this.communicationPolicy = new ContactCommunicationPolicyResource(http);
     this.permissions = new ContactPermissionsResource(http);
@@ -272,6 +277,11 @@ export class ContactsResource {
     }
     if ("addresses" in options) {
       body.addresses = options.addresses === null ? null : options.addresses!.map(contactAddressToWire);
+    }
+    if (options.slackAccounts !== undefined) {
+      body.slack_accounts = options.slackAccounts.map(({ workspaceId, userId }) => ({
+        workspace_id: workspaceId, user_id: userId,
+      }));
     }
     if ("customFields" in options) {
       body.custom_fields =

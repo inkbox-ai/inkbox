@@ -171,6 +171,12 @@ optional metadata never changes the primary result. Errors still throw their
 ordinary exceptions, including `agentSupport` guidance; they are not returned as
 successful metadata envelopes.
 
+## Contact links
+
+With an organization-wide admin key, call `await inkbox.contacts.links.list({ contactId })` to review one contact's cross-channel links. Omit the contact filter to review the organization. Pass `nextCursor` as `cursor` with the same filter for the next page. Select 1–200 approved rows from `items` into `reviewed`. Call `await inkbox.contacts.links.confirm(reviewed)` only after review. Keep each original version and review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
+An admin contact update with `slackAccounts` replaces the entire list of associated Slack accounts. An empty list clears it.
+
 ## Hosted agents and sandbox computers
 
 With an admin API key, create a new identity without a tunnel and configure its [hosted agent](https://inkbox.ai/docs/capabilities/hosted-agents):

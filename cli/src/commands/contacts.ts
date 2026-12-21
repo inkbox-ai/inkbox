@@ -2,6 +2,7 @@ import { Command, Option } from "commander";
 import { readFileSync, writeFileSync } from "node:fs";
 import type {
   ContactFactKind,
+  ContactLinkRef,
   ContactReviewStatus,
   CorrespondenceChannel,
   CorrespondenceContentMode,
@@ -400,10 +401,51 @@ function registerContactFactsCommands(parent: Command): void {
     );
 }
 
+function registerContactLinks(contacts: Command): void {
+  const links = contacts.command("links").description("Review cross-channel contact links (admin key required)");
+  links.command("list")
+    .description("Review a page of addresses and their trust status")
+    .option("--contact-id <id>", "Limit the review to one contact")
+    .option("--limit <number>", "Number of links per page (1–200)", "100")
+    .option("--cursor <cursor>", "Continue from nextCursor with the same filter")
+    .action(withErrorHandler(async function (
+      this: Command, options: { contactId?: string; limit: string; cursor?: string },
+    ) {
+      const opts = getGlobalOpts(this);
+      if (!/^\d+$/.test(options.limit)) throw new Error("--limit must be an integer between 1 and 200");
+      const page = await createClient(opts).contacts.links.list({ ...options, limit: Number(options.limit) });
+      output(opts.json ? page : page.items, {
+        json: !!opts.json, columns: ["contactName", "kind", "value", "trusted", "confirmable", "reason"],
+      });
+      if (!opts.json && page.nextCursor) printStatus("Next cursor:", page.nextCursor);
+    }));
+  links.command("confirm")
+    .description("Trust only the reviewed address versions in a JSON array (1–200 links)")
+    .requiredOption("--file <path>", "JSON array of selected items from contacts links list --json")
+    .action(withErrorHandler(async function (this: Command, options: { file: string }) {
+      const opts = getGlobalOpts(this);
+      const selected = parseJsonArg<unknown>(readFileSync(options.file, "utf8"), "reviewed links");
+      if (!Array.isArray(selected)) throw new Error("Provide a JSON array of reviewed links");
+      const rows = selected.map((item, index) => policyObject(item,
+        ["contactId", "kind", "value", "version", "contactName", "trusted", "reason", "confirmable"],
+        `links[${index}]`,
+      ) as unknown as ContactLinkRef);
+      const confirmation = await createClient(opts).contacts.links.confirm(rows);
+      output(opts.json ? confirmation : confirmation.results, {
+        json: !!opts.json, columns: ["contactId", "kind", "value", "status", "reason"],
+      });
+      if (!opts.json) printStatus(
+        `Confirmed: ${confirmation.confirmed}, already trusted: ${confirmation.alreadyTrusted}, ` +
+        `skipped: ${confirmation.skipped}, conflicts: ${confirmation.conflicts}`,
+      );
+    }));
+}
+
 export function registerContactsCommands(program: Command): void {
   const contacts = program
     .command("contacts")
     .description("Org-wide contacts, memory, correspondence, and vCard");
+  registerContactLinks(contacts);
 
   contacts
     .command("list")

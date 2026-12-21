@@ -635,3 +635,48 @@ test("WhatsApp correspondence is explicit and preserves its independent limit an
     assert.equal(JSON.parse(result.stdout).items[0].remoteNumber, null);
   } finally { await new Promise(resolve => mock.server.close(resolve)); }
 });
+
+test("contacts links confirms only reviewed versions and reports conflicts", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "contact-links-"));
+  const path = join(directory, "reviewed.json");
+  const requests = [];
+  const row = { contact_id: "11111111-1111-4111-8111-111111111111", kind: "email", value: "ada@example.com" };
+  const mock = await listen(async (req, res) => {
+    const chunks = [];
+    for await (const chunk of req) chunks.push(chunk);
+    requests.push({ method: req.method, path: req.url, body: chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null });
+    res.writeHead(200, { "Content-Type": "application/json" });
+    res.end(JSON.stringify(req.method === "GET" ? {
+      items: [{ ...row, version: "a", contact_name: "Ada", trusted: false, reason: "observed", confirmable: true }],
+      next_cursor: "next",
+    } : {
+      confirmed: 0, already_trusted: 0, skipped: 0, conflicts: 1,
+      results: [{ ...row, status: "conflict", reason: "changed" }],
+    }));
+  });
+  try {
+    const args = ["--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`, "--json", "contacts", "links"];
+    const { stdout, error, stderr } = await runCli([...args, "list", "--contact-id", row.contact_id, "--cursor", "start", "--limit", "2"]);
+    assert.equal(error, null, stderr);
+    const page = JSON.parse(stdout);
+    assert.equal(page.nextCursor, "next");
+    assert.equal(page.items[0].contactName, "Ada");
+    assert.equal(page.items[0].trusted, false);
+    const confirm = [...args, "confirm", "--file", path];
+    for (const invalid of [page, [], [{ ...page.items[0], version: "" }], Array(201).fill(page.items[0])]) {
+      await writeFile(path, JSON.stringify(invalid));
+      assert.ok((await runCli(confirm)).error);
+    }
+    await writeFile(path, JSON.stringify(page.items));
+    const result = await runCli(confirm);
+    assert.equal(result.error, null, result.stderr);
+    assert.equal(JSON.parse(result.stdout).results[0].status, "conflict");
+    assert.deepEqual(requests, [
+      { method: "GET", path: `/api/v1/contacts/links?contact_id=${row.contact_id}&cursor=start&limit=2`, body: null },
+      { method: "POST", path: "/api/v1/contacts/links/confirm", body: { links: [{ ...row, version: "a" }] } },
+    ]);
+  } finally {
+    await new Promise((resolve) => mock.server.close(resolve));
+    await rm(directory, { recursive: true, force: true });
+  }
+});

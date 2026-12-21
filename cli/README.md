@@ -941,11 +941,15 @@ are enforced.
 
 Organization-wide contacts, correspondence, and memory facts.
 
+With an organization-wide admin key, run `inkbox contacts links list --contact-id <id> --json` to review contact links. Omit the filter for an organization-wide review. Follow `nextCursor` using `--cursor` with the same filter. Copy only the approved rows from `items` into a JSON array in `reviewed.json`. Run `inkbox contacts links confirm --file reviewed.json` for 1–200 rows. Keep each original version. Review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
 Correspondence selects all five channels by default. Use `--channels slack` for
 retained messages authored by the contact's saved Slack accounts.
 
 ```bash
 inkbox contacts list [--review-status <status>] [--offset <n>]  # Offset max: 10000
+inkbox contacts links list [--contact-id <id>] [--cursor <cursor>] [--limit <n>] --json
+inkbox contacts links confirm --file reviewed.json
 inkbox contacts get <contact-id>
 inkbox contacts facts list <contact-id> [--include-expired]
 inkbox contacts facts get <contact-id> <fact-id>

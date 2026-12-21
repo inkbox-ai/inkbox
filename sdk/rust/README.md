@@ -34,6 +34,12 @@ Local webhook forwarding stays on loopback.
 
 Enable the `tunnels-runtime` feature to include SOCKS5 support for the API calls that set up the tunnel.
 
+## Contact links
+
+With an organization-wide admin key, set `contact_id` in `inkbox::contacts::ListContactLinksParams`, then call `inkbox.contacts().links().list(&params)?` to review one contact's cross-channel links. Omit the contact filter to review the organization. Pass `next_cursor` as `cursor` with the same filter for the next page. Select 1–200 approved rows from `items` and collect their `link` fields into `reviewed`. Call `inkbox.contacts().links().confirm(&reviewed)?` only after review. Keep each original version and review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
+An admin contact update with `slack_accounts` replaces the entire list of associated Slack accounts. An empty list clears it.
+
 ## Hosted agents and sandbox computers
 
 With an admin API key, create a new identity without a tunnel and configure its [hosted agent](https://inkbox.ai/docs/capabilities/hosted-agents):
