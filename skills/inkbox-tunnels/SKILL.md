@@ -23,6 +23,14 @@ Platform: the Python tunnel runtime supports Linux, macOS, and native Windows on
 
 ---
 
+## Environment proxies
+
+In SDK 0.7.61 and later, tunnels use `HTTPS_PROXY` or fall back to `ALL_PROXY`.
+Use `NO_PROXY` to exclude hosts. Specify `http://`, `https://`, `socks5://` or
+`socks5h://` explicitly. A bare `host:port` means HTTP. For TypeScript, also
+configure Node's `fetch` to use the proxy for the initial API calls.
+Local webhook forwarding stays on loopback.
+
 ## Authentication
 
 The data plane authenticates with the **same API key** the SDK client was constructed with. Two options:
@@ -128,7 +136,13 @@ async def main():
 asyncio.run(main())
 ```
 
-`wait()`/`close()` and `serve_forever()`/`aclose()` are mutually exclusive — pick one pair.
+In SDK 0.7.61 and later, `connect()` starts the tunnel on the current asyncio
+loop or in a background thread for synchronous callers. Check
+`listener.is_connected` for readiness. In a script, use `listener.wait()` to
+keep the process alive and `listener.close()` to stop. On the asyncio loop,
+use `await listener.serve_forever()` and `await listener.aclose()`.
+Waiting joins the running tunnel. Pass `auto_start=False` to defer startup
+until you wait or serve, which is the default on older versions.
 
 Sample local liveness at any time with `listener.status`,
 `listener.is_connected`, and `listener.last_connected_at`. Status is `idle`,
@@ -191,6 +205,12 @@ const listener = await connect(inkbox, {
 console.log(listener.publicUrl);   // https://my-app.inkboxwire.com
 await listener.wait();              // until Ctrl-C / SIGTERM
 ```
+
+In SDK 0.7.61 and later, `await connect(inkbox, options)` starts the tunnel
+in the background. Check `listener.isConnected` for readiness.
+`await listener.wait()` and `await listener.serveForever()` join the running
+tunnel. Call `await listener.close()` on shutdown. Set `autoStart: false` to
+defer startup until you wait or serve, which is the default on older versions.
 
 Sample local liveness with `listener.status`, `listener.isConnected`, and
 `listener.lastConnectedAt`. The same six states as Python are exposed. The

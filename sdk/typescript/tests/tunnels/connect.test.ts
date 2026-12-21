@@ -1,7 +1,7 @@
 /**
  * tests/tunnels/connect.test.ts
  *
- * Synchronous failure-path coverage for `connect()`. The full bootstrap
+ * Startup and failure-path coverage for `connect()`. The full bootstrap
  * path is exercised end-to-end by the integration tests; this file
  * covers the cheap synchronous validation branches that fail BEFORE
  * any Inkbox-client method is invoked.
@@ -18,8 +18,40 @@ import {
 } from "../../src/tunnels/client/index.js";
 import { ForwardTargetRefused } from "../../src/tunnels/client/_validation.js";
 import { TunnelNameInvalid, TunnelRemoved } from "../../src/tunnels/exceptions.js";
+import { TunnelRuntime } from "../../src/tunnels/client/_runtime.js";
 import { saveState } from "../../src/tunnels/client/_state.js";
 import type { Inkbox } from "../../src/inkbox.js";
+
+it.each([true, false])("starts exactly once with autoStart=%s and preserves early errors", async (autoStart) => {
+  const stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "inkbox-connect-test-"));
+  const inkbox = {
+    _apiKey: "test-key",
+    tunnels: { list: async () => [{
+      id: "11111111-1111-1111-1111-111111111111", tunnelName: "my-agent",
+      tlsMode: "edge", status: "active", zone: "edge.invalid", publicHost: "agent.invalid",
+    }] },
+  } as unknown as Inkbox;
+  const error = new Error("early failure");
+  const serve = vi.spyOn(TunnelRuntime.prototype, "serveForever").mockRejectedValue(error);
+  try {
+    const listener = await connect(inkbox, {
+      name: "my-agent", stateDir, forwardTo: "http://127.0.0.1:8080",
+      installSignalHandlers: false, ...(autoStart ? {} : { autoStart: false }),
+    });
+    try {
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(serve).toHaveBeenCalledTimes(autoStart ? 1 : 0);
+      await expect(listener.wait()).rejects.toBe(error);
+      await expect(listener.serveForever()).rejects.toBe(error);
+      expect(serve).toHaveBeenCalledTimes(1);
+    } finally {
+      await listener.close();
+    }
+  } finally {
+    serve.mockRestore();
+    fs.rmSync(stateDir, { recursive: true, force: true });
+  }
+});
 
 // Stub Inkbox client. None of these tests should reach a method on it
 // — every assertion lives upstream of the bootstrap.

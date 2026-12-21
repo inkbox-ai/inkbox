@@ -43,13 +43,27 @@ class ForwardTargetRefused(ValueError):
     """``forward_to`` points outside the allowlist and ``allow_remote_forwarding`` is False."""
 
 
+def local_bypass(forward_to: object) -> dict[str, None]:
+    """Keep local webhook traffic off the environment proxy, including 127/8."""
+    if isinstance(forward_to, str):
+        try:
+            validate_forward_target(forward_to, allow_remote_forwarding=False)
+        except ForwardTargetRefused:
+            return {}
+        parsed = urlsplit(forward_to)
+        host = parsed.hostname
+        return {f"all://[{host}]" if host and ":" in host else f"all://{host}": None}
+    return {}
+
+
 def validate_forward_target(
     forward_to: str, *, allow_remote_forwarding: bool,
 ) -> None:
     """Validate ``forward_to`` against the loopback-only allowlist.
 
     Default behavior refuses any host that isn't a literal loopback form
-    (``localhost``, IPv4 in ``127.0.0.0/8``, or IPv6 ``::1``). Hostnames
+    (``localhost``, IPv4 in ``127.0.0.0/8`` including IPv4-mapped IPv6
+    addresses, or IPv6 ``::1``). Hostnames
     that *would* resolve to loopback are also refused — the SDK doesn't
     invoke the system resolver, so DNS rebinding can't be used to slip
     a sensitive target past the check.
@@ -79,9 +93,10 @@ def validate_forward_target(
             "pass allow_remote_forwarding=True to bypass (review the SSRF "
             "tradeoff first)",
         ) from None
-    if isinstance(ip, ipaddress.IPv4Address) and ip.is_loopback:
-        return
-    if isinstance(ip, ipaddress.IPv6Address) and ip.is_loopback:
+    # Older Python versions don't check the embedded IPv4 address for loopback.
+    if isinstance(ip, ipaddress.IPv6Address) and ip.ipv4_mapped is not None:
+        ip = ip.ipv4_mapped
+    if ip.is_loopback:
         return
     raise ForwardTargetRefused(
         f"forward_to address {host!r} is not loopback; pass "

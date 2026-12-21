@@ -1,0 +1,13 @@
+**
+!sdk/rust/Cargo.*
+!sdk/rust/src/**
+!sdk/python/pyproject.toml
+!sdk/python/README.md
+!sdk/python/LICENSE
+!sdk/python/inkbox/**
+**/__pycache__/
+!sdk/typescript/package*.json
+!sdk/typescript/tsconfig.json
+!sdk/typescript/src/**
+!tests/fixtures/**
+!tests/integration/proxy/**
