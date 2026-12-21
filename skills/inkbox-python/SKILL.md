@@ -1434,7 +1434,13 @@ async with ...:
         await listener.aclose()
 ```
 
-`wait()`/`close()` and `serve_forever()`/`aclose()` are mutually exclusive — pick one pair.
+In SDK 0.7.61 and later, `connect()` starts the tunnel on the current asyncio
+loop or in a background thread for synchronous callers. Check
+`listener.is_connected` for readiness. In a script, use `listener.wait()` to
+keep the process alive and `listener.close()` to stop. On the asyncio loop,
+use `await listener.serve_forever()` and `await listener.aclose()`.
+Waiting joins the running tunnel. Pass `auto_start=False` to defer startup
+until you wait or serve, which is the default on older versions.
 
 `listener.status` is `idle`, `connecting`, `connected`, `reconnecting`,
 `closed`, or `superseded`. `listener.is_connected` is local runtime liveness;

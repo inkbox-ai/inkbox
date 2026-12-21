@@ -12,15 +12,27 @@ match the other SDKs exactly — they all speak to the same server.
 
 ```toml
 [dependencies]
-inkbox = "0.7.60"
+inkbox = "0.7.62"
 ```
 
 The tunnels data-plane runtime is behind an optional feature:
 
 ```toml
 [dependencies]
-inkbox = { version = "0.7.60", features = ["tunnels-runtime"] }
+inkbox = { version = "0.7.62", features = ["tunnels-runtime"] }
 ```
+
+### Tunnel proxies
+
+The tunnel uses `HTTPS_PROXY` or, if unset, `ALL_PROXY`. Use `NO_PROXY` to
+exclude hosts. Specify the proxy scheme explicitly (`http://`, `https://`,
+`socks5://` or `socks5h://`). A bare `host:port` means HTTP, even on port 443.
+Use `https://` for TLS to the proxy. HTTP and HTTPS proxies must allow CONNECT
+to the tunnel host on port 443. SOCKS5 proxies resolve the tunnel hostname remotely.
+The proxy must allow a long-lived TLS connection carrying HTTP/2.
+Local webhook forwarding stays on loopback.
+
+Enable the `tunnels-runtime` feature to include SOCKS5 support for the API calls that set up the tunnel.
 
 ## Hosted agents and sandbox computers
 

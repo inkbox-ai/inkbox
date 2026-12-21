@@ -265,6 +265,7 @@ type TestSleeper = Arc<dyn Fn(Duration) -> TestSleepFuture + Send + Sync + 'stat
 #[cfg(test)]
 #[derive(Default)]
 struct RuntimeTestHooks {
+    edge_ca: Option<rustls::pki_types::CertificateDer<'static>>,
     connector: Option<TestConnector>,
     sleeper: Option<TestSleeper>,
     random: Option<Arc<dyn Fn() -> f64 + Send + Sync>>,
@@ -277,8 +278,9 @@ struct RuntimeTestHooks {
 /// with [`aclose`](TunnelRuntime::aclose).
 pub struct TunnelRuntime {
     cfg: TunnelRuntimeConfig,
-    /// Shared async HTTP client for URL forwarding + `inkbox-body-uri` GETs.
-    http: reqwest::Client,
+    /// Body downloads must not inherit the local upstream’s TLS or proxy settings.
+    body_http: reqwest::Client,
+    forward_http: reqwest::Client,
     /// The connection that parks new intakes (published once hello succeeds).
     active: Arc<Mutex<Option<Arc<ActiveConn>>>>,
     stop: watch::Sender<bool>,
@@ -297,6 +299,10 @@ impl TunnelRuntime {
     pub fn new(cfg: TunnelRuntimeConfig) -> Self {
         // Build the forwarding client honouring the verify / CA-bundle knobs.
         let mut builder = reqwest::Client::builder().timeout(Duration::from_secs(30));
+        let ForwardTo::Url(target) = &cfg.forward_to;
+        if super::url_forward::validate_forward_target(target, false).is_ok() {
+            builder = builder.no_proxy();
+        }
         if !cfg.forward_to_verify_tls {
             builder = builder.danger_accept_invalid_certs(true);
         }
@@ -305,10 +311,14 @@ impl TunnelRuntime {
                 builder = builder.add_root_certificate(cert);
             }
         }
-        let http = builder.build().unwrap_or_else(|_| reqwest::Client::new());
+        let forward_http = builder.build().unwrap_or_default();
         Self {
             cfg,
-            http,
+            body_http: reqwest::Client::builder()
+                .timeout(Duration::from_secs(30))
+                .build()
+                .unwrap_or_default(),
+            forward_http,
             active: Arc::new(Mutex::new(None)),
             stop: watch::channel(false).0,
             stopped: Arc::new(AtomicBool::new(false)),
@@ -350,7 +360,7 @@ impl TunnelRuntime {
             let connected_before = self.successful_connections.load(Ordering::SeqCst);
             match self.run_once().await {
                 Ok(()) => backoff = self.timings.initial_backoff.as_secs_f64(),
-                Err(err) if is_auth_error(&err) => {
+                Err(err) if is_auth_error(&err) || super::proxy::is_configuration_error(&err) => {
                     self.notify_status("closed");
                     return Err(err);
                 }
@@ -584,7 +594,6 @@ impl TunnelRuntime {
         force_down: Arc<Notify>,
         superseded: Arc<AtomicBool>,
     ) -> Result<OpenConnection> {
-        use tokio::net::TcpStream;
         use tokio_rustls::TlsConnector;
 
         // Process-wide default crypto provider (idempotent across reconnects).
@@ -592,23 +601,23 @@ impl TunnelRuntime {
 
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        #[cfg(test)]
+        if let Some(ca) = &self.test_hooks.edge_ca {
+            roots.add(ca.clone()).expect("test edge CA");
+        }
         let mut tls = rustls::ClientConfig::builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
-        tls.alpn_protocols = vec![b"h2".to_vec()];
 
         let server_name = rustls::pki_types::ServerName::try_from(self.cfg.zone.clone())
             .map_err(|_| transient(format!("invalid zone host {:?}", self.cfg.zone)))?;
-        let tcp = with_phase_timeout(deadline, "tcp", async {
-            TcpStream::connect((self.cfg.zone.as_str(), 443))
-                .await
-                .map_err(|e| transient(format!("tcp connect {}: {e}", self.cfg.zone)))
-        })
-        .await?;
-        let _ = tcp.set_nodelay(true);
+        let stream =
+            with_phase_timeout(deadline, "tcp", super::proxy::connect(&self.cfg.zone, &tls))
+                .await?;
+        tls.alpn_protocols = vec![b"h2".to_vec()];
         let tls_stream = with_phase_timeout(deadline, "tls", async {
             TlsConnector::from(Arc::new(tls))
-                .connect(server_name, tcp)
+                .connect(server_name, stream)
                 .await
                 .map_err(|e| transient(format!("tls handshake {}: {e}", self.cfg.zone)))
         })
@@ -877,7 +886,7 @@ impl TunnelRuntime {
             &envelope,
             forward_to,
             &self.cfg.public_host,
-            &self.http,
+            &self.forward_http,
             self.cfg.max_outbound_body_bytes,
         )
         .await;
@@ -910,7 +919,7 @@ impl TunnelRuntime {
             return Ok(());
         };
         let resp = self
-            .http
+            .body_http
             .get(&uri)
             .send()
             .await

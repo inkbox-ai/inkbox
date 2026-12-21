@@ -25,6 +25,7 @@ pub mod bridges;
 pub mod cert;
 pub mod envelope;
 pub mod protocol;
+mod proxy;
 pub mod runtime;
 pub mod state;
 pub mod status;

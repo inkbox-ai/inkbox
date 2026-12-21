@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.7.60 (unreleased)
+## 0.7.62 (unreleased)
 
 ### Added
 
@@ -23,6 +23,17 @@
 - Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
 - Review availability with the owner and compare selected events with the supported triggers before switching. New configurations default to persistent execution.
 - Rust callers constructing complete hosting update structs can use `..Default::default()` to omit the new fields.
+
+## 0.7.61
+
+### Changed
+
+- Python and TypeScript now start tunnels in the background on `connect()`. Existing calls to `wait()`, `serve_forever()` or `serveForever()` join the running listener. To defer startup until you wait, pass `auto_start=False` in Python or `autoStart: false` in TypeScript.
+- Python, TypeScript and Rust tunnel connections and reconnects honor environment settings for HTTP, HTTPS and SOCKS5 proxies. Local webhook forwarding stays on loopback. TypeScript still needs a proxy-aware `fetch` for the initial API requests.
+
+### Fixed
+
+- Python API requests, including A2A and one-shot requests, respect environment proxy settings again while retaining connection retries.
 
 ## 0.7.59
 

@@ -11,6 +11,7 @@
  * fixed on-wire response shapes — no exception-driven control flow.
  */
 
+import { isLoopbackTarget } from "./_validation.js";
 import type { Envelope } from "./_envelope.js";
 import { HOP_BY_HOP_REQUEST } from "./_protocol.js";
 
@@ -66,11 +67,12 @@ export interface ForwardOpts {
 export interface UndiciAgentCache {
   /**
    * Return a cached Agent for these TLS settings, or create + cache one.
-   * Returns `null` if no override is needed (default trust + verify on).
+   * Returns `undefined` unless a TLS override or a direct connection is needed.
    */
   get(
     verifyTls: boolean | undefined,
     caBundle: Buffer | string | null | undefined,
+    direct?: boolean,
   ): Promise<unknown>;
   /** Close every cached Agent. Idempotent. */
   close(): Promise<void>;
@@ -104,12 +106,12 @@ export function createUndiciAgentCache(): UndiciAgentCache {
   };
 
   return {
-    async get(verifyTls, caBundle) {
+    async get(verifyTls, caBundle, direct = false) {
       if (closed) return undefined;
       const noOverride =
         verifyTls !== false &&
         (caBundle === null || caBundle === undefined);
-      if (noOverride) return undefined;
+      if (noOverride && !direct) return undefined;
       // Stable hash of caBundle so two distinct CAs of the same length
       // don't alias.
       const { createHash } = await import("node:crypto");
@@ -219,20 +221,18 @@ export async function forwardEnvelopeToUrl(
     targetHost,
   );
 
-  // For https:// upstreams with TLS overrides, get a cached undici
-  // dispatcher (or build one ad-hoc if the runtime didn't supply a
-  // cache, e.g. legacy callers / direct unit tests). Lazy-loaded so
-  // the default http:// path stays out of undici and edge bundles
-  // don't pull undici in unconditionally.
+  // A process-wide fetch proxy (including the CLI dispatcher) must never
+  // receive a local webhook. Use an explicit direct agent for loopback.
+  const direct = opts.agentCache !== undefined && isLoopbackTarget(parsedTarget);
   const isHttps = parsedTarget.protocol === "https:";
   const wantsTlsOverride =
     isHttps &&
     (opts.verifyTls === false ||
       (opts.caBundle !== null && opts.caBundle !== undefined));
   let dispatcher: unknown = undefined;
-  if (wantsTlsOverride && opts.fetcher === undefined) {
+  if ((direct || wantsTlsOverride) && opts.fetcher === undefined) {
     if (opts.agentCache !== undefined) {
-      dispatcher = await opts.agentCache.get(opts.verifyTls, opts.caBundle ?? null);
+      dispatcher = await opts.agentCache.get(opts.verifyTls, opts.caBundle ?? null, direct);
     } else {
       // No cache supplied — fall back to per-request Agent. Caller is
       // responsible for closing if it cares; the runtime always passes
