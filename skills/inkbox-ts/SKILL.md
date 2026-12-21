@@ -1451,6 +1451,12 @@ await connect(inkbox, {
 
 Tunnels are provisioned atomically by `inkbox.createIdentity(...)`. An identity without one (for example, created with `hosted: true`) gets an edge tunnel from `await inkbox.identities.createTunnel("my-app")`; it returns `409 tunnel_exists` if one is already there. There is no `delete` / `restore` / `rotateSecret` surface.
 
+In SDK 0.7.61 and later, `await connect(inkbox, options)` starts the tunnel
+in the background. Check `listener.isConnected` for readiness.
+`await listener.wait()` and `await listener.serveForever()` join the running
+tunnel. Call `await listener.close()` on shutdown. Set `autoStart: false` to
+defer startup until you wait or serve, which is the default on older versions.
+
 `listener.status` is `idle`, `connecting`, `connected`, `reconnecting`,
 `closed`, or `superseded`. `listener.isConnected` is local runtime liveness;
 `listener.lastConnectedAt` remains set while reconnecting. `listener.tunnel`

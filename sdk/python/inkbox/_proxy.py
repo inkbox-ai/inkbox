@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import ssl
+
 import httpx
 
 
@@ -21,6 +23,29 @@ def proxy_mounts(retries: int) -> dict[str, httpx.BaseTransport | None]:
         pattern: httpx.HTTPTransport(proxy=proxy, retries=retries) if proxy else None
         for pattern, proxy in _routes().items()
     }
+
+
+def forwarding_client(
+    *,
+    verify: bool | ssl.SSLContext | str,
+    timeout: float | httpx.Timeout,
+    bypass: dict[str, None],
+    limits: httpx.Limits | None = None,
+) -> httpx.AsyncClient:
+    """Apply normalized proxy routes before HTTPX parses any environment URLs."""
+    limits = limits or httpx.Limits(max_connections=100, max_keepalive_connections=20)
+
+    # An explicit transport prevents a second, unnormalized environment read
+    # by AsyncClient. Keep the normal CA lookup and pool limits on every route.
+    def transport(proxy: str | None = None) -> httpx.AsyncHTTPTransport:
+        return httpx.AsyncHTTPTransport(verify=verify, limits=limits, proxy=proxy)
+
+    routes = {**_routes(), **bypass}
+    return httpx.AsyncClient(
+        transport=transport(),
+        mounts={key: transport(proxy) if proxy else None for key, proxy in routes.items()},
+        timeout=timeout,
+    )
 
 
 def https_proxy(host: str) -> httpx.Proxy | None:

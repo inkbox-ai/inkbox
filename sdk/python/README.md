@@ -13,7 +13,8 @@ Requires Python ≥ 3.11.
 ## Environment proxies
 
 The Python client uses `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`.
-Tunnels use the HTTPS route. HTTP and HTTPS proxies must support CONNECT to
+Tunnels use the HTTPS route. A bare proxy `host:port` means HTTP, even on
+port 443. Use `https://` for TLS to the proxy. HTTP and HTTPS proxies must support CONNECT to
 the tunnel host on port 443. SOCKS5 proxies (`socks5://` and `socks5h://`)
 resolve the destination hostname remotely. Both routes require a long-lived
 HTTP/2 session inside TLS. Use a trusted network or an HTTPS proxy for

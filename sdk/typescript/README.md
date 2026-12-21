@@ -33,8 +33,9 @@ You'll need an API key to use this SDK. Get one at [inkbox.ai/console](https://i
 
 The tunnel uses `HTTPS_PROXY` or, if unset, `ALL_PROXY`. Use `NO_PROXY` to
 exclude hosts. Specify the proxy scheme explicitly (`http://`, `https://`,
-`socks5://` or `socks5h://`). HTTP proxies must allow CONNECT to the tunnel
-host on port 443. SOCKS5 proxies resolve the tunnel hostname remotely.
+`socks5://` or `socks5h://`). A bare `host:port` means HTTP, even on port 443.
+Use `https://` for TLS to the proxy. HTTP and HTTPS proxies must allow CONNECT
+to the tunnel host on port 443. SOCKS5 proxies resolve the tunnel hostname remotely.
 The proxy must allow a long-lived TLS connection carrying HTTP/2.
 Local webhook forwarding stays on loopback.
 

@@ -2,6 +2,7 @@
 
 import asyncio
 import ssl
+from unittest.mock import AsyncMock
 
 import httpx
 import pytest
@@ -27,7 +28,7 @@ def test_rest_proxy_selection():
         assert route(httpx.URL("http://inkbox.ai")) is client._transport
 
 
-@pytest.mark.parametrize("scheme", ["http", "https", "socks5", "socks5h"])
+@pytest.mark.parametrize("scheme", ["bare", "http", "https", "socks5", "socks5h"])
 async def test_tunnel_connect_and_tls(monkeypatch, tmp_path, scheme):
     from inkbox.tunnels.client._proxy import open_tunnel_stream
 
@@ -71,7 +72,8 @@ async def test_tunnel_connect_and_tls(monkeypatch, tmp_path, scheme):
         port = server.sockets[0].getsockname()[1]
         auth = "" if scheme == "socks5h" else "user:p%40ss@"
         monkeypatch.delenv("HTTPS_PROXY")
-        monkeypatch.setenv("ALL_PROXY", f"{scheme}://{auth}localhost:{port}")
+        prefix = "" if scheme == "bare" else f"{scheme}://"
+        monkeypatch.setenv("ALL_PROXY", f"{prefix}{auth}localhost:{port}")
         with HttpTransport("test", "https://inkbox.ai") as transport:
             rest = transport._client
             assert rest._transport_for_url(httpx.URL("https://inkbox.ai")) is not rest._transport
@@ -127,13 +129,63 @@ async def test_tunnel_no_proxy(monkeypatch):
 
 @pytest.mark.parametrize("host", ["localhost", "127.0.0.2", "[::1]", "[0:0:0:0:0:0:0:1]", "[::ffff:127.0.0.1]"])
 async def test_forwarding_stays_local(host, monkeypatch):
+    from inkbox._proxy import forwarding_client
     from inkbox.tunnels.client._url_forward import local_bypass
 
     monkeypatch.delenv("NO_PROXY")
     target = f"https://{host}:8080"
-    async with httpx.AsyncClient(mounts=local_bypass(target)) as client:
+    async with forwarding_client(verify=True, timeout=30.0, bypass=local_bypass(target)) as client:
         assert client._transport_for_url(httpx.URL(target)) is client._transport
         assert client._transport_for_url(httpx.URL("https://external.test")) is not client._transport
+
+
+@pytest.mark.parametrize("variable", ["HTTPS_PROXY", "ALL_PROXY"])
+@pytest.mark.parametrize("mode", ["edge", "passthrough"])
+async def test_socks5h_forwards_local_webhooks(variable, mode, monkeypatch):
+    """HTTPX 0.27 rejects raw socks5h URLs even for a bypassed local request."""
+    from inkbox.tunnels.client._dispatch import DispatchRequest, UpstreamUrlDispatch
+    from test_tunnels_https_upstream import _CapturingSink, _empty_body
+    from test_tunnels_runtime import _make_envelope, _make_runtime
+
+    monkeypatch.delenv("HTTPS_PROXY")
+    monkeypatch.delenv("NO_PROXY")
+    monkeypatch.setenv(variable, "socks5h://127.0.0.1:1080")
+    requests = []
+
+    async def local(reader, writer):
+        requests.append(await reader.readuntil(b"\r\n\r\n"))
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok")
+        await writer.drain()
+        writer.close()
+
+    async with await asyncio.start_server(local, "127.0.0.1", 0) as server:
+        target = f"http://127.0.0.1:{server.sockets[0].getsockname()[1]}"
+        if mode == "edge":
+            runtime = _make_runtime(forward_to=target)
+            runtime._post_response = AsyncMock()
+            try:
+                await runtime._dispatch(_make_envelope())
+                assert runtime._post_response.await_args.kwargs["status"] == 200
+                client = runtime._ensure_http_client()
+                # Offloaded bodies must still use the proxy for external URLs.
+                assert client._transport_for_url(httpx.URL("https://external.test")) is not client._transport
+            finally:
+                await runtime.aclose()
+        else:
+            dispatch = UpstreamUrlDispatch(
+                forward_to=target, public_host="agent.test",
+                max_inbound_body_bytes=1024, max_outbound_body_bytes=1024,
+            )
+            try:
+                sink = _CapturingSink()
+                await dispatch.dispatch(DispatchRequest("POST", "/webhook", [], _empty_body()), sink)
+                assert sink.head.status == 200
+                assert sink.body == b"ok"
+            finally:
+                await dispatch.aclose()
+    assert len(requests) == 1
+    assert requests[0].startswith(b"POST /webhook ")
+
 
 async def test_invalid_proxy_does_not_reconnect(monkeypatch):
     from inkbox.tunnels.client._proxy import ProxyConfigurationError

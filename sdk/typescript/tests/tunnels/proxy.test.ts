@@ -42,13 +42,25 @@ it("selects HTTPS before ALL, supports exclusions and rejects invalid configurat
   expect(tunnelProxy(authority)).toBeNull();
 });
 
+it.each(["https_proxy", "HTTPS_PROXY", "all_proxy", "ALL_PROXY"])(
+  "treats a bare %s host and port as HTTP and respects NO_PROXY",
+  (variable) => {
+    vi.stubEnv(variable, "proxy.test:443");
+    expect(tunnelProxy(authority)?.href).toBe("http://proxy.test:443/");
+    vi.stubEnv(variable, "https://proxy.test:3128");
+    expect(tunnelProxy(authority)?.href).toBe("https://proxy.test:3128/");
+    vi.stubEnv("NO_PROXY", zone);
+    expect(tunnelProxy(authority)).toBeNull();
+  },
+);
+
 async function listen(server: net.Server) {
   server.listen(0, "127.0.0.1");
   await once(server, "listening");
   return (server.address() as net.AddressInfo).port;
 }
 
-it.each(["http", "https", "socks5", "socks5h"])(
+it.each(["bare", "http", "https", "socks5", "socks5h"])(
   "opens a verified h2 session through %s with remote DNS",
   async (scheme) => {
     const edge = await startFakeH2Server();
@@ -88,7 +100,8 @@ it.each(["http", "https", "socks5", "socks5h"])(
     });
     const port = await listen(proxy);
     const auth = socks ? "" : "user:p%40ss@";
-    vi.stubEnv("HTTPS_PROXY", `${scheme}://${auth}127.0.0.1:${port}`);
+    const prefix = scheme === "bare" ? "" : `${scheme}://`;
+    vi.stubEnv("HTTPS_PROXY", `${prefix}${auth}127.0.0.1:${port}`);
     const client = runtime();
     const running = client.serveForever();
     try {

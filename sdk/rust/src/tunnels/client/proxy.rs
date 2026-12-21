@@ -151,6 +151,8 @@ mod tests {
         let dst = EDGE.parse().unwrap();
         let url = "https://user:p%40ss@proxy.invalid:8443";
         assert!(route(&dst, "", "").unwrap().is_none());
+        let bare = route(&dst, "proxy.invalid:443", "").unwrap().unwrap();
+        assert_eq!(bare.uri(), "http://proxy.invalid:443/");
         assert!(route(&dst, url, "other.test,.invalid").unwrap().is_none());
         let proxy = route(&dst, url, "other.test").unwrap().unwrap();
         assert_eq!(proxy.uri(), "https://proxy.invalid:8443/");

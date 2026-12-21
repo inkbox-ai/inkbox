@@ -44,6 +44,7 @@ import h2.exceptions
 import h2.settings
 import httpx
 
+from inkbox._proxy import forwarding_client
 from inkbox.tunnels.exceptions import TunnelSupersededError
 from inkbox.tunnels.client._asgi import AsgiResponseTooLarge, invoke_asgi_http
 from inkbox.tunnels.client._bridge import (
@@ -1788,12 +1789,12 @@ class TunnelRuntime:
             from inkbox.tunnels.client._upstream_tls import (
                 build_upstream_tls_context,
             )
-            verify_arg: bool | str | object = build_upstream_tls_context(
+            verify_arg = build_upstream_tls_context(
                 verify=self._forward_to_verify_tls,
                 ca_bundle=self._forward_to_ca_bundle,
             )
-            self._http_client = httpx.AsyncClient(
-                timeout=30.0, verify=verify_arg, mounts=local_bypass(self._forward_to),
+            self._http_client = forwarding_client(
+                timeout=30.0, verify=verify_arg, bypass=local_bypass(self._forward_to),
             )
         return self._http_client
 

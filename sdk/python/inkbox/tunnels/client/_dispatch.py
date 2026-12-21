@@ -17,6 +17,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import logging
+import ssl
 from contextlib import suppress
 from dataclasses import dataclass
 from typing import (
@@ -28,6 +29,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
+from inkbox._proxy import forwarding_client
 from inkbox.tunnels.client._envelope import HOP_BY_HOP_REQUEST
 from inkbox.tunnels.client._upstream_tls import build_upstream_tls_context
 from inkbox.tunnels.client._url_forward import (
@@ -128,7 +130,7 @@ class UpstreamUrlDispatch:
         public_host: str,
         max_outbound_body_bytes: int,
         max_inbound_body_bytes: int,
-        verify: bool | str | object = True,
+        verify: bool | str | ssl.SSLContext = True,
         ca_bundle: bytes | str | None = None,
     ) -> None:
         self._forward_to = forward_to
@@ -138,16 +140,15 @@ class UpstreamUrlDispatch:
         self._verify = verify
         self._ca_bundle = ca_bundle
         if isinstance(verify, bool):
-            verify_arg: bool | str | object = build_upstream_tls_context(
+            verify_arg: bool | str | ssl.SSLContext = build_upstream_tls_context(
                 verify=verify, ca_bundle=ca_bundle,
             )
         else:
             verify_arg = verify
         # Use HTTP/1.1 to upstream — we transcode anyway.
-        self._client = httpx.AsyncClient(
+        self._client = forwarding_client(
             verify=verify_arg,
-            mounts=local_bypass(self._forward_to),
-            http2=False,
+            bypass=local_bypass(self._forward_to),
             limits=httpx.Limits(
                 max_connections=64, max_keepalive_connections=16,
             ),

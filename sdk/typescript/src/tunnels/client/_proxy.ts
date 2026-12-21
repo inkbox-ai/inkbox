@@ -11,7 +11,11 @@ export function tunnelProxy(authority: string): URL | null {
   const raw = getProxyForUrl(authority);
   if (!raw) return null;
   try {
-    const url = new URL(raw);
+    // proxy-from-env applies the destination scheme to a bare proxy. Match
+    // the other tunnel clients before URL parsing can discard an explicit :443.
+    const configured = process.env.https_proxy || process.env.HTTPS_PROXY ||
+      process.env.all_proxy || process.env.ALL_PROXY;
+    const url = new URL(configured && raw === `https://${configured}` ? `http://${configured}` : raw);
     if (url.hostname && url.port !== "0" &&
         ["http:", "https:", "socks5:", "socks5h:"].includes(url.protocol)) {
       // Validate escapes before dialing. Never log a URL containing credentials.
