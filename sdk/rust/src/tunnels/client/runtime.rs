@@ -265,6 +265,7 @@ type TestSleeper = Arc<dyn Fn(Duration) -> TestSleepFuture + Send + Sync + 'stat
 #[cfg(test)]
 #[derive(Default)]
 struct RuntimeTestHooks {
+    edge_ca: Option<rustls::pki_types::CertificateDer<'static>>,
     connector: Option<TestConnector>,
     sleeper: Option<TestSleeper>,
     random: Option<Arc<dyn Fn() -> f64 + Send + Sync>>,
@@ -600,6 +601,10 @@ impl TunnelRuntime {
 
         let mut roots = rustls::RootCertStore::empty();
         roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        #[cfg(test)]
+        if let Some(ca) = &self.test_hooks.edge_ca {
+            roots.add(ca.clone()).expect("test edge CA");
+        }
         let mut tls = rustls::ClientConfig::builder()
             .with_root_certificates(roots)
             .with_no_client_auth();
