@@ -2,7 +2,7 @@
   "name": "inkbox",
   "description": "Connect Claude Code to email, phone, iMessage, and WhatsApp. Use SDK skills to host agents and manage sandbox computers.",
   "keywords": ["agents", "computers", "email", "phone", "imessage", "whatsapp", "mcp"],
-  "version": "0.7.61",
+  "version": "0.7.62",
   "author": {
     "name": "Inkbox AI",
     "email": "hello@inkbox.ai"

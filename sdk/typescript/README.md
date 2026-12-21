@@ -658,7 +658,8 @@ const activity = await identity.listToolInvocations(calls[0].id, {
   offset: 0,
 });
 for (const invocation of activity.items) {
-  console.log(invocation.toolName, invocation.status);
+  // arguments: the input the agent passed to the tool (null if not recorded)
+  console.log(invocation.toolName, invocation.status, invocation.arguments);
 }
 
 // Read transcripts across all recent calls

@@ -990,6 +990,11 @@ pub struct HostedAgentToolInvocation {
     pub result_available: Option<bool>,
     #[serde(default)]
     pub observed_at: Option<String>,
+    /// Input the agent submitted to the tool, exactly as recorded. Usually an
+    /// object but can be any JSON value; `None` when no input was recorded or
+    /// the input exceeded 64 KiB.
+    #[serde(default)]
+    pub arguments: Option<serde_json::Value>,
 }
 
 /// A page of Voice AI tool activity for one call.

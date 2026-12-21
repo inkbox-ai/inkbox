@@ -566,7 +566,8 @@ mod tests {
                     "status": "succeeded",
                     "result": {"status": "sent"},
                     "started_at": "2026-07-29T01:02:03+00:00",
-                    "completed_at": "2026-07-29T01:02:04+00:00"
+                    "completed_at": "2026-07-29T01:02:04+00:00",
+                    "arguments": {"to": "jane@example.com", "subject": "Hi"}
                 }],
                 "limit": 25,
                 "offset": 50,
@@ -583,6 +584,10 @@ mod tests {
         assert_eq!(
             page.items[0].status,
             crate::phone::types::HostedAgentToolInvocationStatus::Succeeded
+        );
+        assert_eq!(
+            page.items[0].arguments,
+            Some(json!({"to": "jane@example.com", "subject": "Hi"}))
         );
         assert_eq!(page.limit, 25);
         assert!(page.has_more);
