@@ -22,6 +22,7 @@ import re
 import sqlite3
 import stat
 import time
+from collections.abc import Callable
 from contextlib import contextmanager
 from pathlib import Path
 from uuid import UUID, uuid4
@@ -54,7 +55,8 @@ class InboxFull(RuntimeError):
 
 
 class ManagedInbox:
-    def __init__(self, path: Path, activation_id: str):
+    def __init__(self, path: Path, activation_id: str, *,
+                 confirm_unadmitted: Callable[[str, dict], bool] | None = None):
         self.activation_id = str(UUID(activation_id))
         # Optional request hints disappear after claim or restart.
         self._hints: dict[str, dict] = {}
@@ -100,16 +102,26 @@ class ManagedInbox:
             if 'owner_id' not in columns:
                 self.db.execute('ALTER TABLE deliveries ADD COLUMN owner_id TEXT')
             for name, kind in (('boot_id', 'TEXT'), ('settled_at', 'REAL'), ('failure_code', 'TEXT'), ('agent_turn', 'INTEGER'),
-                               ('source_digest', 'TEXT'), ('preparation', 'TEXT'),
+                               ('source_digest', 'TEXT'), ('preparation', 'TEXT'), ('admission_check', 'TEXT'),
                                ('attempts', 'INTEGER NOT NULL DEFAULT 0'), ('not_before', 'REAL'), ('diagnostics', 'TEXT')):
                 if name not in columns:
                     self.db.execute(f'ALTER TABLE deliveries ADD COLUMN {name} {kind}')
             self.db.execute("UPDATE deliveries SET boot_id=? WHERE boot_id IS NULL AND state!='completed'", (boot_id(),))
             # Only an explicitly fenced, effect-free wait can be replayed.
             self.db.execute("UPDATE deliveries SET state='pending',preparation=NULL "
-                            "WHERE state='dispatching' AND preparation IS NOT NULL")
+                            "WHERE state='dispatching' AND preparation IS NOT NULL AND admission_check IS NULL")
+            # A handoff may already have committed in another ledger. Only its
+            # owner can prove the previous writer is fenced and never committed.
+            if confirm_unadmitted is not None:
+                checks = self.db.execute(
+                    "SELECT event_id,admission_check FROM deliveries WHERE activation=? "
+                    "AND state='dispatching' AND admission_check IS NOT NULL", (self.activation_id,)).fetchall()
+                for event_id, check in checks:
+                    if confirm_unadmitted(event_id, json.loads(check)) is True:
+                        self.db.execute("UPDATE deliveries SET state='pending',admission_check=NULL "
+                                        "WHERE activation=? AND event_id=?", (self.activation_id, event_id))
             # A vanished process cannot establish whether its external effects completed.
-            self.db.execute("UPDATE deliveries SET state='unknown' WHERE state='dispatching'")
+            self.db.execute("UPDATE deliveries SET state='unknown',admission_check=NULL WHERE state='dispatching'")
         except BaseException:
             self.close()
             raise
@@ -302,17 +314,31 @@ class ManagedInbox:
         with self.transaction():
             updated = self.db.execute(
                 "UPDATE deliveries SET preparation=? WHERE activation=? AND event_id=? "
-                "AND state='dispatching' AND preparation IS NULL", (token, self.activation_id, event_id))
+                "AND state='dispatching' AND preparation IS NULL AND admission_check IS NULL", (token, self.activation_id, event_id))
             if updated.rowcount != 1:
                 raise InboxError('Delivery is not available for preparation')
         return token
 
     def end_preparation(self, event_id: str, token: str) -> None:
         """Fence replay before dispatch. A stale waiter must never proceed."""
+        self._fence_preparation(event_id, token, None)
+
+    def begin_admission(self, event_id: str, token: str, checkpoint: dict) -> None:
+        """Fence preparation and save a bounded check for a durable admission.
+
+        On restart, only a literal True from confirm_unadmitted(event_id,
+        checkpoint) permits replay. Use only when a new owner can prove the
+        previous writer can no longer commit and no effects occurred.
+        """
+        if not isinstance(checkpoint, dict):
+            raise InboxError('Admission checkpoint must be a JSON object')
+        self._fence_preparation(event_id, token, encode_diagnostics(checkpoint))
+
+    def _fence_preparation(self, event_id: str, token: str, check: str | None) -> None:
         with self.transaction():
             updated = self.db.execute(
-                "UPDATE deliveries SET preparation=NULL WHERE activation=? AND event_id=? "
-                "AND state='dispatching' AND preparation=?", (self.activation_id, event_id, token))
+                "UPDATE deliveries SET preparation=NULL,admission_check=? WHERE activation=? AND event_id=? "
+                "AND state='dispatching' AND preparation=?", (check, self.activation_id, event_id, token))
             if updated.rowcount != 1:
                 raise InboxError('Delivery preparation no longer owned')
 
@@ -335,7 +361,7 @@ class ManagedInbox:
         now, drop = time.time(), completed or failure is not None
         with self.transaction():
             # SET reads the pre-update payload, so agent_turn survives the payload drop.
-            row = self.db.execute("UPDATE deliveries SET state=?,preparation=NULL,finished=?,settled_at=?,failure_code=?,agent_turn=COALESCE(?,json_extract(payload,'$.hosted_delivery.starts_agent')=1 AND json_extract(payload,'$.companion') IS NULL),payload=CASE WHEN ? THEN NULL ELSE payload END,bytes=CASE WHEN ? THEN 0 ELSE bytes END,not_before=NULL,diagnostics=COALESCE(?,diagnostics) WHERE activation=? AND event_id=? AND state='dispatching'",
+            row = self.db.execute("UPDATE deliveries SET state=?,preparation=NULL,admission_check=NULL,finished=?,settled_at=?,failure_code=?,agent_turn=COALESCE(?,json_extract(payload,'$.hosted_delivery.starts_agent')=1 AND json_extract(payload,'$.companion') IS NULL),payload=CASE WHEN ? THEN NULL ELSE payload END,bytes=CASE WHEN ? THEN 0 ELSE bytes END,not_before=NULL,diagnostics=COALESCE(?,diagnostics) WHERE activation=? AND event_id=? AND state='dispatching'",
                                   ('completed' if completed else 'unknown', now, now if failure else None, failure,
                                    None if agent_turn is None else int(agent_turn), drop, drop, details,
                                    self.activation_id, event_id))
@@ -351,7 +377,7 @@ class ManagedInbox:
             raise InboxError('Invalid retry delay')
         details = encode_diagnostics(diagnostics)
         with self.transaction():
-            updated = self.db.execute("UPDATE deliveries SET state='pending',preparation=NULL,attempts=attempts+1,not_before=?,diagnostics=COALESCE(?,diagnostics) WHERE activation=? AND event_id=? AND state='dispatching'",
+            updated = self.db.execute("UPDATE deliveries SET state='pending',preparation=NULL,attempts=attempts+1,not_before=?,diagnostics=COALESCE(?,diagnostics) WHERE activation=? AND event_id=? AND state='dispatching' AND admission_check IS NULL",
                                       (time.time() + delay_seconds, details, self.activation_id, event_id))
             if updated.rowcount != 1:
                 raise InboxError('Only in-flight deliveries may be deferred')

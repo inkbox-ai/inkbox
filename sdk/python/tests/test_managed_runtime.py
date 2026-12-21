@@ -82,6 +82,47 @@ def test_inbox_measures_non_ascii_deliveries_in_utf8_bytes(tmp_path):
         inbox.close()
 
 
+@pytest.mark.parametrize("proof", [True, False, None, 1])
+def test_inbox_restart_requires_positive_proof_before_retrying_admission(tmp_path, proof):
+    activation, path = str(uuid4()), tmp_path / "inbox.sqlite"
+    inbox = ManagedInbox(path, activation)
+    value = event(activation)
+    checkpoint = {"position": 7}
+    try:
+        inbox.accept(value)
+        identifier, _ = inbox.claim()
+        token = inbox.begin_preparation(identifier)
+        with pytest.raises(InboxError):
+            inbox.begin_admission(identifier, "wrong", checkpoint)
+        inbox.begin_admission(identifier, token, checkpoint)
+        with pytest.raises(InboxError):
+            inbox.defer(identifier, delay_seconds=0)
+        with pytest.raises(InboxError):
+            inbox.begin_preparation(identifier)
+        with pytest.raises(InboxError):
+            inbox.end_preparation(identifier, token)
+    finally:
+        inbox.close()
+
+    checked = []
+    def confirm(event_id, saved):
+        checked.append((event_id, saved))
+        return proof
+
+    inbox = ManagedInbox(path, activation, confirm_unadmitted=confirm if proof is not None else None)
+    try:
+        assert checked == ([] if proof is None else [(identifier, checkpoint)])
+        assert inbox.claim() == ((identifier, value) if proof is True else None)
+    finally:
+        inbox.close()
+    inbox = ManagedInbox(path, activation, confirm_unadmitted=lambda *_: True)
+    try:
+        assert inbox.accept(value)["state"] == "unknown"
+        assert inbox.claim() is None
+    finally:
+        inbox.close()
+
+
 def test_inbox_restart_replays_only_unfinished_preparation(tmp_path):
     activation, path = str(uuid4()), tmp_path / "inbox.sqlite"
     inbox = ManagedInbox(path, activation)
