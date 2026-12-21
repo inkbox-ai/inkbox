@@ -22,6 +22,17 @@ The tunnels data-plane runtime is behind an optional feature:
 inkbox = { version = "0.7.58", features = ["tunnels-runtime"] }
 ```
 
+### Tunnel proxies
+
+The tunnel uses `HTTPS_PROXY` or, if unset, `ALL_PROXY`. Use `NO_PROXY` to
+exclude hosts. Specify the proxy scheme explicitly (`http://`, `https://`,
+`socks5://` or `socks5h://`). HTTP proxies must allow CONNECT to the tunnel
+host on port 443. SOCKS5 proxies resolve the tunnel hostname remotely.
+The proxy must allow a long-lived TLS connection carrying HTTP/2.
+Local webhook forwarding stays on loopback.
+
+Enable the `tunnels-runtime` feature to include SOCKS5 support for the API calls that set up the tunnel.
+
 ## Hosted agents and sandbox computers
 
 With an admin API key, create a new identity without a tunnel and configure its [hosted agent](https://inkbox.ai/docs/capabilities/hosted-agents):

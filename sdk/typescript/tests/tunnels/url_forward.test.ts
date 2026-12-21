@@ -1,4 +1,4 @@
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 import {
   buildForwardHeaders,
   createUndiciAgentCache,
@@ -184,6 +184,25 @@ describe("forwardEnvelopeToUrl streaming cap", () => {
 });
 
 describe("createUndiciAgentCache", () => {
+  it("bypasses the global proxy dispatcher only for loopback targets", async () => {
+    const cache = createUndiciAgentCache();
+    const fetch = vi.spyOn(globalThis, "fetch").mockImplementation(async () => new Response("ok"));
+    try {
+      for (const host of ["127.0.0.2", "[::1]", "remote.invalid"]) {
+        await forwardEnvelopeToUrl({
+          envelope: makeEnvelope(), forwardTo: `http://${host}:8080`, publicHost: "agent.invalid",
+          maxResponseBytes: 1024, agentCache: cache,
+        });
+      }
+      expect(fetch.mock.calls[0][1]).toHaveProperty("dispatcher");
+      expect(fetch.mock.calls[1][1]).toHaveProperty("dispatcher");
+      expect(fetch.mock.calls[2][1]).not.toHaveProperty("dispatcher");
+    } finally {
+      fetch.mockRestore();
+      await cache.close();
+    }
+  });
+
   it("returns no dispatcher when verifyTls is on and no caBundle is set", async () => {
     const cache = createUndiciAgentCache();
     try {

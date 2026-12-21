@@ -52,6 +52,7 @@ import {
   TunnelRouteKind,
   TunnelSubprotocol,
 } from "./_protocol.js";
+import { ProxyConfigurationError, proxySocket, tunnelProxy } from "./_proxy.js";
 import { validateEnvelopePath } from "./_validation.js";
 import {
   createUndiciAgentCache,
@@ -369,7 +370,7 @@ export class TunnelRuntime {
   private lastConnectedAtMs: number | null = null;
   private hasConnected = false;
   private coldAttempt = 0;
-  private terminalError: TunnelAuthError | null = null;
+  private terminalError: TunnelAuthError | ProxyConfigurationError | null = null;
   private pendingConnection: Connection | null = null;
   private coldGeneration = 0;
   private readonly dispatchGeneration = new AsyncLocalStorage<number>();
@@ -434,7 +435,7 @@ export class TunnelRuntime {
         backoff = INITIAL_BACKOFF_MS / 1000;
         consecutiveFailures = 0;
       } catch (err) {
-        if (err instanceof TunnelAuthError) {
+        if (err instanceof TunnelAuthError || err instanceof ProxyConfigurationError) {
           this.notifyStatus("closed");
           throw err;
         }
@@ -839,7 +840,7 @@ export class TunnelRuntime {
         // redial, which would boot the client that replaced us).
         this.destroyConnection(oldConn);
         this.signalSupervisor();
-      } else if (err instanceof TunnelAuthError) {
+      } else if (err instanceof TunnelAuthError || err instanceof ProxyConfigurationError) {
         this.terminalError = err;
         this.destroyConnection(oldConn);
         this.signalSupervisor();
@@ -897,7 +898,7 @@ export class TunnelRuntime {
         if (this.pendingConnection === conn) this.pendingConnection = null;
         // A rejected key or a takeover is terminal; never retry either
         // (retrying a takeover would boot the client that replaced us).
-        if (err instanceof TunnelAuthError || err instanceof TunnelSupersededError) {
+        if (err instanceof TunnelAuthError || err instanceof ProxyConfigurationError || err instanceof TunnelSupersededError) {
           throw err;
         }
         // A takeover GOAWAY that landed mid-hello set `superseded` but surfaced
@@ -944,14 +945,23 @@ export class TunnelRuntime {
 
   private async openConnection(conn: Connection): Promise<void> {
     const authority = `https://${this.zone}`;
-    const session = this.http2Connect(authority, {
-      ALPNProtocols: ["h2"],
-      // Note: we deliberately do NOT set ENABLE_CONNECT_PROTOCOL on
-      // local settings. Per RFC 8441 §3 that setting is server-to-
-      // client; Python sets it as a hyper-h2 library validator
-      // workaround. Node http2 either accepts `:protocol` or doesn't
-      // (Spike 1) — the setting line doesn't translate.
-    });
+    const proxy = tunnelProxy(authority);
+    let session: ClientHttp2Session;
+    if (proxy) {
+      // The same connect timeout and shutdown path cover TCP, proxy and TLS.
+      const controller = new AbortController();
+      conn.cancelConnectWait = () => controller.abort();
+      const stream = await proxySocket(proxy, authority, controller.signal);
+      try {
+        controller.signal.throwIfAborted();
+        session = this.http2Connect(authority, { createConnection: () => stream });
+      } catch (error) {
+        stream.destroy();
+        throw error;
+      }
+    } else {
+      session = this.http2Connect(authority, { ALPNProtocols: ["h2"] });
+    }
     conn.session = session;
     const socket = (() => {
       try {
