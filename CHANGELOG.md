@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.61
+
+### Changed
+
+- Python and TypeScript now start tunnels in the background on `connect()`. Existing calls to `wait()`, `serve_forever()` or `serveForever()` join the running listener. To defer startup until you wait, pass `auto_start=False` in Python or `autoStart: false` in TypeScript.
+- Python, TypeScript and Rust tunnel connections and reconnects honor environment settings for HTTP, HTTPS and SOCKS5 proxies. Local webhook forwarding stays on loopback. TypeScript still needs a proxy-aware `fetch` for the initial API requests.
+
+### Fixed
+
+- Python API requests, including A2A and one-shot requests, respect environment proxy settings again while retaining connection retries.
+
 ## 0.7.59
 
 ### Added

@@ -1,6 +1,6 @@
 {
   "name": "@inkbox/sdk",
-  "version": "0.7.59",
+  "version": "0.7.61",
   "description": "TypeScript SDK for Inkbox: agent computers, email, phone, iMessage, and WhatsApp",
   "license": "MIT",
   "type": "module",
