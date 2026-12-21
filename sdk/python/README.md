@@ -595,8 +595,7 @@ for t in segments:
 # Inspect tool activity for a Voice AI call
 activity = identity.list_tool_invocations(calls[0].id, limit=50, offset=0)
 for invocation in activity.items:
-    # arguments: the input the agent passed to the tool (None if not recorded)
-    print(invocation.tool_name, invocation.status, invocation.arguments)
+    print(invocation.tool_name, invocation.status)
 
 # Read transcripts across all recent calls
 for call in identity.list_calls(limit=10):
