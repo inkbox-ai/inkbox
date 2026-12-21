@@ -14,6 +14,10 @@
 - TypeScript integrations can use `AgentIdentity.refreshHostedConversation` to load current conversation context before processing a queued hosted event.
 - Python and TypeScript can prepare missing history and temporary context from a verified hosted delivery. Both SDKs use the same conversation examples and budget rules.
 
+### Fixed
+
+- Python, TypeScript, and Rust stop retrying WhatsApp sends when the recipient must reply first. Other rate limits retain bounded retries.
+
 ### Compatibility
 
 - Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.

@@ -225,12 +225,15 @@ impl HttpTransport {
                             detail,
                             ..
                         } => {
-                            matches!(status_code, 429 | 502..=504)
-                                || detail
-                                    .as_object()
-                                    .and_then(|v| v.get("error"))
-                                    .and_then(Value::as_str)
-                                    == Some("idempotency_in_progress")
+                            let code = detail
+                                .as_object()
+                                .and_then(|v| v.get("error"))
+                                .and_then(Value::as_str);
+                            match (status_code, code) {
+                                (429, Some("whatsapp_unanswered_message_limit")) => false,
+                                (429 | 502..=504, _) | (_, Some("idempotency_in_progress")) => true,
+                                _ => false,
+                            }
                         }
                         _ => false,
                     };
@@ -963,6 +966,8 @@ mod tests {
         for (status, code, count) in [
             (409, "idempotency_in_progress", 3),
             (503, "send_outcome_ambiguous", 3),
+            (429, "whatsapp_unanswered_message_limit", 1),
+            (429, "rate_limited", 3),
             (409, "result_unavailable", 1),
         ] {
             let server = MockServer::start();
