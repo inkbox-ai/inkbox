@@ -2,6 +2,18 @@
 use super::types::Unset;
 use serde::{Deserialize, Serialize};
 
+/// The event or task message whose hosted delivery should be refreshed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostedConversationSource<'a> {
+    Event {
+        event_id: &'a str,
+    },
+    TaskMessage {
+        task_id: &'a str,
+        message_id: &'a str,
+    },
+}
+
 /// The limit that blocked setup when `last_error` is `hosting_quota_exceeded`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct HostingQuotaBlocker {

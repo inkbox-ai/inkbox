@@ -64,6 +64,29 @@ def test_delivery_pagination_and_retry_keep_the_original_id():
     http.post.assert_called_once_with('/%40example/hosting/deliveries/id%2Fpath/retry', json={})
 
 
+def test_refresh_hosted_conversation_requires_an_event_or_a_task_message():
+    import pytest
+
+    http = Mock()
+    http.post.return_value = {"hosted_delivery": {"conversation": {}}}
+    resource = IdentitiesResource(http)
+    for selector in ({"event_id": "event"}, {"task_id": "task", "message_id": "message"}):
+        result = resource.refresh_hosted_conversation("a/b", activation_id="active", **selector)
+        assert result == http.post.return_value
+        http.post.assert_called_once_with("/a%2Fb/hosting/conversation-context", json={
+            "activation_id": "active", **selector,
+        })
+        http.post.reset_mock()
+    for selector in (
+        {}, {"event_id": " "}, {"event_id": "event", "task_id": "task", "message_id": "message"},
+        {"task_id": "task"}, {"message_id": "message"}, {"task_id": "task", "message_id": ""},
+        {"event_id": "event", "message_id": ""}, {"activation_id": " ", "event_id": "event"},
+    ):
+        with pytest.raises(ValueError):
+            resource.refresh_hosted_conversation("agent", **{"activation_id": "active", **selector})
+    http.post.assert_not_called()
+
+
 def test_persistent_default_model_survives_requests_and_responses():
     from inkbox.identities.hosting import HostingUpdate
     http = Mock()

@@ -224,6 +224,68 @@ fn authoritative_server_hosting_fixture() {
 }
 
 #[test]
+fn refresh_hosted_conversation_requires_an_event_or_a_task_message() {
+    use httpmock::prelude::*;
+    use inkbox::identities::HostedConversationSource::{Event, TaskMessage};
+    let server = MockServer::start();
+    let client = inkbox::Inkbox::builder("synthetic-key")
+        .base_url(server.base_url())
+        .build()
+        .unwrap();
+    let ids = client.identities();
+    let response = json!({"hosted_delivery": {"conversation": {}}});
+    for (source, body) in [
+        (
+            Event { event_id: "event" },
+            json!({"activation_id":"active","event_id":"event"}),
+        ),
+        (
+            TaskMessage {
+                task_id: "task",
+                message_id: "message",
+            },
+            json!({"activation_id":"active","task_id":"task","message_id":"message"}),
+        ),
+    ] {
+        let request = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/identities/a%2Fb/hosting/conversation-context")
+                .json_body(body);
+            then.status(200).json_body(response.clone());
+        });
+        assert_eq!(
+            ids.refresh_hosted_conversation("a/b", "active", source)
+                .unwrap(),
+            response
+        );
+        request.assert_hits(1);
+    }
+    for (activation, source) in [
+        (" ", Event { event_id: "event" }),
+        ("active", Event { event_id: "" }),
+        (
+            "active",
+            TaskMessage {
+                task_id: " ",
+                message_id: "message",
+            },
+        ),
+        (
+            "active",
+            TaskMessage {
+                task_id: "task",
+                message_id: "",
+            },
+        ),
+    ] {
+        assert!(matches!(
+            ids.refresh_hosted_conversation("a/b", activation, source),
+            Err(inkbox::InkboxError::InvalidArgument(_))
+        ));
+    }
+}
+
+#[test]
 fn hosting_url_and_ports_subresource() {
     use httpmock::prelude::*;
     use inkbox::identities::{HostingPortSetting, HostingPortsUpdate};

@@ -45,6 +45,21 @@ class IdentitiesResource:
         from inkbox.hosted_workspace import HostedWorkspace
         return HostedWorkspace(self._http, agent_handle)
 
+    def refresh_hosted_conversation(
+        self, agent_handle: str, *, activation_id: str, event_id: str | None = None,
+        task_id: str | None = None, message_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Rebuild a queued delivery for an event or a task message using current access."""
+        if event_id is not None and task_id is None and message_id is None:
+            body = {"activation_id": activation_id, "event_id": event_id}
+        elif event_id is None and task_id is not None and message_id is not None:
+            body = {"activation_id": activation_id, "task_id": task_id, "message_id": message_id}
+        else:
+            raise ValueError("Expected either an event or a task message")
+        if not all(isinstance(value, str) and value.strip() for value in body.values()):
+            raise ValueError("Expected nonblank activation and delivery IDs")
+        return self._http.post(f"/{quote(agent_handle, safe='')}/hosting/conversation-context", json=body)
+
     def get_hosting(self, agent_handle: str) -> HostingConfiguration:
         """Read hosting status, applied configuration and selected triggers."""
         return HostingConfiguration.from_dict(self._http.get(f"/{quote(agent_handle, safe='')}/hosting"))

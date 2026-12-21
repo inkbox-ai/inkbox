@@ -1,6 +1,9 @@
 /** Prepare context from an authenticated hosted delivery. This does not verify a signature. */
 import { createHash } from "node:crypto";
 
+/** A2A replies forward both expectedCallerMessageId and messageId to the API. */
+export const supportsGuardedA2AReplies = true;
+
 export interface ConversationMessage {
   id: string;
   revision: string;

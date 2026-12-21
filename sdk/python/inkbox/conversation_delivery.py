@@ -157,8 +157,11 @@ def _tools(event: str, data: _Event) -> list[str]:
     return ["history", "attachment", "reply", "private_reply"]
 
 
-def _reply_error(arguments: _Event) -> dict[str, str] | None:
+def _task_error(name: str, arguments: _Event) -> dict[str, str] | None:
     """Report correctable errors without reflecting private arguments or reserving a final reply."""
+    if name == "task_read":
+        _require(arguments.keys() <= {"task_id", "cursor"})
+        return _string_error("cursor", arguments["cursor"]) if "cursor" in arguments else None
     if arguments.keys() - {"task_id", "state", "text"}:
         return {"error": "invalid_arguments", "reason": "extra_forbidden"}
     for field in ("state", "text"):
@@ -166,12 +169,18 @@ def _reply_error(arguments: _Event) -> dict[str, str] | None:
             return {"error": "invalid_arguments", "reason": "missing", "field": field}
     if arguments["state"] not in ("working", "input_required", "completed", "failed"):
         return {"error": "invalid_arguments", "reason": "literal_error", "field": "state"}
-    if not isinstance(arguments["text"], str):
-        return {"error": "invalid_arguments", "reason": "string_type", "field": "text"}
-    if not arguments["text"]:
-        return {"error": "invalid_arguments", "reason": "string_too_short", "field": "text"}
-    if not arguments["text"].strip():
-        return {"error": "invalid_arguments", "reason": "string_pattern_mismatch", "field": "text"}
+    return _string_error("text", arguments["text"])
+
+
+def _string_error(field: str, value: object) -> dict[str, str] | None:
+    if not isinstance(value, str):
+        return {"error": "invalid_arguments", "reason": "string_type", "field": field}
+    if not value:
+        return {"error": "invalid_arguments", "reason": "string_too_short", "field": field}
+    if field == "cursor" and len(value) > 128:
+        return {"error": "invalid_arguments", "reason": "string_too_long", "field": field}
+    if not value.strip():
+        return {"error": "invalid_arguments", "reason": "string_pattern_mismatch", "field": field}
     return None
 
 
@@ -219,15 +228,10 @@ async def run_isolated(
                  and _text(name) and name in allowed and isinstance(arguments, dict))
         if name in ("task_read", "task_reply"):
             _require(arguments.get("task_id") == bundle["conversation_id"])
-            if name == "task_reply":
-                error = _reply_error(arguments)
-                if error:
-                    seen.add(call_id)
-                    return error
-            else:
-                _require(arguments.keys() <= {"task_id", "cursor"})
-                if "cursor" in arguments:
-                    _require(_text(arguments["cursor"]) and len(arguments["cursor"]) <= 128)
+            error = _task_error(name, arguments)
+            if error:
+                seen.add(call_id)
+                return error
         elif name == "private_reply":
             _require(set(arguments) == {"source_message_id", "channel", "text"}
                      and _text(arguments["channel"]) and _text(arguments["text"])

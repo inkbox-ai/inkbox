@@ -86,6 +86,44 @@ impl IdentitiesResource {
         Ok(receipt.queued)
     }
 
+    /// Rebuild a queued hosted delivery using its current conversation access.
+    pub fn refresh_hosted_conversation(
+        &self,
+        handle: &str,
+        activation_id: &str,
+        source: crate::identities::HostedConversationSource<'_>,
+    ) -> Result<Value> {
+        use crate::identities::HostedConversationSource::{Event, TaskMessage};
+        let body = match source {
+            Event { event_id } if !event_id.trim().is_empty() => {
+                serde_json::json!({"activation_id": activation_id, "event_id": event_id})
+            }
+            TaskMessage {
+                task_id,
+                message_id,
+            } if !task_id.trim().is_empty() && !message_id.trim().is_empty() => {
+                serde_json::json!({
+                    "activation_id": activation_id, "task_id": task_id, "message_id": message_id,
+                })
+            }
+            _ => {
+                return Err(crate::InkboxError::InvalidArgument(
+                    "Expected nonblank delivery IDs".into(),
+                ))
+            }
+        };
+        if activation_id.trim().is_empty() {
+            return Err(crate::InkboxError::InvalidArgument(
+                "Expected a nonblank activation ID".into(),
+            ));
+        }
+        self.http.post(
+            &format!("/{}/hosting/conversation-context", path_segment(handle)),
+            Some(&body),
+            crate::http::NO_QUERY,
+        )
+    }
+
     pub fn get_hosting(&self, handle: &str) -> Result<crate::identities::HostingConfiguration> {
         Ok(serde_json::from_value(self.http.get(
             &format!("/{}/hosting", path_segment(handle)),

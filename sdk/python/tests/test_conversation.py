@@ -154,7 +154,7 @@ async def test_task_pages_and_retry_only_before_final_effect(state):
                     {"error": "temporarily_unavailable", "retryable": True},
                     {"error": "unknown", "retryable": True}])
     args = dict(task_id="task", state=state, text="Answer")
-    page = dict(task_id="task", cursor="page")
+    page = dict(task_id="task", cursor="😀" * 128)
 
     async def broker(_, name, arguments):
         if name == "mcp":
@@ -183,10 +183,20 @@ async def test_task_pages_and_retry_only_before_final_effect(state):
         assert (await first)["error"] == "invalid_arguments"
         with pytest.raises(InvalidConversation):
             await invoke("first", "task_reply", args)
-        for bad in (dict(page, task_id="other"), dict(page, offset=2), dict(page, cursor=""),
-                    dict(page, cursor=None), dict(page, cursor="x" * 129)):
+        for bad in (dict(page, task_id="other", cursor=None), dict(page, offset=2)):
             with pytest.raises(InvalidConversation):
                 await invoke("bad", "task_read", bad)
+        for reason, cursor in [
+            ("string_type", None), ("string_too_short", ""), ("string_pattern_mismatch", " \t\n"),
+            ("string_too_long", "x" * 129),
+        ]:
+            call_id = "cursor-" + reason
+            assert await invoke(call_id, "task_read", dict(page, cursor=cursor)) == {
+                "error": "invalid_arguments", "reason": reason, "field": "cursor",
+            }
+            with pytest.raises(InvalidConversation):
+                await invoke(call_id, "task_read", page)
+        assert await invoke("start", "task_read", {"task_id": "task"}) == {"task_id": "task"}
         assert await invoke("read", "task_read", page) == page
         assert (await invoke("second", "task_reply", args))["retryable"]
         assert (await invoke("third", "task_reply", args))["error"] == "unknown"

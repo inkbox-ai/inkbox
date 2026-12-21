@@ -38,20 +38,31 @@ function fields(args: Fields, names: string[]) {
 }
 
 // Report correctable errors without echoing private arguments or reserving a final reply.
-function replyError(args: Fields) {
+function taskError(name: string, args: Fields) {
+  if (name === "task_read") {
+    fields(args, ["task_id", "cursor"]);
+    if ("cursor" in args) return stringError("cursor", args.cursor);
+    return undefined;
+  }
   if (Object.keys(args).some((key) => !["task_id", "state", "text"].includes(key)))
     return { error: "invalid_arguments", reason: "extra_forbidden" };
   for (const field of ["state", "text"])
     if (!(field in args)) return { error: "invalid_arguments", reason: "missing", field };
   if (!["working", "input_required", "completed", "failed"].includes(args.state))
     return { error: "invalid_arguments", reason: "literal_error", field: "state" };
-  if (typeof args.text !== "string")
-    return { error: "invalid_arguments", reason: "string_type", field: "text" };
-  if (!args.text)
-    return { error: "invalid_arguments", reason: "string_too_short", field: "text" };
+  return stringError("text", args.text);
+}
+
+function stringError(field: "cursor" | "text", value: unknown) {
+  if (typeof value !== "string")
+    return { error: "invalid_arguments", reason: "string_type", field };
+  if (!value)
+    return { error: "invalid_arguments", reason: "string_too_short", field };
+  if (field === "cursor" && [...value].length > 128)
+    return { error: "invalid_arguments", reason: "string_too_long", field };
   // Match Python str.strip(), including the four ASCII information separators.
-  if (!/[^\p{White_Space}\u001c-\u001f]/u.test(args.text))
-    return { error: "invalid_arguments", reason: "string_pattern_mismatch", field: "text" };
+  if (!/[^\p{White_Space}\u001c-\u001f]/u.test(value))
+    return { error: "invalid_arguments", reason: "string_pattern_mismatch", field };
   return undefined;
 }
 
@@ -245,16 +256,10 @@ export async function runIsolatedConversation(envelope: Fields, binding: Convers
       name = "mcp";
     } else if (task) {
       requireValid(object(args) && args.task_id === taskId);
-      if (name === "task_read") {
-        fields(args, ["task_id", "cursor"]);
-        if ("cursor" in args)
-          requireValid(typeof args.cursor === "string" && args.cursor.trim() && [...args.cursor].length <= 128);
-      } else {
-        const error = replyError(args);
-        if (error) {
-          calls.add(callId);
-          return error;
-        }
+      const error = taskError(name, args);
+      if (error) {
+        calls.add(callId);
+        return error;
       }
     } else if (name === "private_reply") {
       fields(args, ["source_message_id", "channel", "text"]);
@@ -287,18 +292,22 @@ export async function runIsolatedConversation(envelope: Fields, binding: Convers
       requireValid(!(args.conversation_id && args.destination));
       if (name === "attachment")
         requireValid(args.channel === "email" && typeof args.message_id === "string");
-      if (name === "reply")
-        requireValid(
-          typeof args.text === "string" &&
-            (args.channel === "call"
-              ? callReplies.has(name) &&
-                args.text.trim() &&
-                typeof args.destination === "string" &&
-                args.destination.trim() &&
-                args.conversation_id == null &&
-                args.subject == null
-              : Boolean(args.destination || args.conversation_id)),
-        );
+      if (name === "reply") {
+        requireValid(typeof args.text === "string");
+        if (args.channel === "call") {
+          requireValid(
+            callReplies.has(name) &&
+              args.text.trim() &&
+              typeof args.destination === "string" &&
+              args.destination.trim() &&
+              args.conversation_id == null &&
+              args.subject == null,
+          );
+        } else if (args.destination != null || args.conversation_id != null) {
+          // Only the broker can resolve an omitted target from the grant.
+          requireValid(args.destination || args.conversation_id);
+        }
+      }
     }
     calls.add(callId);
     const final = name === "task_reply" && args.state !== "working";
