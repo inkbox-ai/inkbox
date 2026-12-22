@@ -75,4 +75,5 @@ fn external_tool_history_preserves_provenance_and_missing_payloads() {
     assert!(tool.started_at.is_none() && tool.observed_at.is_some());
     assert_eq!(tool.arguments_available, Some(false));
     assert_eq!(tool.result_available, Some(false));
+    assert!(tool.arguments.is_none());
 }

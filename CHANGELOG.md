@@ -1,13 +1,12 @@
 # Changelog
 
-## 0.7.62 (unreleased)
+## 0.7.63 (unreleased)
 
 ### Added
 
 - Python, TypeScript, Rust and the CLI let administrators review cross-channel contact links, confirm selected versions in batches and replace Slack account associations. Rust callers can use `..Default::default()` to omit the new `UpdateContactParams.slack_accounts` field.
 - Hosting updates can include reviewed MCP connection versions to detect changes before saving. The CLI accepts `--reviewed-mcp-versions` as a JSON object keyed by the selected server IDs. Execution history includes the finish time when available.
 - Python and TypeScript A2A replies accept an optional message ID for retries and an optional latest caller message ID to guard against superseded turns. Isolated turns can page task history and retry final replies after a confirmed pre-dispatch refusal.
-
 - Python and TypeScript integrations can use `inkbox.conversation_delivery` and `@inkbox/sdk/conversation` respectively to bind authenticated events to a conversation and prepare a scoped turn.
 - Python delivery handlers can use `ManagedInbox.lookup_receipt` to recognize a verified retry without changing queued messages.
 - Python, TypeScript, Rust and the CLI support a three-minute idle timeout, execution mode, MCP connection selection and recent execution history for hosted agents. Omitted settings remain unchanged.
@@ -24,6 +23,16 @@
 - Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
 - Review availability with the owner and compare selected events with the supported triggers before switching. New configurations default to persistent execution.
 - Rust callers constructing complete hosting update structs can use `..Default::default()` to omit the new fields.
+
+## 0.7.62
+
+### Added
+
+- Voice AI tool activity now includes `arguments`, the input the agent submitted to the tool, exactly as recorded, for both built-in and external MCP tools. It is usually an object but can be any JSON value, and is null when no input was recorded, or the input exceeded 64 KiB or was nested more than 32 levels deep. Python: `HostedAgentToolInvocation.arguments`; TypeScript: `HostedAgentToolInvocation.arguments` (`unknown`); Rust: `HostedAgentToolInvocation::arguments` (`Option<serde_json::Value>`). `inkbox phone tool-activity --json` includes it. Responses without the field read as null.
+
+### Compatibility
+
+- Rust: `HostedAgentToolInvocation` gains a public field, so struct literals of it must add `arguments`.
 
 ## 0.7.61
 

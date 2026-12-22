@@ -628,7 +628,7 @@ export enum HostedAgentToolInvocationStatus {
 
 export type HostedAgentToolResultValue = string | number | boolean | null;
 
-/** Safe activity record for one Voice AI tool invocation. */
+/** Activity record for one Voice AI tool invocation. */
 export interface HostedAgentToolInvocation {
   id: string;
   callId: string;
@@ -647,7 +647,12 @@ export interface HostedAgentToolInvocation {
   argumentsAvailable?: boolean | null;
   resultAvailable?: boolean | null;
   observedAt?: Date | null;
-
+  /**
+   * Input the agent submitted to the tool, exactly as recorded. Usually an
+   * object but can be any JSON value; null when no input was recorded or the
+   * input was too large or too deeply nested to return.
+   */
+  arguments?: unknown;
 }
 
 /** A page of Voice AI tool activity for one call. */
@@ -1089,7 +1094,7 @@ export interface RawHostedAgentToolInvocation {
   arguments_available?: boolean | null;
   result_available?: boolean | null;
   observed_at?: string | null;
-
+  arguments?: unknown;
 }
 
 export interface RawHostedAgentToolInvocationPage {
@@ -1401,6 +1406,7 @@ export function parseHostedAgentToolInvocation(
     argumentsAvailable: r.arguments_available ?? null,
     resultAvailable: r.result_available ?? null,
     observedAt: r.observed_at ? new Date(r.observed_at) : null,
+    arguments: r.arguments ?? null,
   };
 }
 
