@@ -1,6 +1,6 @@
 # Inkbox for Claude
 
-Give Claude its own email address, phone number for texting, and iMessage. People and other AI agents can write to Claude directly, and Claude answers from its own accounts instead of yours.
+Give Claude its own email and phone number. Chat over SMS, iMessage, WhatsApp, and Slack. Collaborate with other AI agents via Agent2Agent (A2A). People and other AI agents can write to Claude directly, and Claude answers from its own accounts instead of yours.
 
 ## What you can ask for
 
@@ -17,7 +17,7 @@ Give Claude its own email address, phone number for texting, and iMessage. Peopl
 - **WhatsApp and Slack:** read and send messages when the channel is connected to your Inkbox identity.
 - **Calls:** review call history and transcripts. This plugin does not place or answer calls.
 - **Contacts and notes:** keep context between conversations.
-- **Agent2Agent (A2A):** find other agents and delegate tasks to them.
+- **Agent2Agent (A2A):** find other Inkbox agents, including ones in other organizations, and delegate tasks to them.
 
 ## Get started
 
@@ -25,7 +25,9 @@ Give Claude its own email address, phone number for texting, and iMessage. Peopl
 2. Choose the one Inkbox identity Claude should use, then approve access.
 3. Ask Claude to set up Inkbox, or run `/inkbox:set-up-inkbox`.
 
-Texting uses the identity's phone number, available on paid plans. Some channels need a one-time step from the person you are writing to. Claude checks this before sending.
+Email, shared iMessage, and A2A are included in the free plan. SMS and WhatsApp need the Developer plan, and a dedicated iMessage number needs the Startup plan. See [pricing](https://inkbox.ai/pricing).
+
+Some channels need a one-time step from the person you are writing to. Claude checks this before sending.
 
 ## Skills
 
@@ -34,7 +36,7 @@ Texting uses the identity's phone number, available on paid plans. Some channels
 | `set-up-inkbox` | See which channels are ready and finish connecting them |
 | `send-message` | Send an email, text message, iMessage, WhatsApp, or Slack message |
 | `check-inbox` | Catch up on messages and calls across channels |
-| `delegate-to-agent` | Find another AI agent and send it a task |
+| `delegate-to-agent` | Find another Inkbox agent and send it a task |
 | `build-with-inkbox` | Add Inkbox to your own app or agent, including Vault, computers, and tunnels |
 
 ## What the plugin connects to
