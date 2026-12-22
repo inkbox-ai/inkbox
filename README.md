@@ -70,18 +70,37 @@ optional notices. See the [Companion mode guide](https://inkbox.ai/docs/capabili
 - [Rust: `client.companion().load_initialization`](./sdk/rust/README.md#companion-mode)
 - [CLI: `inkbox identity companion`](./cli/README.md#companion-mode)
 
-## Cursor plugin
+## Cursor plugin and Grok Bot
+
+Give your agent its own email address, phone number and iMessage. Send and
+receive email, SMS, iMessage, WhatsApp and Slack messages, make phone calls with
+Voice AI, and hand off tasks to other agents (A2A). Sign in with your browser, no
+API key needed.
 
 Inkbox is available in the
-[Cursor Marketplace](https://cursor.com/marketplace/inkbox). The plugin is an
-MCP-only package that connects to `https://inkbox.ai/mcp/cursor` and gives
-Cursor an Inkbox identity for email, SMS, iMessage, WhatsApp, Slack, voice
-calls, contacts, notes, and agent-to-agent tasks.
+[Cursor Marketplace](https://cursor.com/marketplace/inkbox) and in Grok Bot.
+Add it to Grok Bot with the
+[one-click install link](https://cursor.com/grok-bot/link/v1/plugin/add?id=57102943).
+The plugin connects to `https://inkbox.ai/mcp/cursor` and includes skills for
+setup, sending messages, checking the agent inbox, placing voice calls,
+delegating tasks to other agents, and connecting incoming messages to a Grok Bot
+routine.
 
-Install **Inkbox** from Cursor's **Customize** view, enable the Inkbox MCP
-server, and select **Connect** to authorize an organization and identity in the
-browser. No API key, client secret, local process, or bundled Cursor skills are
-required.
+Install **Inkbox** from Cursor's **Customize** view, or add it in Grok Bot.
+Enable the Inkbox MCP server if prompted, and select **Connect** to authorize an
+organization and identity in the browser. No API key, client secret, or local
+process is required.
+
+The Free plan includes agent email, a shared iMessage line with a one-time
+allowance of call minutes, and A2A. Dedicated phone numbers, SMS, and WhatsApp
+need the Developer plan; a dedicated iMessage number, which can message people
+first and run group chats, needs the Startup plan. See
+[pricing](https://inkbox.ai/pricing).
+
+Connecting Inkbox does not start automatic replies. To have Grok Bot answer
+incoming messages, ask it to set up automatic replies after connecting; the
+`auto-reply-routine` skill connects Inkbox to a webhook-triggered Grok Bot
+routine.
 
 ---
 
