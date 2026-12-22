@@ -497,3 +497,52 @@ test.each(["input_required", "completed", "failed"])(
     });
   },
 );
+
+test.each([
+  ["message.bounced", "email"],
+  ["message.failed", "email"],
+  ["text.delivery_failed", "sms"],
+  ["slack.message_send_failed", "slack"],
+  ["whatsapp.delivery_failed", "whatsapp"],
+  ["imessage.delivered", "imessage"],
+  ["imessage.delivery_failed", "imessage"],
+  ["imessage.reaction_received", "imessage"],
+])("%s accepts only isolated feedback about the original message", async (event_type, channel) => {
+  const { id, hosted_delivery } = fixture();
+  const bundle = hosted_delivery.conversation;
+  Object.assign(bundle, { channel, live_ids: ["live"] });
+  const feedback = { message_id: "live", conversation_id: bundle.conversation_id };
+  if (event_type === "imessage.reaction_received")
+    Object.assign(feedback, { reaction_id: "react", reactor: "Alex", reaction: "custom", custom_emoji: "🌱" });
+  else if (channel !== "slack")
+    Object.assign(feedback, { peer: "Alex", text: "🌱".repeat(4096) });
+  const event = { id, event_type, data: { feedback }, hosted_delivery };
+  let calls = 0;
+  const fail = async () => { calls++; };
+  for (const bad of [
+    { ...event, event_type: "computer.failed" },
+    { ...event, companion: {} },
+    { ...event, data: { feedback, sender: "provider" } },
+    ...[
+      { message_id: "other" }, { conversation_id: "other" }, { text: "x".repeat(4097) },
+      { peer: 1 }, { raw: "provider body" }, { reactor: "" },
+    ].map(patch => ({ ...event, data: { feedback: { ...feedback, ...patch } } })),
+    ...[{ channel: "call" }, { live_ids: ["other", "live"] }].map(patch => ({
+      ...event, hosted_delivery: { ...hosted_delivery, conversation: { ...bundle, ...patch } },
+    })),
+  ]) await assert.rejects(runIsolated(bad, { ...binding, broker: fail, run_turn: fail }));
+  assert.equal(calls, 0);
+  assert.throws(() => preparePersistentConversation({
+    ...event, hosted_delivery: { ...hosted_delivery, conversation: { ...bundle, mode: "persistent" } },
+  }, binding.identity_id, binding.activation_id));
+  await runIsolated(event, {
+    ...binding,
+    async broker() { return { tools: [{ name: "history" }, { name: "task_reply" }] }; },
+    async run_turn(request) {
+      calls++;
+      assert.deepEqual(request.live, { id, event_type, data: { feedback } });
+      assert.deepEqual(request.tools, ["history"]);
+    },
+  });
+  assert.equal(calls, 1);
+});

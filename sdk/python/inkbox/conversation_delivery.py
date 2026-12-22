@@ -48,6 +48,10 @@ def bind_delivery(
              and bundle["mode"] == mode and bundle["identity_id"] == identity_id
              and _text(envelope.get("event_type")) and isinstance(envelope.get("data"), dict)
              and bundle["live_ids"])
+    if envelope["event_type"] in _FEEDBACK:
+        _require(envelope.get("companion") is None)
+        _check_feedback(envelope["event_type"], envelope["data"], bundle)
+        return bundle
     _check_source(envelope["event_type"], envelope["data"], bundle)
     if envelope.get("companion") is not None:
         _check_companion(envelope, bundle)
@@ -116,6 +120,12 @@ def background(prepared: PreparedConversation) -> str:
 
 
 _TASKS = {"a2a.task.created", "a2a.task.message"}
+_FEEDBACK = {
+    "message.bounced": "email", "message.failed": "email", "text.delivery_failed": "sms",
+    "imessage.delivered": "imessage", "imessage.delivery_failed": "imessage",
+    "imessage.reaction_received": "imessage", "slack.message_send_failed": "slack",
+    "whatsapp.delivery_failed": "whatsapp",
+}
 _CHANNELS = {
     "message.received": "email", "text.received": "sms",
     "imessage.received": "imessage",
@@ -124,6 +134,22 @@ _CHANNELS = {
     "slack.channel_message_received": "slack", "slack.mention_received": "slack",
     "slack.thread_reply_received": "slack",
 }
+
+
+def _check_feedback(event: str, data: _Event, bundle: ConversationBundle) -> None:
+    # Feedback refers to the original message. Provider records are never senders.
+    item = data.get("feedback")
+    _require(bundle["mode"] == "ephemeral" and bundle["channel"] == _FEEDBACK[event]
+             and set(data) == {"feedback"} and isinstance(item, dict)
+             and bundle["live_ids"] == [item.get("message_id")]
+             and bundle["conversation_id"] == item.get("conversation_id"))
+    allowed = {"message_id", "conversation_id", "peer", "text"}
+    if event == "imessage.reaction_received":
+        required = {"reaction_id", "reactor", "reaction"}
+        _require(all(_text(item.get(key)) for key in required))
+        allowed.update(required, {"custom_emoji"})
+    _require(item.keys() <= allowed and all(_text(item[key]) for key in ("peer", "custom_emoji") if key in item)
+             and ("text" not in item or isinstance(item["text"], str) and len(item["text"]) <= 4096))
 
 
 def _check_source(event: str, data: _Event, bundle: ConversationBundle) -> None:

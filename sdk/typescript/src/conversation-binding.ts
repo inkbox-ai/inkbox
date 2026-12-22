@@ -81,7 +81,19 @@ function unstartedReply(result: unknown): boolean {
   );
 }
 
+const feedbackChannels = new Map([
+  ["message.bounced", "email"],
+  ["message.failed", "email"],
+  ["text.delivery_failed", "sms"],
+  ["imessage.delivered", "imessage"],
+  ["imessage.delivery_failed", "imessage"],
+  ["imessage.reaction_received", "imessage"],
+  ["slack.message_send_failed", "slack"],
+  ["whatsapp.delivery_failed", "whatsapp"],
+]);
+
 const channels = new Map([
+  ...feedbackChannels,
   ["message.received", "email"],
   ["text.received", "sms"],
   ["imessage.received", "imessage"],
@@ -147,11 +159,29 @@ function prepare(
         data.sender.organization_id === data.caller.organization_id,
     );
   }
-  if (b.channel === "slack") requireValid(b.live_ids.includes(data.message_id));
+  const feedback = feedbackChannels.has(type);
+  if (feedback) {
+    // Feedback refers to the original message. Provider records are never senders.
+    const item = data.feedback;
+    const reaction = type === "imessage.reaction_received";
+    const required = reaction ? ["reaction_id", "reactor", "reaction"] : [];
+    fields(data, ["feedback"]);
+    fields(item, ["message_id", "conversation_id", "peer", "text", ...required,
+      ...(reaction ? ["custom_emoji"] : [])]);
+    requireValid(
+      isolated && event.companion == null &&
+      b.live_ids.length === 1 && b.live_ids[0] === item.message_id &&
+      b.conversation_id === item.conversation_id &&
+      required.every(key => typeof item[key] === "string" && item[key].trim()) &&
+      ["peer", "custom_emoji"].every(key => !(key in item) || (typeof item[key] === "string" && item[key].trim())) &&
+      (!("text" in item) || (typeof item.text === "string" && [...item.text].length <= 4096)),
+    );
+  }
+  if (!feedback && b.channel === "slack") requireValid(b.live_ids.includes(data.message_id));
   if (b.channel === "call")
     requireValid(data.call?.id === b.conversation_id && b.live_ids.includes(data.call.id));
   const record = type === "text.received" ? data.text_message : data.message;
-  if (["sms", "imessage", "whatsapp", "email"].includes(b.channel)) {
+  if (!feedback && ["sms", "imessage", "whatsapp", "email"].includes(b.channel)) {
     requireValid(
       (b.channel === "email" ? record?.thread_id : record?.conversation_id) === b.conversation_id,
     );

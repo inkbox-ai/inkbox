@@ -204,3 +204,53 @@ async def test_task_pages_and_retry_only_before_final_effect(state):
             await invoke("fourth", "task_reply", args)
 
     await run_isolated(payload, run_turn=run, broker=broker, **binding)
+
+
+@pytest.mark.parametrize("event,channel", [
+    ("message.bounced", "email"), ("message.failed", "email"),
+    ("text.delivery_failed", "sms"), ("slack.message_send_failed", "slack"),
+    ("whatsapp.delivery_failed", "whatsapp"), ("imessage.delivered", "imessage"),
+    ("imessage.delivery_failed", "imessage"), ("imessage.reaction_received", "imessage"),
+])
+async def test_isolated_feedback_matches_only_the_original_message(event, channel):
+    from unittest.mock import AsyncMock
+
+    from inkbox.conversation_delivery import InvalidConversation, bind_delivery, run_isolated
+
+    trigger = "evt_" + "f" * 64
+    bundle = dict(BASE, trigger_id=trigger, channel=channel, execution_id=str(uuid4()), live_ids=["live"])
+    feedback = dict(message_id="live", conversation_id=bundle["conversation_id"])
+    if event == "imessage.reaction_received":
+        feedback.update(reaction_id="react", reactor="Alex", reaction="custom", custom_emoji="🌱")
+    elif channel != "slack":
+        feedback.update(peer="Alex", text="🌱" * 4096)
+    metadata = dict(version=1, activation_id=bundle["activation_id"], event_id=trigger,
+                    starts_agent=True, conversation=bundle)
+    payload = dict(id=trigger, event_type=event, data=dict(feedback=feedback), hosted_delivery=metadata)
+    binding = {key: bundle[key] for key in ("activation_id", "identity_id", "organization_id", "execution_id", "scope_revision")}
+    broker = AsyncMock(return_value={"tools": [{"name": "history"}, {"name": "task_reply"}]})
+    run = AsyncMock()
+    for bad in (
+        dict(payload, event_type="computer.failed"),
+        dict(payload, companion={}),
+        dict(payload, data=dict(feedback=feedback, sender="provider")),
+        *(dict(payload, data=dict(feedback={**feedback, **patch})) for patch in (
+            {"message_id": "other"}, {"conversation_id": "other"}, {"text": "x" * 4097},
+            {"peer": 1}, {"raw": "provider body"}, {"reactor": ""},
+        )),
+        *(dict(payload, hosted_delivery=dict(metadata, conversation={**bundle, **patch})) for patch in (
+            {"channel": "call"}, {"live_ids": ["other", "live"]},
+        )),
+    ):
+        with pytest.raises(InvalidConversation):
+            await run_isolated(bad, run_turn=run, broker=broker, **binding)
+    with pytest.raises(InvalidConversation):
+        bind_delivery(dict(payload, hosted_delivery=dict(metadata, conversation=dict(bundle, mode="persistent"))),
+                      mode="persistent", identity_id=bundle["identity_id"], activation_id=bundle["activation_id"])
+    broker.assert_not_awaited()
+    run.assert_not_awaited()
+    await run_isolated(payload, run_turn=run, broker=broker, **binding)
+    request, _ = run.await_args.args
+    assert request["live"] == dict(id=trigger, event_type=event, data=dict(feedback=feedback))
+    assert request["tools"] == ["history"]
+    broker.assert_awaited_once()
