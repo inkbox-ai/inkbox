@@ -59,9 +59,9 @@ optional notices. See the [Companion mode guide](https://inkbox.ai/docs/capabili
 ## Cursor plugin and Grok Bot
 
 Give your agent its own email address, phone number and iMessage. Send and
-receive email, SMS, iMessage, WhatsApp and Slack messages, place phone calls,
-and hand off tasks to other agents (A2A). Sign in with your browser, no API key
-needed.
+receive email, SMS, iMessage, WhatsApp and Slack messages, make phone calls with
+Voice AI, and hand off tasks to other agents (A2A). Sign in with your browser, no
+API key needed.
 
 Inkbox is available in the
 [Cursor Marketplace](https://cursor.com/marketplace/inkbox) and in Grok Bot.

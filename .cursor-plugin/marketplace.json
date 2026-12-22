@@ -5,13 +5,13 @@
     "email": "hello@inkbox.ai"
   },
   "metadata": {
-    "description": "Give your agent its own email address, phone number and iMessage. Send and receive email, SMS, iMessage, WhatsApp and Slack messages, place phone calls, and hand off tasks to other agents (A2A). Sign in with your browser, no API key needed."
+    "description": "Give your agent its own email address, phone number and iMessage. Send and receive email, SMS, iMessage, WhatsApp and Slack messages, make phone calls with Voice AI, and hand off tasks to other agents (A2A). Sign in with your browser, no API key needed."
   },
   "plugins": [
     {
       "name": "inkbox",
       "source": ".",
-      "description": "Give your agent its own email address, phone number and iMessage. Send and receive email, SMS, iMessage, WhatsApp and Slack messages, place phone calls, and hand off tasks to other agents (A2A). Sign in with your browser, no API key needed."
+      "description": "Give your agent its own email address, phone number and iMessage. Send and receive email, SMS, iMessage, WhatsApp and Slack messages, make phone calls with Voice AI, and hand off tasks to other agents (A2A). Sign in with your browser, no API key needed."
     }
   ]
 }
