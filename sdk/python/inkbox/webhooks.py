@@ -1037,6 +1037,7 @@ class WhatsAppWebhookMention(TypedDict):
     text: str | None
     phone_number: str | None
     is_agent: bool
+    username: NotRequired[str | None]
 
 
 class WhatsAppWebhookMessage(TypedDict):
@@ -1075,6 +1076,7 @@ class WhatsAppWebhookMessage(TypedDict):
     is_group: NotRequired[bool]
     group_name: NotRequired[str | None]
     unresolved_participant_count: NotRequired[int]
+    sender_username: NotRequired[str | None]
 
 
 class WhatsAppWebhookReaction(TypedDict):
@@ -1094,6 +1096,7 @@ class WhatsAppWebhookReaction(TypedDict):
     created_at: str
     updated_at: str
     removed_at: str | None
+    remote_username: NotRequired[str | None]
 
 
 class WhatsAppWebhookData(TypedDict):

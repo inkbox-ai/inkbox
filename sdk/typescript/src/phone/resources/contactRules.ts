@@ -38,6 +38,7 @@ export interface ListPhoneContactRulesOptions {
 export interface CreatePhoneContactRuleOptions {
   direction?: RuleDirection;
   action: PhoneRuleAction;
+  /** E.164 phone number, or a WhatsApp username when `matchType` is `WHATSAPP_USERNAME`. */
   matchTarget: string;
   matchType?: PhoneRuleMatchType;
 }

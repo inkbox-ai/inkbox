@@ -385,6 +385,13 @@ pub struct Contact {
         deserialize_with = "null_as_default"
     )]
     pub slack_accounts: Vec<ContactSlackAccount>,
+    /// WhatsApp usernames linked to this contact, without the `@`. Read-only.
+    #[serde(
+        default,
+        skip_serializing_if = "Vec::is_empty",
+        deserialize_with = "null_as_default"
+    )]
+    pub whatsapp_usernames: Vec<String>,
     #[serde(default, deserialize_with = "null_as_default")]
     pub access: Vec<ContactAccess>,
     #[serde(default)]

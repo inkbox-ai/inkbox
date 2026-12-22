@@ -106,6 +106,10 @@ impl PhoneIdentityContactRulesResource {
     ///
     /// Returns [`crate::error::InkboxError::DuplicateContactRule`] on 409 when a
     /// non-deleted rule with the same `(match_type, match_target)` already exists.
+    ///
+    /// `match_target` is an E.164 phone number, or a WhatsApp username when
+    /// `match_type` is [`PhoneRuleMatchType::WhatsappUsername`]. Username rules
+    /// apply to WhatsApp only.
     pub fn create(
         &self,
         agent_handle: &str,
@@ -150,7 +154,7 @@ impl PhoneIdentityContactRulesResource {
     /// # Arguments
     /// * `agent_identity_id` - Narrow to a single agent identity by id.
     /// * `action` - Filter by `allow` or `block`.
-    /// * `match_type` - Filter by `exact_number`.
+    /// * `match_type` - Filter by `exact_number` or `whatsapp_username`.
     /// * `limit` / `offset` - Pagination controls.
     pub fn list_all(
         &self,

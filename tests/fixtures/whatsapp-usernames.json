@@ -1,0 +1,258 @@
+{
+  "agent_handle": "example-agent",
+  "message": {
+    "id": "30000000-0000-4000-8000-000000000011",
+    "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+    "conversation_id": "20000000-0000-4000-8000-000000000002",
+    "direction": "inbound",
+    "local_number": "+15555550100",
+    "remote_number": null,
+    "sender_number": null,
+    "participants": [
+      "+15555550101",
+      "+15555550102"
+    ],
+    "content": "@garden.friend can you water the plants?",
+    "media": [],
+    "status": "received",
+    "delivery_state": null,
+    "recipients": [],
+    "is_read": false,
+    "is_blocked": false,
+    "error_code": null,
+    "error_detail": null,
+    "source_at": null,
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:00:00Z",
+    "sent_at": null,
+    "delivered_at": null,
+    "failed_at": null,
+    "status_observed_at": "2026-10-01T12:00:00Z",
+    "status_refresh_pending": false,
+    "reply_to_message_id": null,
+    "thread_id": null,
+    "thread_root_message_id": null,
+    "reactions": [
+      {
+        "id": "55555555-5555-4555-8555-555555555511",
+        "target_message_id": "30000000-0000-4000-8000-000000000011",
+        "conversation_id": "20000000-0000-4000-8000-000000000002",
+        "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+        "direction": "inbound",
+        "remote_number": null,
+        "reaction": "like",
+        "custom_emoji": null,
+        "emoji": "👍",
+        "status": "applied",
+        "revision": 1,
+        "created_at": "2026-10-01T12:00:00Z",
+        "updated_at": "2026-10-01T12:00:00Z",
+        "removed_at": null,
+        "remote_username": "garden.friend"
+      }
+    ],
+    "is_group": true,
+    "group_name": "Project garden",
+    "unresolved_participant_count": 2,
+    "sender_username": "oak_tree",
+    "mentions": [
+      {
+        "text": "@garden.friend",
+        "phone_number": null,
+        "is_agent": false,
+        "username": "garden.friend"
+      },
+      {
+        "text": "@+15555550101",
+        "phone_number": "+15555550101",
+        "is_agent": false,
+        "username": null
+      }
+    ],
+    "agent_mentioned": false
+  },
+  "conversation": {
+    "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+    "local_number": "+15555550100",
+    "remote_number": null,
+    "participants": [
+      "+15555550101",
+      "+15555550102"
+    ],
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:00:00Z",
+    "id": "20000000-0000-4000-8000-000000000002",
+    "is_group": true,
+    "group_name": "Project garden",
+    "unresolved_participant_count": 2,
+    "members": [
+      {
+        "phone_number": "+15555550101",
+        "username": null
+      },
+      {
+        "phone_number": null,
+        "username": "oak_tree"
+      },
+      {
+        "phone_number": "+15555550102",
+        "username": "garden.friend"
+      },
+      {
+        "phone_number": null,
+        "username": null
+      }
+    ]
+  },
+  "summary": {
+    "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+    "local_number": "+15555550100",
+    "remote_number": null,
+    "participants": [
+      "+15555550101",
+      "+15555550102"
+    ],
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:00:00Z",
+    "id": "20000000-0000-4000-8000-000000000002",
+    "latest_text": "@garden.friend can you water the plants?",
+    "latest_message_at": "2026-10-01T12:00:00Z",
+    "latest_direction": "inbound",
+    "latest_has_media": false,
+    "unread_count": 2,
+    "total_count": 3,
+    "is_group": true,
+    "group_name": "Project garden",
+    "unresolved_participant_count": 2,
+    "members": [
+      {
+        "phone_number": "+15555550101",
+        "username": null
+      },
+      {
+        "phone_number": null,
+        "username": "oak_tree"
+      },
+      {
+        "phone_number": "+15555550102",
+        "username": "garden.friend"
+      },
+      {
+        "phone_number": null,
+        "username": null
+      }
+    ]
+  },
+  "reaction": {
+    "id": "55555555-5555-4555-8555-555555555511",
+    "target_message_id": "30000000-0000-4000-8000-000000000011",
+    "conversation_id": "20000000-0000-4000-8000-000000000002",
+    "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+    "direction": "inbound",
+    "remote_number": null,
+    "reaction": "like",
+    "custom_emoji": null,
+    "emoji": "👍",
+    "status": "applied",
+    "revision": 1,
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:00:00Z",
+    "removed_at": null,
+    "remote_username": "garden.friend"
+  },
+  "contact": {
+    "id": "33333333-3333-4333-8333-333333333311",
+    "preferred_name": null,
+    "given_name": null,
+    "family_name": null,
+    "company_name": null,
+    "job_title": null,
+    "notes": null,
+    "emails": [],
+    "phones": [],
+    "whatsapp_usernames": [
+      "oak_tree"
+    ],
+    "creation_source": "communication",
+    "review_status": "unreviewed",
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:00:00Z"
+  },
+  "create_rule": {
+    "action": "block",
+    "match_type": "whatsapp_username",
+    "match_target": "@Oak_Tree"
+  },
+  "rule": {
+    "id": "66666666-6666-4666-8666-666666666611",
+    "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+    "action": "block",
+    "match_type": "whatsapp_username",
+    "match_target": "oak_tree",
+    "status": "active",
+    "direction": "both",
+    "contact": null,
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:00:00Z"
+  },
+  "rules": [
+    {
+      "id": "66666666-6666-4666-8666-666666666612",
+      "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+      "action": "allow",
+      "match_type": "exact_number",
+      "match_target": "+15555550101",
+      "status": "active",
+      "direction": "both",
+      "contact": null,
+      "created_at": "2026-10-01T12:00:00Z",
+      "updated_at": "2026-10-01T12:00:00Z"
+    },
+    {
+      "id": "66666666-6666-4666-8666-666666666611",
+      "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+      "action": "block",
+      "match_type": "whatsapp_username",
+      "match_target": "oak_tree",
+      "status": "active",
+      "direction": "both",
+      "contact": null,
+      "created_at": "2026-10-01T12:00:00Z",
+      "updated_at": "2026-10-01T12:00:00Z"
+    },
+    {
+      "id": "66666666-6666-4666-8666-666666666613",
+      "agent_identity_id": "10000000-0000-4000-8000-000000000001",
+      "action": "block",
+      "match_type": "future_match",
+      "match_target": "example",
+      "status": "active",
+      "direction": "both",
+      "contact": null,
+      "created_at": "2026-10-01T12:00:00Z",
+      "updated_at": "2026-10-01T12:00:00Z"
+    }
+  ],
+  "legacy_rule": {
+    "id": "66666666-6666-4666-8666-666666666614",
+    "action": "block",
+    "match_type": "whatsapp_username",
+    "match_target": "oak_tree",
+    "status": "active",
+    "direction": "both",
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:00:00Z",
+    "phone_number_id": "77777777-7777-4777-8777-777777777711"
+  },
+  "legacy_future_rule": {
+    "id": "66666666-6666-4666-8666-666666666615",
+    "action": "block",
+    "match_type": "future_match",
+    "match_target": "example",
+    "status": "active",
+    "direction": "both",
+    "created_at": "2026-10-01T12:00:00Z",
+    "updated_at": "2026-10-01T12:00:00Z",
+    "phone_number_id": "77777777-7777-4777-8777-777777777711"
+  }
+}

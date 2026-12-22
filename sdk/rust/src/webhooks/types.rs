@@ -1379,6 +1379,9 @@ pub struct WhatsAppWebhookMessage {
     pub group_name: Option<String>,
     #[serde(default)]
     pub unresolved_participant_count: u64,
+    /// WhatsApp username of the author when the message was sent, without the `@`.
+    #[serde(default)]
+    pub sender_username: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -1457,6 +1460,8 @@ pub struct MessageTranscriptionFinishedWebhookData {
     pub source: TranscriptionFinishedSource,
 }
 
+// The message variants stay inline so existing matches and field types keep compiling.
+#[allow(clippy::large_enum_variant)]
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "channel")]
 #[non_exhaustive]

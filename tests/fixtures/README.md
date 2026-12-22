@@ -30,3 +30,8 @@ ordinary phone-number compatibility and the structured outbound rejection.
 `slack_task_streams.json` pins task-stream creation, updates, closure, and read-only
 operation recovery by key across all four clients, including empty final chunks,
 plan presentation, and failed or uncertain operation responses.
+
+`whatsapp-usernames.json` covers WhatsApp usernames across Python, TypeScript, Rust,
+and the CLI: a group message from a sender without a visible number, mention and
+reaction usernames, group members, a contact's usernames, and phone contact rules
+that match a username, including a match type the clients do not know.

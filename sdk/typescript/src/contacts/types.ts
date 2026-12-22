@@ -92,6 +92,8 @@ export interface Contact {
   addresses: ContactAddress[];
   customFields: ContactCustomField[];
   slackAccounts?: ContactSlackAccount[];
+  /** WhatsApp usernames linked to this contact, without the `@`. Read-only. */
+  whatsappUsernames?: string[];
   access: ContactAccess[];
   creationSource: ContactCreationSource;
   reviewStatus: ContactReviewStatus;
@@ -226,6 +228,7 @@ export interface RawContact {
   addresses: RawContactAddress[] | null;
   custom_fields: RawContactCustomField[] | null;
   slack_accounts?: { workspace_id: string; user_id: string; workspace_name?: string | null }[] | null;
+  whatsapp_usernames?: string[] | null;
   access: RawContactAccess[] | null;
   creation_source?: ContactCreationSource;
   review_status?: ContactReviewStatus;
@@ -358,6 +361,7 @@ export function parseContact(r: RawContact): Contact {
       userId: account.user_id,
       workspaceName: account.workspace_name ?? null,
     })),
+    whatsappUsernames: [...(r.whatsapp_usernames ?? [])],
     access: (r.access ?? []).map(parseContactAccess),
     creationSource: r.creation_source ?? "backfill",
     reviewStatus: r.review_status ?? "confirmed",
