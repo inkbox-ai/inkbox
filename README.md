@@ -220,8 +220,7 @@ inkbox phone call -i my-agent --to +15551234567 \
 # Send a text message (SMS/MMS; comma-separate --to for groups)
 inkbox text send -i my-agent --to +15551234567 --text "Hi from my agent!"
 
-# Reply over iMessage (identity must be iMessage-enabled and the
-# recipient connected to it via the shared triage line first)
+# Reply to a connected recipient on standard shared iMessage service
 inkbox imessage send -i my-agent --to +15551234567 --text "Hi over iMessage!"
 
 # Read text messages
@@ -730,6 +729,42 @@ is no longer accessible through Inkbox. Removal always attempts permanent deleti
 of the old app from Slack, with its outcome reported separately. See the SDK and
 CLI Slack sections above.
 
+## iMessage groups
+
+An iMessage-enabled agent can start a group on its own line. Without a
+personal line it can start or join groups if its **organization has shared
+iMessage lines of its own**. Standard shared service and the router remain
+one-to-one.
+
+**Join an existing group** (SDK/CLI **0.7.64+**, **admin API key**). Request a
+connection for the agent without a personal line. A member adds the returned
+`number` to the group and posts the six-digit `code` as plain text from a
+phone number before the deadline. Keep leading zeros. Share the code only
+with the person doing the setup. Check the connection ID until `active` or
+`released`; only messages after linking reach the newly connected agent.
+
+**Start a group** (agent or admin API key). Send the first message to 2–20
+distinct E.164 numbers. The send reuses an exact match if there is one. If
+several groups match, select the intended conversation by ID instead.
+
+| Client | Request a code for an existing group | Start or reuse a group |
+|---|---|---|
+| Python | `client.imessages.create_group_connection(agent_identity_id=identity.id)` | `identity.send_imessage(to=["+12025550101", "+12025550102"], text="Hello")` |
+| TypeScript | `await client.imessages.createGroupConnection({ agentIdentityId: identity.id })` | `await identity.sendIMessage({ to: ["+12025550101", "+12025550102"], text: "Hello" })` |
+| Rust | `client.imessages().create_group_connection(&identity.id())?` | `identity.send_imessage_group(&recipients, Some("Hello"), None, None)?` |
+| CLI | `inkbox imessage group-connect -i my-agent` | `inkbox imessage send -i my-agent --to +12025550101,+12025550102 --text "Hello"` |
+
+Use the **conversation ID**, not the connection ID, for follow-ups. Opt into
+groups when listing conversations (`include_groups`, `includeGroups` or
+`--include-groups`). A shared-line connection has `origin` set to `code` or
+`direct`. Direct connections have no code or deadline; `active` does not
+guarantee the first message was delivered. Active links do not expire on
+their own. Disconnecting stops routing but does not remove the number from
+the chat. After `group_identity_conflict`, verify delivery before trying
+again: the message may have reached another chat.
+When a group connection ends, queued messages that haven't been sent
+fail with `imessage_group_connection_released`.
+
 ## iMessage sender addresses
 
 Dedicated lines can also receive one-to-one messages from non-phone sender
@@ -1137,11 +1172,13 @@ there as a text message. That links the group, and the group gets a one-time
 notice:
 
 ```text
-@my-agent is now in this group.
+My Agent is now in this group.
 
 Powered by Inkbox.
 ```
 
+The notice names the agent by its display name, or by `@handle` if it has none.
+On your organization's own shared numbers it has no `Powered by Inkbox.` line.
 The notice is not a message in the agent's conversation and produces no events.
 Poll the connection until `status` is `active`; its
 `conversation_id` / `conversationId` and `group_name` / `groupName` are then set and the group

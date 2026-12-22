@@ -552,7 +552,68 @@ inkbox.texts.update(phone.id, "text-uuid", status="deleted")
 
 ## iMessage
 
-iMessage can use the shared service or an organization-owned personal line. On shared service, recipients ask the triage number to connect them to `@agent_handle`; the shared local number is never exposed. Shared service requires the recipient to message first. A personal line may start a conversation, subject to consent, contact-rule, and rate-limit checks.
+On standard shared iMessage service, a recipient connects first through the
+router. A personal line can initiate one-to-one conversations, subject to
+consent, contact rules and rate limits.
+
+### iMessage groups
+
+**Start a group** with an agent or admin API key. The agent uses its
+personal line or, without one, a shared line belonging to its organization.
+Standard shared lines remain one-to-one. Pass 2–20 distinct E.164 numbers
+and the first message. An exact match reuses the group; if several match,
+choose the conversation ID explicitly.
+
+```python
+identity = inkbox.get_identity("my-agent")
+first = identity.send_imessage(to=["+12025550101", "+12025550102"], text="Hello")
+identity.send_imessage(conversation_id=first.conversation_id, text="Are you free Friday?")
+```
+
+**Link an existing group** (SDK **0.7.64+**). Use an **admin API key** for
+all five management methods, including reads. Choose an iMessage-enabled
+agent without a personal line in an organization with its own shared lines.
+A member adds the returned number to the group and posts the six-digit code
+there as plain text from their phone number before the deadline. Preserve
+leading zeros. Inkbox must be able to verify when the code was sent. If the
+request is still pending before the deadline, ask the member to post it again.
+
+Requesting again returns the same pending offer only if the agent still has
+iMessage enabled and no dedicated line. The same conditions apply to number
+changes. If the agent now has its own line, both requests return
+`409 imessage_identity_has_dedicated_line`.
+
+```python
+identity = inkbox.get_identity("my-agent")
+offer = inkbox.imessages.create_group_connection(agent_identity_id=identity.id)
+# Show offer.number, offer.code and offer.expires_at to the member.
+link = inkbox.imessages.get_group_connection(offer.id)
+if link.status == "active":
+    identity.send_imessage(conversation_id=link.conversation_id, text="Hello everyone!")
+links = inkbox.imessages.list_group_connections(agent_identity_id=identity.id)
+```
+
+While pending, `inkbox.imessages.change_group_connection_number(offer.id)`
+returns a different number and a fresh deadline with the same ID and code.
+`inkbox.imessages.delete_group_connection(offer.id)` cancels or disconnects.
+
+Poll by connection ID for a bounded time until `active` or `released`.
+Once active, a link does not expire on its own. Disconnecting keeps the
+history and leaves the number in the chat. The list returns pending and
+active `IMessageGroupConnection` objects. Their `origin` is `code` for groups
+linked by code or `direct` for groups started by sending on a shared line.
+Direct connections have no code or expiry. The group name can be null.
+
+Check the conversation's `group_creation_status` (`creating`, `not_created`
+or `ready`) separately from connection status. If the first message is
+definitely rejected, retry by conversation ID on a personal line. If the
+shared-line connection was released with `creation_failed`, start fresh
+with the recipient list. Don't retry `group_identity_conflict` blindly:
+the message may already have been delivered.
+When a group connection ends, queued messages that haven't been sent
+fail with `imessage_group_connection_released`.
+
+### One-to-one messages and personal lines
 
 Personal lines can also receive one-to-one messages from non-phone sender
 addresses, such as `sender@example.com`. Read responses and `imessage.received`
@@ -644,7 +705,7 @@ group = dedicated_identity.send_imessage(
     text="Hello group",
     media_urls=["https://example.com/group-photo.jpg"],
     send_style=IMessageSendStyle.CONFETTI,
-)  # personal line only; 2–20 distinct recipients
+)  # 2–20 distinct recipients
 group_reply = dedicated_identity.send_imessage(
     conversation_id=group.conversation_id,
     text="Group follow-up",
@@ -657,14 +718,12 @@ print(sent.service, sent.status)  # IMessageService.IMESSAGE, IMessageDeliverySt
 msgs = identity.list_imessages(limit=20, is_read=False, include_groups=True)
 convos = identity.list_imessage_conversations(limit=20, include_groups=True)
 convo = identity.get_imessage_conversation(sent.conversation_id)
-# assignment_status tells you whether the recipient is still connected:
+# For one-to-one chats, assignment_status tells you whether the recipient is still connected:
 # anything other than "active" means sends/reactions will be refused
 # until they reconnect through triage.
 print(convo.assignment_status)
 # Group rows have nullable assignment/remote fields and a best-known participant
-# snapshot. group_creation_status is creating, not_created, or ready. A rejected
-# initial creation keeps the same conversation; send again by conversation_id to
-# retry, and success changes it to ready.
+# snapshot. Check group readiness separately from one-to-one assignments.
 # Group creation and conversation_id replies accept the same 13
 # IMessageSendStyle values as one-to-one sends, with or without the media URL.
 
@@ -2038,7 +2097,9 @@ takes only the agent, sends nothing, and returns a shared `number`, a one-time
 number to the group and sends the code there as a text message; anyone in the
 group can send it, so treat the code like a one-time secret and give it only to
 the person linking the group. That links the group, which gets a one-time notice:
-`@handle is now in this group.`, a blank line and `Powered by Inkbox.` The notice
+`My Agent is now in this group.`, using the agent's display name, or `@handle`
+if it has none. On Inkbox's shared numbers a blank line and `Powered by Inkbox.`
+follow; on your organization's own shared numbers they do not. The notice
 is not a message in the agent's conversation and produces no events. Poll
 `get_group_connection` / `getGroupConnection` / `inkbox whatsapp get-group-connection`
 until `status` is `active`, then use its conversation ID like any other group;

@@ -13,7 +13,7 @@ import httpx
 import pytest
 
 from conftest import SdkIntegrationContext, log_step
-from inkbox import Inkbox
+from inkbox import Inkbox, InkboxAPIError
 
 
 # The signup human is shared, so this list can also hold an agent that a
@@ -115,3 +115,18 @@ def test_python_sdk_signup_accepts_custom_handle_and_email_local_part(
         identity = inkbox.get_identity(agent_handle)
         assert identity.agent_handle == agent_handle
         assert identity.email_address == signup.email_address
+
+        log_step(ctx, "verify agent keys cannot manage iMessage group connections")
+        connection_id = uuid4()
+        for request in (
+            lambda: inkbox.imessages.create_group_connection(
+                agent_identity_id=identity.id
+            ),
+            inkbox.imessages.list_group_connections,
+            lambda: inkbox.imessages.get_group_connection(connection_id),
+            lambda: inkbox.imessages.change_group_connection_number(connection_id),
+            lambda: inkbox.imessages.delete_group_connection(connection_id),
+        ):
+            with pytest.raises(InkboxAPIError) as denied:
+                request()
+            assert denied.value.status_code == 403

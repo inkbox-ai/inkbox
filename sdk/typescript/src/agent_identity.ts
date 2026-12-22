@@ -1126,15 +1126,16 @@ export class AgentIdentity {
   /**
    * Send an outbound iMessage as this identity.
    *
-   * Shared service requires the recipient to connect first. A dedicated
-   * iMessage line may initiate a conversation, subject
-   * to server-side consent and rate limits. Inbound replies and reactions arrive via
-   * identity-owned webhook subscriptions
-   * (`inkbox.webhooks.subscriptions.create({ agentIdentityId, url,
-   * eventTypes: ["imessage.received", ...] })`).
+   * Standard shared service requires a recipient to connect first.
+   * An agent can start a group on its dedicated line or, without one,
+   * on a shared line belonging to its organization. A dedicated line
+   * can also start one-to-one conversations, subject to consent and rate limits.
+   * Inbound replies and reactions arrive via identity-owned webhook
+   * subscriptions (`inkbox.webhooks.subscriptions.create({
+   * agentIdentityId, url, eventTypes: ["imessage.received", ...] })`).
    *
    * @param options.to - One E.164 recipient or 1–20 distinct recipients. Two
-   *   or more recipients select or create a dedicated-line group.
+   *   or more recipients select or create a group.
    *   Mutually exclusive with `conversationId`.
    * @param options.conversationId - Existing conversation UUID to reply into.
    * @param options.replyToMessageId - Message to reply to in that conversation. Requires

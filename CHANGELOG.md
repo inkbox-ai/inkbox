@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.7.64 (unreleased)
+
+### Added
+
+- Agents without a dedicated iMessage line can start a group when their organization has shared iMessage lines of its own. Send the first message to multiple recipients, then reply by conversation ID.
+- Python, TypeScript and Rust expose `IMessageGroupConnection` and methods to create, list, get, change the number of, and delete group connections. To link an existing group, use an admin API key to request a number and code. A member adds the number to the group and posts the code there.
+- CLI: `inkbox imessage group-connect`, `group-connections`, `get-group-connection`, `change-group-number` and `delete-group-connection` (alias `group-disconnect`).
+
+### Changed
+
+- The one-time notice a group receives when it is linked now names the agent by its display name when it has one, and by `@handle` otherwise. On an organization's own shared numbers the notice has no `Powered by Inkbox.` line.
+
+### Compatibility
+
+- Existing send and reply signatures are unchanged. Standard shared lines remain one-to-one. Group connection management requires an admin API key; sending does not. Groups started by sending on an organization's shared line have `origin: "direct"` and no code or expiry.
+
 ## 0.7.63 (unreleased)
 
 ### Added

@@ -209,6 +209,36 @@ class TestIMessagesSend:
             params={"agent_identity_id": IDENTITY_ID},
         )
 
+    def test_group_send_without_a_personal_line(self, client, transport):
+        from inkbox.agent_identity import AgentIdentity
+        from inkbox.identities.types import _AgentIdentityData
+        from sample_data_identities import IDENTITY_DETAIL_DICT
+
+        data = {
+            **IDENTITY_DETAIL_DICT,
+            "imessage_enabled": True,
+            "imessage_number": None,
+        }
+        identity = AgentIdentity(_AgentIdentityData._from_dict(data), client)
+        assert identity.imessage_number is None
+        transport.post.return_value = {"message": GROUP_IMESSAGE_DICT}
+        message = identity.send_imessage(to=[REMOTE, GROUP_REMOTE], text="Hello")
+        assert message.is_group and message.assignment_id is None
+        assert transport.post.call_args.kwargs["json"] == {
+            "to": [REMOTE, GROUP_REMOTE],
+            "text": "Hello",
+        }
+        assert transport.post.call_args.kwargs["params"] == {
+            "agent_identity_id": str(identity.id)
+        }
+        identity.send_imessage(
+            conversation_id=message.conversation_id, text="Follow-up"
+        )
+        assert transport.post.call_args.kwargs["json"] == {
+            "conversation_id": CONVO_ID,
+            "text": "Follow-up",
+        }
+
     def test_serializes_group_recipients_with_style_and_media(
         self, client, transport,
     ):
@@ -388,6 +418,15 @@ class TestIMessageConversations:
         assert convos[0].unread_count == 2
         assert convos[0].remote_number == REMOTE
         assert convos[0].group_creation_status is None
+
+    def test_linked_group_is_visible_before_its_first_message(self, client, transport):
+        transport.get.return_value = [
+            {**GROUP_CONVERSATION_DICT, "group_creation_status": "ready"}
+        ]
+        (group,) = client.imessages.list_conversations(include_groups=True)
+        assert group.is_group and group.assignment_id is None
+        assert group.total_count == 0 and group.latest_message_at is None
+        assert group.group_creation_status is IMessageGroupCreationStatus.READY
 
     def test_lists_group_summaries_with_nullable_assignment(self, client, transport):
         transport.get.return_value = [{

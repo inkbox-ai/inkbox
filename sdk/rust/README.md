@@ -12,14 +12,14 @@ match the other SDKs exactly — they all speak to the same server.
 
 ```toml
 [dependencies]
-inkbox = "0.7.63"
+inkbox = "0.7.64"
 ```
 
 The tunnels data-plane runtime is behind an optional feature:
 
 ```toml
 [dependencies]
-inkbox = { version = "0.7.63", features = ["tunnels-runtime"] }
+inkbox = { version = "0.7.64", features = ["tunnels-runtime"] }
 ```
 
 ### Tunnel proxies
@@ -681,14 +681,19 @@ idempotency key; reuse the same key after an ambiguous result. The response
 `type` remains `"dedicated_outbound"` for compatibility and is not a capability
 selector.
 
-Identities with personal lines can also start group conversations. Scalar sends
-remain on `send_imessage`; groups use `send_imessage_group`, and later replies
-use the returned conversation id with `send_imessage`:
+### iMessage groups
+
+To start or reuse a group, pass 2–20 distinct E.164 numbers to
+`send_imessage_group`. An exact participant match reuses the group. If
+several match, choose the conversation ID explicitly. New groups use the
+agent's personal line or, without one, a shared line belonging to its
+organization. Standard shared lines remain one-to-one. An agent key can
+send the first message and reply with `send_imessage`:
 
 ```rust
 use inkbox::imessage::IMessageSendStyle;
 
-let recipients = vec!["+15551234567".to_string(), "+15557654321".to_string()];
+let recipients = vec!["+12025550101".to_string(), "+12025550102".to_string()];
 let group_media = vec!["https://example.com/group-photo.jpg".to_string()];
 let group = identity.send_imessage_group(
     &recipients,
@@ -711,7 +716,7 @@ let conversations = identity.list_imessage_conversations_with_groups(
     None,
     true,
 )?;
-println!("{:?}", conversations[0].group_creation_status);
+println!("{:?}", identity.get_imessage_conversation(&group.conversation_id)?.group_creation_status);
 ```
 
 Group creation and conversation-id replies accept the same 13
@@ -720,10 +725,53 @@ Group creation and conversation-id replies accept the same 13
 List methods exclude groups by default for backwards compatibility. Group
 messages expose `is_group`, a best-known `participants` snapshot, and
 per-recipient delivery state; assignment and one-to-one remote fields are
-optional. `group_creation_status` is `Creating`, `NotCreated`, or `Ready`. A
-rejected initial creation keeps the same local conversation at `NotCreated`;
-send again with that conversation id to retry. Success binds the remote thread
-and changes the status to `Ready`.
+optional. `group_creation_status` is `Creating`, `NotCreated`, or `Ready`.
+
+**Link an existing group** (SDK **0.7.64+**). Use an **admin API key** for
+all five management methods, including reads. Choose an iMessage-enabled
+agent without a personal line in an organization with its own shared lines.
+A member adds the returned number to the group and posts the six-digit code
+there as plain text from their phone number before the deadline. Preserve
+leading zeros. Inkbox must be able to verify when the code was sent. If the
+request is still pending before the deadline, ask the member to post it again.
+
+Requesting again returns the same pending offer only if the agent still has
+iMessage enabled and no dedicated line. The same conditions apply to number
+changes. If the agent now has its own line, both requests return
+`409 imessage_identity_has_dedicated_line`.
+
+```rust
+let agent = client.get_identity("my-agent")?;
+let offer = client.imessages().create_group_connection(&agent.id())?;
+// Show offer.number, offer.code and offer.expires_at to the member.
+let link = client.imessages().get_group_connection(&offer.id)?;
+if link.status == "active" {
+    if let Some(id) = link.conversation_id {
+        agent.send_imessage(None, Some(&id), Some("Hello everyone!"), None, None)?;
+    }
+}
+let links = client.imessages().list_group_connections(Some(&agent.id()))?;
+```
+
+While pending, `client.imessages().change_group_connection_number(&offer.id)?`
+returns a different number and a fresh deadline with the same ID and code.
+`client.imessages().delete_group_connection(&offer.id)?` cancels or disconnects.
+
+Poll by connection ID for a bounded time until `active` or `released`.
+Once active, a link does not expire on its own. Disconnecting keeps the
+history and leaves the number in the chat. The list returns pending and
+active `IMessageGroupConnection` objects. Their `origin` is `code` for groups
+linked by code or `direct` for groups started by sending on a shared line.
+Direct connections have no code or expiry. The group name can be null.
+
+Check the conversation's `group_creation_status` separately from connection
+status. If the first message is definitely rejected, retry by conversation
+ID on a personal line. If the
+shared-line connection was released with `creation_failed`, start fresh
+with the recipient list. Don't retry `group_identity_conflict` blindly:
+the message may already have been delivered.
+When a group connection ends, queued messages that haven't been sent
+fail with `imessage_group_connection_released`.
 
 `send_imessage_reaction` supports inbound one-to-one and group messages by
 message id. The sendable named reactions are `love`, `like`, `dislike`,
@@ -1078,7 +1126,7 @@ in a conversation-scoped session, separate from private contact sessions.
 Reply using the stored mail UUID with `messages().reply_all`, or canonical
 `conversation_id` with phone/iMessage sends. Never convert a group reply to raw
 recipient sends. `reply_ready` distinguishes send readiness from history access;
-SMS consent still applies. Group iMessage requires a dedicated line, and MMS
+SMS consent still applies. Companion in an iMessage group requires a dedicated line, and MMS
 chats with identical participants represent one logical conversation.
 
 Companion metadata does not add fields to the underlying webhook structs. To retain the optional
@@ -1664,11 +1712,13 @@ there as a text message. That links the group, and the group gets a one-time
 notice:
 
 ```text
-@my-agent is now in this group.
+My Agent is now in this group.
 
 Powered by Inkbox.
 ```
 
+The notice names the agent by its display name, or by `@handle` if it has none.
+On your organization's own shared numbers it has no `Powered by Inkbox.` line.
 The notice is not a message in the agent's conversation and produces no events.
 Poll the connection until `status` is `active`; its
 `conversation_id` and `group_name` are then set and the group

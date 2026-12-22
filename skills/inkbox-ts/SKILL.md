@@ -570,7 +570,69 @@ await inkbox.texts.update(phone.id, "text-uuid", { status: "deleted" });
 
 ## iMessage
 
-iMessage can use shared service or an organization-owned personal line. Shared service requires the recipient to message first; a personal line can initiate one-to-one and group conversations, subject to server-side policy checks.
+On standard shared iMessage service, a recipient connects first through the
+router. A personal line can initiate one-to-one conversations, subject to
+consent, contact rules and rate limits.
+
+### iMessage groups
+
+**Start a group** with an agent or admin API key. The agent uses its
+personal line or, without one, a shared line belonging to its organization.
+Standard shared lines remain one-to-one. Pass 2–20 distinct E.164 numbers
+and the first message. An exact match reuses the group; if several match,
+choose the conversation ID explicitly.
+
+```ts
+const identity = await inkbox.getIdentity("my-agent");
+const first = await identity.sendIMessage({ to: ["+12025550101", "+12025550102"], text: "Hello" });
+await identity.sendIMessage({ conversationId: first.conversationId, text: "Are you free Friday?" });
+```
+
+**Link an existing group** (SDK **0.7.64+**). Use an **admin API key** for
+all five management methods, including reads. Choose an iMessage-enabled
+agent without a personal line in an organization with its own shared lines.
+A member adds the returned number to the group and posts the six-digit code
+there as plain text from their phone number before the deadline. Preserve
+leading zeros. Inkbox must be able to verify when the code was sent. If the
+request is still pending before the deadline, ask the member to post it again.
+
+Requesting again returns the same pending offer only if the agent still has
+iMessage enabled and no dedicated line. The same conditions apply to number
+changes. If the agent now has its own line, both requests return
+`409 imessage_identity_has_dedicated_line`.
+
+```ts
+const identity = await inkbox.getIdentity("my-agent");
+const offer = await inkbox.imessages.createGroupConnection({ agentIdentityId: identity.id });
+// Show offer.number, offer.code and offer.expiresAt to the member.
+const link = await inkbox.imessages.getGroupConnection(offer.id);
+if (link.status === "active" && link.conversationId) {
+  await identity.sendIMessage({ conversationId: link.conversationId, text: "Hello everyone!" });
+}
+const links = await inkbox.imessages.listGroupConnections({ agentIdentityId: identity.id });
+```
+
+While pending, `await inkbox.imessages.changeGroupConnectionNumber(offer.id)`
+returns a different number and a fresh deadline with the same ID and code.
+`await inkbox.imessages.deleteGroupConnection(offer.id)` cancels or disconnects.
+
+Poll by connection ID for a bounded time until `active` or `released`.
+Once active, a link does not expire on its own. Disconnecting keeps the
+history and leaves the number in the chat. The list returns pending and
+active `IMessageGroupConnection` objects. Their `origin` is `code` for groups
+linked by code or `direct` for groups started by sending on a shared line.
+Direct connections have no code or expiry. The group name can be null.
+
+Check the conversation's `groupCreationStatus` (`creating`, `not_created`
+or `ready`) separately from connection status. If the first message is
+definitely rejected, retry by conversation ID on a personal line. If the
+shared-line connection was released with `creation_failed`, start fresh
+with the recipient list. Don't retry `group_identity_conflict` blindly:
+the message may already have been delivered.
+When a group connection ends, queued messages that haven't been sent
+fail with `imessage_group_connection_released`.
+
+### One-to-one messages and personal lines
 
 Personal lines can also receive one-to-one messages from non-phone sender
 addresses, such as `sender@example.com`. Read responses and `imessage.received`
@@ -623,7 +685,7 @@ const group = await dedicatedIdentity.sendIMessage({
   text: "Hello group",
   mediaUrls: ["https://example.com/group-photo.jpg"],
   sendStyle: IMessageSendStyle.CONFETTI,
-}); // personal line only; 2–20 distinct recipients
+}); // 2–20 distinct recipients
 const groupReply = await dedicatedIdentity.sendIMessage({
   conversationId: group.conversationId,
   text: "Group follow-up",
@@ -636,14 +698,12 @@ console.log(sent.service, sent.status);  // "imessage", "queued"
 const msgs = await identity.listIMessages({ limit: 20, isRead: false, includeGroups: true });
 const convos = await identity.listIMessageConversations({ limit: 20, includeGroups: true });
 const convo = await identity.getIMessageConversation(sent.conversationId);
-// assignmentStatus tells you whether the recipient is still connected:
+// For one-to-one chats, assignmentStatus tells you whether the recipient is still connected:
 // anything other than "active" means sends/reactions will be refused
 // until they reconnect through triage.
 console.log(convo.assignmentStatus);
 // Group rows have nullable assignment/remote fields and a best-known participant
-// snapshot. groupCreationStatus is "creating", "not_created", or "ready". A
-// rejected initial creation keeps the same conversation; send again by
-// conversationId to retry, and success changes it to "ready".
+// snapshot. Check group readiness separately from one-to-one assignments.
 // Group creation and conversationId replies accept the same 13
 // IMessageSendStyle values as one-to-one sends, with or without the media URL.
 
@@ -2068,7 +2128,9 @@ takes only the agent, sends nothing, and returns a shared `number`, a one-time
 number to the group and sends the code there as a text message; anyone in the
 group can send it, so treat the code like a one-time secret and give it only to
 the person linking the group. That links the group, which gets a one-time notice:
-`@handle is now in this group.`, a blank line and `Powered by Inkbox.` The notice
+`My Agent is now in this group.`, using the agent's display name, or `@handle`
+if it has none. On Inkbox's shared numbers a blank line and `Powered by Inkbox.`
+follow; on your organization's own shared numbers they do not. The notice
 is not a message in the agent's conversation and produces no events. Poll
 `get_group_connection` / `getGroupConnection` / `inkbox whatsapp get-group-connection`
 until `status` is `active`, then use its conversation ID like any other group;

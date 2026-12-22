@@ -83,6 +83,10 @@ describe("CLI lifecycle", { timeout: 300_000 }, () => {
     expect(alphaCreate.tunnel.tlsMode).toBe("edge");
     const alphaMb = { emailAddress: alphaCreate.mailbox };
 
+    logStep(config, "list iMessage group connections with and without an identity filter");
+    expect(inkboxJson<unknown[]>("imessage group-connections", cliOpts)).toEqual([]);
+    expect(inkboxJson<unknown[]>(`imessage group-connections -i ${alphaHandle}`, cliOpts)).toEqual([]);
+
     logStep(config, `create identity ${bravoHandle}`);
     const bravoCreate = inkboxJson<{ mailbox: string; tunnel: { publicHost: string } }>(
       `identity create ${bravoHandle}`,
