@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.7.64 (unreleased)
+
+### Added
+
+- WhatsApp usernames. Some people in a WhatsApp group have a username and no visible phone number. Messages, reactions, mentions, group conversations and contacts now carry the username next to the existing number fields. Usernames never include the leading `@`. Existing fields keep their meaning: `participants` still lists known phone numbers only and `unresolved_participant_count` still counts members without one.
+- Phone contact rules can match a WhatsApp username with the new `whatsapp_username` match type. Pass the username as the match target, with or without the leading `@`; the API returns it in lowercase without the `@`. Username rules apply to WhatsApp only. The SDKs and CLI do not validate the username; an invalid one is rejected by the API.
+- Python: `WhatsAppMessage.sender_username`, `WhatsAppMention.username`, `WhatsAppReaction.remote_username`, `WhatsAppConversation.members` (a list of the new `WhatsAppMember` with `phone_number` and `username`, or `None` for one-to-one conversations and groups without member details), `Contact.whatsapp_usernames` and `PhoneRuleMatchType.WHATSAPP_USERNAME`. The WhatsApp webhook types gain `sender_username`, mention `username` and reaction `remote_username`.
+- TypeScript: `WhatsAppMessage.senderUsername`, `WhatsAppMention.username`, `WhatsAppReaction.remoteUsername`, `WhatsAppConversation.members` (`WhatsAppMember[] | null`), `Contact.whatsappUsernames` and `PhoneRuleMatchType.WHATSAPP_USERNAME`, plus `parseWhatsAppMember`. The WhatsApp webhook types gain `sender_username`, mention `username` and reaction `remote_username`.
+- Rust: `WhatsAppMessage::sender_username`, `WhatsAppMention::username`, `WhatsAppReaction::remote_username`, `WhatsAppConversation::members` (`Option<Vec<WhatsAppMember>>`), `Contact::whatsapp_usernames`, `WhatsAppWebhookMessage::sender_username` and `PhoneRuleMatchType::WhatsappUsername`.
+- CLI: `inkbox identity phone-rules create <handle> --match-type whatsapp_username --match-target <username>`, and `--match-type whatsapp_username` as a filter on `identity phone-rules list|list-all` and `number rules list`. `inkbox whatsapp list` and `inkbox whatsapp conversation` tables show `@username` in the sender column when the sender has no visible number. JSON output includes the new fields.
+
+### Changed
+
+- Python and Rust no longer fail to read phone contact rules whose match type this SDK version does not know. Python keeps the value as a string, so `match_type` on `PhoneContactRule` and `PhoneIdentityContactRule` is typed `PhoneRuleMatchType | str`. Rust decodes it as `PhoneRuleMatchType::Unknown`, which is read-only: the API rejects it in create requests and list filters. Username rules need this version or later in Python and Rust.
+
+### Compatibility
+
+- Contact create, update and lookup do not accept WhatsApp usernames. Sending to a username is not supported; reply in the existing conversation by `conversation_id`.
+- Rust: `PhoneRuleMatchType` gains two variants and is now `#[non_exhaustive]`, so a `match` on it outside the crate needs a wildcard arm. `WhatsAppMessage`, `WhatsAppWebhookMessage`, `WhatsAppMention`, `WhatsAppReaction`, `WhatsAppConversation` and `Contact` gain public fields, so struct literals of them must add the new fields. Decoding responses without the new fields keeps working.
+- TypeScript: the new `WhatsAppMessage`, `WhatsAppMention`, `WhatsAppReaction`, `WhatsAppConversation` and `Contact` fields are optional, so object literals of those types keep compiling. Parsed API responses always set them.
+- Python: the new dataclass fields have defaults, so existing constructor calls keep working.
+
 ## 0.7.63 (unreleased)
 
 ### Added

@@ -22,9 +22,14 @@ export enum PhoneRuleAction {
   BLOCK = "block",
 }
 
-/** What a phone contact rule matches on. */
+/**
+ * What a phone contact rule matches on. `EXACT_NUMBER` matches an E.164 phone
+ * number. `WHATSAPP_USERNAME` matches a WhatsApp username and applies to
+ * WhatsApp only.
+ */
 export enum PhoneRuleMatchType {
   EXACT_NUMBER = "exact_number",
+  WHATSAPP_USERNAME = "whatsapp_username",
 }
 
 /**

@@ -138,7 +138,7 @@ function registerNumberRulesCommands(parent: Command): void {
     .option("--all-numbers", "List all rules across all numbers (admin-only)")
     .option("--phone-number-id <id>", "Narrow the org-wide list to a single number id")
     .option("--action <action>", "Filter by action: allow or block")
-    .option("--match-type <type>", "Filter by match_type: exact_number")
+    .option("--match-type <type>", "Filter by match_type: exact_number or whatsapp_username")
     .option("--limit <n>", "Max rows", (v) => parseInt(v, 10))
     .option("--offset <n>", "Offset", (v) => parseInt(v, 10))
     .action(
@@ -207,8 +207,8 @@ function registerNumberRulesCommands(parent: Command): void {
     .description("Create an allow or block rule")
     .requiredOption("--number <id>", "Phone number id")
     .requiredOption("--action <action>", "allow or block")
-    .requiredOption("--match-target <value>", "Phone number to match (E.164)")
-    .option("--match-type <type>", "exact_number (default)", PhoneRuleMatchType.EXACT_NUMBER)
+    .requiredOption("--match-target <value>", "E.164 phone number, or a WhatsApp username with --match-type whatsapp_username")
+    .option("--match-type <type>", "exact_number (default) or whatsapp_username (WhatsApp only)", PhoneRuleMatchType.EXACT_NUMBER)
     .action(
       withErrorHandler(async function (
         this: Command,

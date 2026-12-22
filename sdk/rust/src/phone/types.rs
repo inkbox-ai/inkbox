@@ -78,17 +78,31 @@ impl PhoneRuleAction {
 }
 
 /// What a phone contact rule matches on.
+///
+/// `ExactNumber` matches an E.164 phone number. `WhatsappUsername` matches a
+/// WhatsApp username and applies to WhatsApp only.
+///
+/// A match type this SDK version does not know deserializes as
+/// [`PhoneRuleMatchType::Unknown`], so reading rules keeps working when new
+/// match types are added. `Unknown` is read-only: it serializes as `"unknown"`,
+/// which the API rejects in create requests and list filters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
+#[non_exhaustive]
 pub enum PhoneRuleMatchType {
     ExactNumber,
+    WhatsappUsername,
+    #[serde(other)]
+    Unknown,
 }
 
 impl PhoneRuleMatchType {
-    /// The wire string value (`"exact_number"`), for use as a query param.
+    /// The wire string value (for example `"exact_number"`), for use as a query param.
     pub fn as_str(&self) -> &'static str {
         match self {
             PhoneRuleMatchType::ExactNumber => "exact_number",
+            PhoneRuleMatchType::WhatsappUsername => "whatsapp_username",
+            PhoneRuleMatchType::Unknown => "unknown",
         }
     }
 }

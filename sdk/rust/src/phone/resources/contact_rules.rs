@@ -92,6 +92,10 @@ impl PhoneContactRulesResource {
     /// Returns [`InkboxError::DuplicateContactRule`](crate::error::InkboxError)
     /// on 409 when a non-deleted rule with the same `(match_type, match_target)`
     /// already exists.
+    ///
+    /// `match_target` is an E.164 phone number, or a WhatsApp username when
+    /// `match_type` is [`PhoneRuleMatchType::WhatsappUsername`]. Username rules
+    /// apply to WhatsApp only.
     pub fn create(
         &self,
         phone_number_id: &str,
@@ -136,7 +140,7 @@ impl PhoneContactRulesResource {
     /// # Arguments
     /// * `phone_number_id` - Narrow to a single phone number by id.
     /// * `action` - Filter by `allow` or `block`.
-    /// * `match_type` - Filter by `exact_number`.
+    /// * `match_type` - Filter by `exact_number` or `whatsapp_username`.
     pub fn list_all(
         &self,
         phone_number_id: Option<&str>,

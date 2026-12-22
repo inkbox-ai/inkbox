@@ -84,3 +84,28 @@ const receivedKey: string | undefined = received.message_id;
 declare const archived: import("../dist/index.js").SlackArchivedMessage;
 const archivedTranscript: string | null | undefined = archived.files[0]?.transcription?.text;
 void [completionType, originalId, sourceId, receivedKey, archivedTranscript];
+
+import type { Contact, PhoneIdentityContactRule, WhatsAppConversation, WhatsAppConversationSummary, WhatsAppMember, WhatsAppReaction } from "../dist/index.js";
+import { PhoneRuleAction, PhoneRuleMatchType } from "../dist/index.js";
+const senderUsername: string | null | undefined = groupMessage.senderUsername;
+const mentionUsername: string | null | undefined = groupMessage.mentions[0].username;
+declare const groupConversation: WhatsAppConversation;
+declare const groupSummary: WhatsAppConversationSummary;
+const groupMembers: WhatsAppMember[] | null | undefined = groupConversation.members;
+const summaryMember: WhatsAppMember | undefined = groupSummary.members?.[0];
+const memberNumber: string | null | undefined = summaryMember?.phoneNumber;
+const memberUsername: string | null | undefined = summaryMember?.username;
+declare const receivedReaction: WhatsAppReaction;
+const reactionUsername: string | null | undefined = receivedReaction.remoteUsername;
+const incomingSenderUsername: string | null | undefined = webhook.data.message?.sender_username;
+const incomingMentionUsername: string | null | undefined = webhook.data.message?.mentions?.[0]?.username;
+const incomingReactionUsername: string | null | undefined = webhook.data.reaction?.remote_username;
+// @ts-expect-error Group members are read from conversations, not notifications.
+webhook.data.message?.members;
+declare const savedContact: Contact;
+const contactUsernames: string[] | undefined = savedContact.whatsappUsernames;
+const usernameRule: Promise<PhoneIdentityContactRule> = client.phoneIdentityContactRules.create("example-agent", { action: PhoneRuleAction.BLOCK, matchTarget: "oak_tree", matchType: PhoneRuleMatchType.WHATSAPP_USERNAME });
+const ownUsernameRule: Promise<PhoneIdentityContactRule> = identity.createPhoneContactRule({ action: PhoneRuleAction.BLOCK, matchTarget: "oak_tree", matchType: PhoneRuleMatchType.WHATSAPP_USERNAME });
+void [senderUsername, mentionUsername, groupMembers, memberNumber, memberUsername, reactionUsername, incomingSenderUsername, incomingMentionUsername, incomingReactionUsername, contactUsernames, usernameRule, ownUsernameRule];
+const olderMention: import("../dist/index.js").WhatsAppMention = { text: "@example", phoneNumber: null, isAgent: false };
+void olderMention;

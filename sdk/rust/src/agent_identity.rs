@@ -2078,6 +2078,10 @@ impl AgentIdentity {
 
     /// Create a phone allow/block rule for this identity.
     /// Requires admin credentials; channel provisioning is not required.
+    ///
+    /// `match_target` is an E.164 phone number, or a WhatsApp username when
+    /// `match_type` is [`PhoneRuleMatchType::WhatsappUsername`]. Username rules
+    /// apply to WhatsApp only.
     pub fn create_phone_contact_rule(
         &self,
         action: PhoneRuleAction,

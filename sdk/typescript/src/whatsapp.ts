@@ -22,18 +22,22 @@ export interface WhatsAppReaction {
   direction: WhatsAppDirection; remoteNumber: string | null;
   reaction: WhatsAppReactionType | "custom"; customEmoji: string | null; emoji: string;
   status: WhatsAppReactionStatus; revision: number; createdAt: Date; updatedAt: Date; removedAt: Date | null;
+  /** WhatsApp username of the person who reacted, without the `@`, when known. */
+  remoteUsername?: string | null;
 }
 export interface RawWhatsAppReaction {
   id: string; target_message_id: string; conversation_id: string; agent_identity_id: string;
   direction: WhatsAppDirection; remote_number: string | null;
   reaction: WhatsAppReactionType | "custom"; custom_emoji: string | null; emoji: string;
   status: WhatsAppReactionStatus; revision: number; created_at: string; updated_at: string; removed_at: string | null;
+  remote_username?: string | null;
 }
 export function parseWhatsAppReaction(r: RawWhatsAppReaction): WhatsAppReaction {
   return { id: r.id, targetMessageId: r.target_message_id, conversationId: r.conversation_id,
     agentIdentityId: r.agent_identity_id, direction: r.direction, remoteNumber: r.remote_number,
     reaction: r.reaction, customEmoji: r.custom_emoji, emoji: r.emoji, status: r.status, revision: r.revision,
-    createdAt: new Date(r.created_at), updatedAt: new Date(r.updated_at), removedAt: r.removed_at ? new Date(r.removed_at) : null };
+    createdAt: new Date(r.created_at), updatedAt: new Date(r.updated_at), removedAt: r.removed_at ? new Date(r.removed_at) : null,
+    remoteUsername: r.remote_username ?? null };
 }
 export interface WhatsAppReactionOptions {
   messageId: string; reaction?: WhatsAppReactionType; customEmoji?: string;
@@ -195,11 +199,29 @@ export interface WhatsAppMention {
   text: string | null;
   phoneNumber: string | null;
   isAgent: boolean;
+  /** WhatsApp username of the mentioned person, without the `@`, when known. */
+  username?: string | null;
 }
 export interface RawWhatsAppMention {
   text: string | null;
   phone_number: string | null;
   is_agent: boolean;
+  username?: string | null;
+}
+/**
+ * One other member of a WhatsApp group. A member can have a phone number, a
+ * WhatsApp username (no leading `@`), both, or neither.
+ */
+export interface WhatsAppMember {
+  phoneNumber: string | null;
+  username: string | null;
+}
+export interface RawWhatsAppMember {
+  phone_number?: string | null;
+  username?: string | null;
+}
+export function parseWhatsAppMember(r: RawWhatsAppMember): WhatsAppMember {
+  return { phoneNumber: r.phone_number ?? null, username: r.username ?? null };
 }
 export interface WhatsAppMessage {
   /** Stable direct-conversation ID across number changes. */
@@ -239,6 +261,8 @@ export interface WhatsAppMessage {
   isGroup: boolean;
   groupName: string | null;
   unresolvedParticipantCount: number;
+  /** WhatsApp username of the author when the message was sent, without the `@`. */
+  senderUsername?: string | null;
 }
 export interface RawWhatsAppMessage {
   logical_conversation_id?: string | null;
@@ -277,10 +301,12 @@ export interface RawWhatsAppMessage {
   is_group?: boolean;
   group_name?: string | null;
   unresolved_participant_count?: number;
+  sender_username?: string | null;
 }
 export function parseWhatsAppMessage(r: RawWhatsAppMessage): WhatsAppMessage {
   return {
-    mentions: (r.mentions ?? []).map((item) => ({ text: item.text, phoneNumber: item.phone_number, isAgent: item.is_agent === true })),
+    mentions: (r.mentions ?? []).map((item) => ({ text: item.text, phoneNumber: item.phone_number, isAgent: item.is_agent === true, username: item.username ?? null })),
+    senderUsername: r.sender_username ?? null,
     ...(r.sender_access === undefined ? {} : { senderAccess: r.sender_access }),
     agentMentioned: r.agent_mentioned === true,
     isGroup: r.is_group ?? false,
@@ -333,6 +359,12 @@ export interface WhatsAppConversation {
   isGroup: boolean;
   groupName: string | null;
   unresolvedParticipantCount: number;
+  /**
+   * Other group members, including those without a visible phone number. `null`
+   * for one-to-one conversations and for groups whose member details are not
+   * available. `participants` still lists known phone numbers only.
+   */
+  members?: WhatsAppMember[] | null;
 }
 export interface RawWhatsAppConversation {
   active_conversation_id?: string | null;
@@ -346,6 +378,7 @@ export interface RawWhatsAppConversation {
   is_group?: boolean;
   group_name?: string | null;
   unresolved_participant_count?: number;
+  members?: RawWhatsAppMember[] | null;
 }
 export function parseWhatsAppConversation(
   r: RawWhatsAppConversation,
@@ -354,6 +387,7 @@ export function parseWhatsAppConversation(
     isGroup: r.is_group ?? false,
     groupName: r.group_name ?? null,
     unresolvedParticipantCount: r.unresolved_participant_count ?? 0,
+    members: r.members ? r.members.map(parseWhatsAppMember) : null,
     activeConversationId: r.active_conversation_id ?? null,
     id: r.id,
     agentIdentityId: r.agent_identity_id,
