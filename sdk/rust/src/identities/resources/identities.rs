@@ -29,6 +29,32 @@ impl IdentitiesResource {
     pub fn workspace(&self, handle: &str) -> crate::hosted_workspace::HostedWorkspace {
         crate::hosted_workspace::HostedWorkspace::new(self.http.clone(), handle)
     }
+    pub fn list_hosting_executions(
+        &self,
+        handle: &str,
+        limit: u32,
+        before: Option<&str>,
+    ) -> Result<crate::identities::HostingExecutionPage> {
+        if limit == 0 {
+            return Err(crate::InkboxError::InvalidArgument(
+                "Expected a positive limit".into(),
+            ));
+        }
+        let mut query = vec![("limit", limit.to_string())];
+        if let Some(cursor) = before {
+            if cursor.len() != 36 || Uuid::parse_str(cursor).is_err() {
+                return Err(crate::InkboxError::InvalidArgument(
+                    "Expected an execution UUID".into(),
+                ));
+            }
+            query.push(("before", cursor.to_owned()));
+        }
+        Ok(serde_json::from_value(self.http.get(
+            &format!("/{}/hosting/executions", path_segment(handle)),
+            &query,
+        )?)?)
+    }
+
     pub fn list_hosting_deliveries(
         &self,
         handle: &str,
@@ -60,6 +86,44 @@ impl IdentitiesResource {
         Ok(receipt.queued)
     }
 
+    /// Rebuild a queued hosted delivery using its current conversation access.
+    pub fn refresh_hosted_conversation(
+        &self,
+        handle: &str,
+        activation_id: &str,
+        source: crate::identities::HostedConversationSource<'_>,
+    ) -> Result<Value> {
+        use crate::identities::HostedConversationSource::{Event, TaskMessage};
+        let body = match source {
+            Event { event_id } if !event_id.trim().is_empty() => {
+                serde_json::json!({"activation_id": activation_id, "event_id": event_id})
+            }
+            TaskMessage {
+                task_id,
+                message_id,
+            } if !task_id.trim().is_empty() && !message_id.trim().is_empty() => {
+                serde_json::json!({
+                    "activation_id": activation_id, "task_id": task_id, "message_id": message_id,
+                })
+            }
+            _ => {
+                return Err(crate::InkboxError::InvalidArgument(
+                    "Expected nonblank delivery IDs".into(),
+                ))
+            }
+        };
+        if activation_id.trim().is_empty() {
+            return Err(crate::InkboxError::InvalidArgument(
+                "Expected a nonblank activation ID".into(),
+            ));
+        }
+        self.http.post(
+            &format!("/{}/hosting/conversation-context", path_segment(handle)),
+            Some(&body),
+            crate::http::NO_QUERY,
+        )
+    }
+
     pub fn get_hosting(&self, handle: &str) -> Result<crate::identities::HostingConfiguration> {
         Ok(serde_json::from_value(self.http.get(
             &format!("/{}/hosting", path_segment(handle)),
@@ -72,6 +136,36 @@ impl IdentitiesResource {
         handle: &str,
         options: &crate::identities::HostingUpdate,
     ) -> Result<crate::identities::HostingConfiguration> {
+        if !matches!(
+            options.idle_timeout_seconds,
+            None | Some(60 | 180 | 300 | 900 | 1800 | 3600)
+        ) {
+            return Err(crate::InkboxError::InvalidArgument(
+                "Unsupported idle timeout".into(),
+            ));
+        }
+        if options
+            .ephemeral_mcp_server_ids
+            .as_ref()
+            .is_some_and(|ids| ids.len() > 3 || !crate::identities::hosting::valid_ids(ids))
+        {
+            return Err(crate::InkboxError::InvalidArgument(
+                "Invalid MCP server IDs".into(),
+            ));
+        }
+        if let Some(versions) = &options.reviewed_mcp_versions {
+            let ids = options
+                .ephemeral_mcp_server_ids
+                .as_deref()
+                .unwrap_or_default();
+            if versions.len() != ids.len()
+                || ids.iter().any(|id| !matches!(versions.get(id), Some(1..)))
+            {
+                return Err(crate::InkboxError::InvalidArgument(
+                    "Review every selected MCP connection".into(),
+                ));
+            }
+        }
         Ok(serde_json::from_value(self.http.put(
             &format!("/{}/hosting", path_segment(handle)),
             options,

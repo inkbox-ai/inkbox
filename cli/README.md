@@ -97,6 +97,19 @@ inkbox identity hosting configure my-agent --expected-generation 0 --harness cod
 inkbox identity hosting get my-agent
 ```
 
+Set `GENERATION` to the value from `hosting get`. The owner's computer defaults to a 60-second idle timeout. To select three minutes and read recent executions, run
+
+```bash
+inkbox identity hosting configure my-agent --expected-generation "$GENERATION" --idle-stop --idle-seconds 180
+inkbox identity hosting executions my-agent --limit 20
+```
+
+Use an admin API key to list executions. Pass `--before` with the returned `nextBefore` value for older executions. The default execution mode is `persistent`. Review availability with the owner and compare selected events with `ephemeralTriggerEvents` before switching to ephemeral execution. API key reads always return `false` for `ephemeralAvailable` and hide selected connections. Select trusted external connections with `--ephemeral-mcp-server-ids id1,id2` or clear them with `--ephemeral-mcp-server-ids ""`. Third-party tools may have permissions beyond Inkbox.
+
+The first page reports temporary compute usage over the last 24 hours in `temporaryVcpuSeconds24h` (vCPU-seconds). An execution includes `mailMessageId` when you have access to its incoming email.
+
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+
 To run a command on a separate [sandbox](https://inkbox.ai/docs/capabilities/computers), set `SANDBOX_ID` to the ID of a running sandbox from `inkbox computer list`:
 
 ```bash
@@ -755,6 +768,8 @@ inkbox a2a call https://example.test/a2a/researcher/card --text "Summarize the f
 inkbox a2a check https://example.test/a2a/researcher/card <task-id> --wait
 
 # A worker can request more input or finish a task.
+inkbox a2a reply <task-id> -i researcher --progress --text "Checking" \
+  --message-id <reply-id> --expected-caller-message-id <caller-message-id>
 inkbox a2a reply <task-id> -i researcher --ask --text "Which quarter?"
 inkbox a2a reply <task-id> -i researcher --complete --text "Done."
 ```
@@ -926,11 +941,15 @@ are enforced.
 
 Organization-wide contacts, correspondence, and memory facts.
 
+With an organization-wide admin key, run `inkbox contacts links list --contact-id <id> --json` to review contact links. Omit the filter for an organization-wide review. Follow `nextCursor` using `--cursor` with the same filter. Copy only the approved rows from `items` into a JSON array in `reviewed.json`. Run `inkbox contacts links confirm --file reviewed.json` for 1–200 rows. Keep each original version. Review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
 Correspondence selects all five channels by default. Use `--channels slack` for
 retained messages authored by the contact's saved Slack accounts.
 
 ```bash
 inkbox contacts list [--review-status <status>] [--offset <n>]  # Offset max: 10000
+inkbox contacts links list [--contact-id <id>] [--cursor <cursor>] [--limit <n>] --json
+inkbox contacts links confirm --file reviewed.json
 inkbox contacts get <contact-id>
 inkbox contacts facts list <contact-id> [--include-expired]
 inkbox contacts facts get <contact-id> <fact-id>

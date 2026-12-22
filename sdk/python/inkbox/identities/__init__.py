@@ -18,5 +18,5 @@ __all__ = [
     "IdentityPhoneNumber",
 ]
 
-from inkbox.identities.hosting import HostingConfiguration, HostingQuotaBlocker, HostingUpdate, HostingDelivery, HostingHarness, HostingModel, HostingPort, HostingPortSetting, HostingPorts, HostingPortsUpdate
-__all__ += ["HostingConfiguration", "HostingQuotaBlocker", "HostingUpdate", "HostingDelivery", "HostingHarness", "HostingModel", "HostingPort", "HostingPortSetting", "HostingPorts", "HostingPortsUpdate"]
+from inkbox.identities.hosting import HostingExecution, HostingExecutionPage, HostingExecutionTool, HostingConfiguration, HostingQuotaBlocker, HostingUpdate, HostingDelivery, HostingHarness, HostingModel, HostingPort, HostingPortSetting, HostingPorts, HostingPortsUpdate
+__all__ += ["HostingExecution", "HostingExecutionPage", "HostingExecutionTool", "HostingConfiguration", "HostingQuotaBlocker", "HostingUpdate", "HostingDelivery", "HostingHarness", "HostingModel", "HostingPort", "HostingPortSetting", "HostingPorts", "HostingPortsUpdate"]

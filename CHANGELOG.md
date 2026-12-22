@@ -1,5 +1,29 @@
 # Changelog
 
+## 0.7.63 (unreleased)
+
+### Added
+
+- Python, TypeScript, Rust and the CLI let administrators review cross-channel contact links, confirm selected versions in batches and replace Slack account associations. Rust callers can use `..Default::default()` to omit the new `UpdateContactParams.slack_accounts` field.
+- Hosting updates can include reviewed MCP connection versions to detect changes before saving. The CLI accepts `--reviewed-mcp-versions` as a JSON object keyed by the selected server IDs. Execution history includes the finish time when available.
+- Python and TypeScript A2A replies accept an optional message ID for retries and an optional latest caller message ID to guard against superseded turns. Isolated turns can page task history and retry final replies after a confirmed pre-dispatch refusal.
+- Python and TypeScript integrations can use `inkbox.conversation_delivery` and `@inkbox/sdk/conversation` respectively to bind authenticated events to a conversation and prepare a scoped turn.
+- Python delivery handlers can use `ManagedInbox.lookup_receipt` to recognize a verified retry without changing queued messages.
+- Python, TypeScript, Rust and the CLI support a three-minute idle timeout, execution mode, MCP connection selection and recent execution history for hosted agents. Omitted settings remain unchanged.
+- Hosting settings list supported ephemeral triggers. Execution results include 24-hour temporary compute usage on the first page and email IDs for messages you can access.
+- TypeScript integrations can use `AgentIdentity.refreshHostedConversation` to load current conversation context before processing a queued hosted event.
+- Python and TypeScript can prepare missing history and temporary context from a verified hosted delivery. Both SDKs use the same conversation examples and budget rules.
+
+### Fixed
+
+- Python, TypeScript, and Rust stop retrying WhatsApp sends when the recipient must reply first. Other rate limits retain bounded retries.
+
+### Compatibility
+
+- Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+- Review availability with the owner and compare selected events with the supported triggers before switching. New configurations default to persistent execution.
+- Rust callers constructing complete hosting update structs can use `..Default::default()` to omit the new fields.
+
 ## 0.7.62
 
 ### Added

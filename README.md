@@ -18,6 +18,20 @@ Give your agents a computer to run on, with their own email, phone, iMessage, an
 | [`@inkbox/cli`](./cli/) | CLI / Node ≥ 22 | `npm install -g @inkbox/cli` |
 | [`@inkbox/chat-sdk-adapter`](./adapters/chat-sdk/) | Chat SDK / Node ≥ 22 | `npm install @inkbox/chat-sdk-adapter chat` |
 
+## Hosted execution modes
+
+Persistent execution is the default. Incoming correspondence runs on the owner's computer with the agent's existing access. Where ephemeral execution is available, correspondence runs in temporary sessions scoped to a contact, group conversation or incoming task. A task can receive a reply without authorizing a new task. A group reply can mention information from earlier messages in the same thread. Review the thread and its audience before sharing sensitive details.
+
+Owner Chat, the terminal and saved files stay on the persistent computer in both modes. Its idle timeout defaults to 60 seconds and can be set to 180 seconds. Temporary files can be shared across overlapping runs in the same temporary session and disappear when that session ends. Warm time is billable for up to three idle minutes. A session may end sooner.
+
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. You can still ask the agent to manage schedules in your own Chat. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+
+Read the current configuration and review availability and MCP connections before switching. Switching back to persistent execution gives incoming correspondence access to the owner's workspace. Submit the generation you read and only the fields you intend to change.
+
+Contact isolation applies to Inkbox data. Third-party MCP connections may give access to other data and actions. Only select connections you trust. Keep secrets and private correspondence out of reusable instructions.
+
+See the [Python](./sdk/python/README.md#hosted-agents-and-sandbox-computers), [TypeScript](./sdk/typescript/README.md#hosted-agents-and-sandbox-computers), [Rust](./sdk/rust/README.md#hosted-agents-and-sandbox-computers) and [CLI](./cli/README.md#hosted-agents-and-sandbox-computers) examples.
+
 ## Chat SDK and Eve
 
 Connect email, SMS/MMS, iMessage, Slack, A2A, and completed-call transcripts to

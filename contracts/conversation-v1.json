@@ -1,0 +1,66 @@
+{
+  "bundle": {
+    "version": 1,
+    "mode": "ephemeral",
+    "organization_id": "example",
+    "identity_id": "agent",
+    "activation_id": "activation",
+    "execution_id": "execution",
+    "scope_revision": "scope",
+    "channel": "imessage",
+    "conversation_id": "thread-☀",
+    "trigger_id": "event",
+    "live_ids": ["live", "fragment"],
+    "history": [
+      {"id":"c","revision":"2","direction":"inbound","speaker":"C","at":"2026-01-01T10:02:00Z","text":"Works for me."},
+      {"id":"a","revision":"1","direction":"inbound","speaker":"A","at":"2026-01-01T11:00:00+01:00","text":"Friday? 🌱"},
+      {"id":"b","revision":"1","direction":"outbound","speaker":"Agent","at":"2026-01-01T10:01:00Z","text":"Works for me."},
+      {"id":"b","revision":"1","direction":"outbound","speaker":"Agent","at":"2026-01-01T10:01:00Z","text":"Works for me."},
+      {"id":"live","revision":"1","direction":"inbound","speaker":"A","at":"2026-01-01T10:03:00Z","text":"Book it."},
+      {"id":"fragment","revision":"1","direction":"inbound","speaker":"A","at":"2026-01-01T10:03:00Z","text":"Please."},
+      {"id":"event","revision":"1","direction":"inbound","speaker":"A","at":"2026-01-01T10:03:00Z","text":"Book it please."}
+    ],
+    "facts": [],
+    "memories": [],
+    "recent": [],
+    "truncated": false
+  },
+  "session_keys": {
+    "persistent": "0c69701e6a89f0c6e75f90fdbc76d189072859d9bc1239cf853b69af4b32135f",
+    "ephemeral": "ac02114461cb3b08ccbf5158821035581184e712cf59ee65c19dda1287cccea1"
+  },
+  "cases": [
+    {"name":"cold", "mode":"ephemeral", "known":[], "ids":["a","b","c"]},
+    {"name":"partial", "mode":"ephemeral", "known":[["a","1"]], "ids":["b","c"]},
+    {"name":"current", "mode":"persistent", "known":[["a","1"],["b","1"],["c","2"]], "ids":[]},
+    {"name":"reset", "mode":"persistent", "known":[], "ids":["a","b","c"]},
+    {"name":"changed revision and known outbound", "mode":"persistent", "known":[["b","1"],["c","1"]], "ids":["a","c"]},
+    {"name":"smaller window", "mode":"ephemeral", "known":[], "budget":150, "ids":["c"], "truncated":true},
+    {"name":"no room", "mode":"persistent", "known":[], "budget":0, "ids":[], "truncated":true}
+  ],
+  "omission": "Some earlier messages were omitted. Use Inkbox tools for details if needed.",
+  "enrichment": {
+    "facts": ["Example fact"],
+    "memories": ["Line one\nLine two"],
+    "recent": [
+      {"channel":"call","at":"2026-01-01T08:00:00Z","id":"call-1"},
+      {"channel":"imessage","at":"2026-01-01T08:30:00Z","id":"thread-☀"},
+      {"channel":"call","at":"2026-01-01T09:00:00Z","id":"call-1"}
+    ]
+  },
+  "temporary": "Contact facts: [\"Example fact\"]\nMemories: [\"Line one\\nLine two\"]\nOther recent correspondence: [{\"channel\":\"call\",\"at\":\"2026-01-01T09:00:00Z\",\"id\":\"call-1\"}]",
+  "invalid": [
+    {"version":2}, {"version":true}, {"mode":"other"}, {"channel":" "}, {"identity_id":null},
+    {"activation_id":""}, {"organization_id":"example\n"}, {"execution_id":5}, {"trigger_id":[]},
+    {"scope_revision":false}, {"conversation_id":""}, {"live_ids":"live"}, {"live_ids":[null]},
+    {"history":[{}]}, {"history":{}}, {"facts":[2]}, {"memories":[{}]}, {"recent":[{"id":"call"}]},
+    {"recent":[{"id":"call","channel":"call","at":"2026-02-29T00:00:00Z"}]},
+    {"truncated":1}, {"extra":"field"}
+  ],
+  "invalid_messages": [
+    {"direction":"system"}, {"at":"2026-01-01"}, {"at":"2026-01-01T10:00:00"}, {"at":"2026-01-01T01:00:00+00:60"},
+    {"speaker":""}, {"revision":null}, {"id":false}, {"text":{}}, {"extra":"field"}
+  ],
+  "invalid_known": [null, "a", ["a"], [["a",1]], [["a","1","extra"]], [["","1"]]],
+  "invalid_budgets": [null, -1, 0.5, true, "8000"]
+}

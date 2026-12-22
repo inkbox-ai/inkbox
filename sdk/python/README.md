@@ -123,6 +123,12 @@ You'll need an API key to use this SDK. Get one at [inkbox.ai/console](https://i
 
 `Inkbox(...)` resolves `api_key` / `base_url` / `vault_key` from the explicit argument, then the matching env var (`INKBOX_API_KEY` / `INKBOX_BASE_URL` / `INKBOX_VAULT_KEY`), then a `~/.inkbox/config` file (`key = value` lines). The file fallback is handy for background/agent processes that don't inherit the shell's env, so `Inkbox()` with no arguments works once the file is in place.
 
+## Contact links
+
+With an organization-wide admin key, call `inkbox.contacts.links.list(contact_id=contact_id)` to review one contact's cross-channel links. Omit the contact filter to review the organization. Pass `next_cursor` as `cursor` with the same filter for the next page. Select 1–200 approved rows from `items` into `reviewed`. Call `inkbox.contacts.links.confirm(reviewed)` only after review. Keep each original version and review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
+An admin contact update with `slack_accounts` replaces the entire list of associated Slack accounts. An empty list clears it.
+
 ## Hosted agents and sandbox computers
 
 With an admin API key, create a new identity without a tunnel and configure its [hosted agent](https://inkbox.ai/docs/capabilities/hosted-agents):
@@ -135,6 +141,32 @@ with Inkbox() as inkbox:
     hosting = inkbox.identities.update_hosting("my-agent", {"expected_generation": 0, "harness": "codex"})
     print(hosting.state)
 ```
+
+To set a three-minute idle timeout on the owner's computer and inspect recent executions, read the current generation first.
+
+```python
+with Inkbox() as inkbox:
+    ids = inkbox.identities
+    current = ids.get_hosting("my-agent")
+    ids.update_hosting("my-agent", {
+        "expected_generation": current.generation,
+        "idle_stop_enabled": True,
+        "idle_timeout_seconds": 180,
+    })
+    page = ids.list_hosting_executions("my-agent", limit=20)
+    for run in page.items:
+        print(run.state, run.duration_ms)
+```
+
+Use an admin API key to list executions. Pass `before=page.next_before` if a cursor is present. The default `execution_mode` is `"persistent"`. Review availability with the owner and compare selected events with `ephemeral_trigger_events` before switching to ephemeral execution. API key reads always return `false` for `ephemeral_available` and hide selected connections. Include `"ephemeral_mcp_server_ids": []` in the update dictionary to clear selected connections. Third-party tools may grant additional access outside Inkbox.
+
+The first page reports temporary compute usage over the last 24 hours in `temporary_vcpu_seconds_24h` (vCPU-seconds). An execution includes `mail_message_id` when you have access to its incoming email.
+
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+
+For hosted integrations, import `prepare_conversation` from `inkbox.conversation`. Use only a verified delivery whose event, activation, identity and execution match the current turn. Pass its `hosted_delivery["conversation"]` with `known_ids=[(message_id, revision)]` from the active session and the remaining history `budget`. Supply `history` in order as prior correspondence, use `temporary` only for this request and submit the live event once. Keep temporary notes out of logs, transcripts and summaries. The helper counts compact JSON bytes as a conservative token bound, up to 8,000 bytes and 30 prior messages.
+
+For an isolated turn, use `run_isolated` from `inkbox.conversation_delivery` after authenticating the delivery. Pass the expected organization, identity, activation, execution and scope revision from the trusted host. The helper checks the event binding before it asks the broker for tools. Its tool callback expires when the turn returns. The host remains responsible for accepting each event once.
 
 To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
 

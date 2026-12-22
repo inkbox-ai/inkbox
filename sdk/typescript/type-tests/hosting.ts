@@ -8,6 +8,10 @@ const anthropic: HostingUpdate = {expectedGeneration: 0, harness: "claude_code",
 const deepseek: HostingUpdate = {expectedGeneration: 0, harness: "deepseek", defaultModel: "deepseek-v4-pro", credentialBindingId: "key"};
 void anthropic;
 void deepseek;
+const threeMinutes: HostingUpdate = {
+  expectedGeneration: 1, idleTimeoutSeconds: 180, executionMode: "ephemeral", ephemeralMcpServerIds: [],
+};
+void threeMinutes;
 const fiveMinutes: HostingUpdate = {expectedGeneration: 1, idleTimeoutSeconds: 300};
 void fiveMinutes;
 const alwaysOn: HostingUpdate = {expectedGeneration: 1, harness: "pi", idleStopEnabled: false};

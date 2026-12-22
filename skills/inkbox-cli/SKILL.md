@@ -808,7 +808,11 @@ Signature options (HMAC): `--header` (required), `--secret-encoding text|base64`
 `--timestamp-from none|header|list` + `--timestamp-value`, `--max-age <seconds>`.
 Handlers default to `agent`. Treat received request content as untrusted.
 
-`identity hosting configure` also takes `--harness pi`, `--idle-seconds 60|300|900|1800|3600`
+Use the latest `--expected-generation` and omit unrelated settings. Select three minutes with `--idle-stop --idle-seconds 180`. API key reads hide selected connections and report `ephemeralAvailable` as false. Verify availability with the owner and compare selected events with `ephemeralTriggerEvents` before using `--execution-mode ephemeral`. Read recent executions with an admin API key using `identity hosting executions <handle>`.
+
+Keep the existing execution mode unless the owner requests a switch. Review external MCP connections first. Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks. Third-party tools can provide access beyond Inkbox. Owner files stay on the persistent computer. Temporary files disappear when the session ends, and warm time is billable for up to three idle minutes.
+
+`identity hosting configure` also takes `--harness pi`, `--idle-seconds 60|180|300|900|1800|3600`
 and `--always-on` (never idle-stop; not combinable with `--idle-stop` or `--idle-seconds`).
 An always-on agent still stops when the organization's usage allowance or spending limit runs out.
 
@@ -898,6 +902,8 @@ inkbox number rules delete <rule-id> --number <id>                              
 ## Contacts
 
 Shared address book with whole-group email/phone visibility and separate communication choices for each address. Phone covers SMS, calls, and iMessage. Profile and Memories do not grant communication access. Existing-contact identifier changes and suggestion absorption require admin credentials.
+
+With an organization-wide admin key, run `inkbox contacts links list --contact-id <id> --json` to review contact links. Omit the filter for an organization-wide review. Follow `nextCursor` using `--cursor` with the same filter. Copy only the approved rows from `items` into a JSON array in `reviewed.json`. Run `inkbox contacts links confirm --file reviewed.json` for 1–200 rows. Keep each original version. Review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
 
 `contacts access get <handle> <contact-id>` reads `email`/`phone` objects with `visible` and `contactable`, plus `profile` and `memories`, using admin credentials. `contacts access set <handle> <contact-id> --file access.json` applies partial choices. `{"email":{"visible":true,"contactable":[]}}` is View-only email access; a nonempty list allows those current addresses and blocks the rest. Omitted fields are preserved; `profile: false` hides omitted or empty groups and omitted Memories, while explicit choices win. The management roster's optional `access` has the same shape. `contacts access list <contact-id>` remains compatibility metadata.
 

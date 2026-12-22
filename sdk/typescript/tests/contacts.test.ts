@@ -76,6 +76,47 @@ describe("ContactsResource", () => {
     vi.restoreAllMocks();
   });
 
+  it("reviews a page, submits only selected versions and reports mixed results", async () => {
+    const links = new ContactsResource(new HttpTransport("k", BASE)).links;
+    const email = { contact_id: CONTACT_DICT.id, kind: "email", value: "ada@example.com" };
+    const phone = { contact_id: CONTACT_DICT.id, kind: "phone", value: "+15555550123" };
+    const fields = { contact_name: "Ada", trusted: false, confirmable: true, reason: "observed" };
+    vi.mocked(fetch).mockResolvedValueOnce(makeOkResponse({
+      items: [{ ...fields, ...email, version: "v1" }, { ...fields, ...phone, version: "v2" }],
+      next_cursor: "more",
+    })).mockResolvedValueOnce(makeOkResponse({
+      confirmed: 1, skipped: 0, conflicts: 1, already_trusted: 0,
+      results: [
+        { ...email, status: "confirmed", reason: "confirmed" },
+        { ...phone, status: "conflict", reason: "changed" },
+      ],
+    }));
+    await expect(links.list({ limit: 0 })).rejects.toThrow("limit");
+    const page = await links.list({ contactId: email.contact_id, limit: 2, cursor: "start" });
+    expect(page.items[0]).toMatchObject({ contactName: "Ada", contactId: CONTACT_DICT.id, trusted: false });
+    expect(page.nextCursor).toBe("more");
+    await expect(links.confirm([])).rejects.toThrow("reviewed");
+    await expect(links.confirm([{ ...page.items[0]!, version: "" }])).rejects.toThrow("version");
+    const result = await links.confirm(page.items);
+    expect(fetch).toHaveBeenCalledTimes(2);
+    const [[url], [post, options]] = vi.mocked(fetch).mock.calls;
+    expect(new URL(String(url)).searchParams.get("contact_id")).toBe(CONTACT_DICT.id);
+    expect(String(post)).toBe(BASE + "/contacts/links/confirm");
+    expect(JSON.parse(String(options?.body))).toEqual({ links: [{ ...email, version: "v1" }, { ...phone, version: "v2" }] });
+    expect(result).toMatchObject({ confirmed: 1, conflicts: 1, alreadyTrusted: 0 });
+    expect(result.results[1]).toMatchObject({ contactId: CONTACT_DICT.id, status: "conflict", reason: "changed" });
+  });
+
+  it("sends explicit Slack account replacements and supports removal", async () => {
+    vi.mocked(fetch).mockResolvedValue(makeOkResponse(CONTACT_DICT));
+    const contacts = new ContactsResource(new HttpTransport("k", BASE));
+    await contacts.update(CONTACT_DICT.id, { slackAccounts: [{ workspaceId: "T01", userId: "U01" }] });
+    await contacts.update(CONTACT_DICT.id, { slackAccounts: [] });
+    expect(vi.mocked(fetch).mock.calls.map(([, options]) => JSON.parse(String(options?.body)))).toEqual([
+      { slack_accounts: [{ workspace_id: "T01", user_id: "U01" }] }, { slack_accounts: [] },
+    ]);
+  });
+
   it("creates with permissions atomically and maps the selected identity", async () => {
     vi.mocked(fetch).mockResolvedValue(makeOkResponse(CONTACT_DICT));
     const resource = new ContactsResource(new HttpTransport("k", BASE));

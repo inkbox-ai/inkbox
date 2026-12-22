@@ -1262,6 +1262,10 @@ inkbox.phone_contact_rules.create(
 
 Shared address book with whole-group email/phone visibility and separate communication choices for each address. Phone covers SMS, calls, and iMessage. Profile and Memories do not grant communication access. Existing-contact identifier changes and suggestion absorption require admin credentials.
 
+With an organization-wide admin key, call `inkbox.contacts.links.list(contact_id=contact_id)` to review one contact's cross-channel links. Omit the contact filter to review the organization. Pass `next_cursor` as `cursor` with the same filter for the next page. Select 1–200 approved rows from `items` into `reviewed`. Call `inkbox.contacts.links.confirm(reviewed)` only after review. Keep each original version and review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
+An admin contact update with `slack_accounts` replaces the entire list of associated Slack accounts. An empty list clears it.
+
 With admin credentials, `inkbox.contacts.access.get(handle, contact_id)` returns `email`/`phone` objects with `visible` and `contactable`, plus `profile` and `memories`. Import `ContactChannelAccessUpdate` from `inkbox`; `.update(handle, contact_id, email=ContactChannelAccessUpdate(visible=True, contactable=[]))` gives View-only email access. A nonempty contactable list allows those current addresses and blocks the rest. Omitted fields are preserved; `profile=False` hides omitted or empty groups and omitted Memories, while explicit choices win. Visibility alone does not grant communication. The roster's optional `access` field has the same effective shape. The legacy `.access.list(contact_id)` remains read-only metadata.
 
 For atomic group-access creation, pass `ContactCreatePermissions(identity_id=identity_id, email=ContactChannelAccessUpdate(visible=True, contactable=["ada@example.com"]))`, with the matching contact email. Use group objects or the older boolean maps, not both.
@@ -1598,7 +1602,11 @@ inkbox.inbound.replay_event("my-agent", src.id, event.id)
 
 Signature settings are one generic HMAC check: `header` (required), `secret_encoding` (`text`/`base64`; base64 ignores a leading `whsec_`), `format` (`whole`/`prefix`/`list`) with `format_value` (prefix such as `sha256=` or list key such as `v1`), `algorithm` (`sha256`/`sha1`/`sha512`), `encoding` (`hex`/`base64`), `signed_content` (must include `{body}`; may use `{timestamp}`, `{header:Name}` and fixed text), `timestamp_from` (`none`/`header`/`list`) with `timestamp_value`, and `max_age_seconds`. Secrets are never returned. Test settings without saving: `inkbox.inbound.check_signature("my-agent", signature={...}, headers={...}, body=raw)` or `source_id=src.id`; returns `verified` and `reason`.
 
-Hosted agents sleep after `idle_timeout_seconds` of inactivity (60, 300, 900, 1800 or 3600) or stay always on with `"idle_stop_enabled": False`. An always-on agent still stops when the organization's usage allowance or spending limit runs out.
+Use the latest `expected_generation` and omit unrelated settings. Set `idle_stop_enabled` to true and `idle_timeout_seconds` to 180 for three minutes. API key reads hide selected connections and report `ephemeral_available` as false. Verify availability with the owner and compare selected events with `ephemeral_trigger_events` before requesting `"execution_mode": "ephemeral"`. Read recent executions with an admin API key using `ids.list_hosting_executions(handle)`.
+
+Keep the existing execution mode unless the owner requests a switch. Review external MCP connections first. Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks. Third-party tools can provide access beyond Inkbox. Owner files stay on the persistent computer. Temporary files disappear when the session ends, and warm time is billable for up to three idle minutes.
+
+Hosted agents sleep after `idle_timeout_seconds` of inactivity (60, 180, 300, 900, 1800 or 3600) or stay always on with `"idle_stop_enabled": False`. An always-on agent still stops when the organization's usage allowance or spending limit runs out.
 
 The identity's `url_management` decides who may change its public URLs (ports, their public flag, default port and tokens, on every computer it owns) and its inbound URLs: `"agent"` (default) or `"owner_only"`. Only an admin API key or a console user can set it (`ids.update("my-agent", url_management="owner_only")`). Agent-key URL changes on an `owner_only` identity raise `UrlManagementOwnerOnlyError` (403).
 

@@ -12,6 +12,7 @@ from uuid import UUID
 
 from inkbox.contacts.resources.contact_access import ContactAccessResource
 from inkbox.contacts.resources.communication_policy import ContactCommunicationPolicyResource
+from inkbox.contacts.resources.links import ContactLinksResource
 from inkbox.contacts.resources.permissions import ContactPermissionsResource
 from inkbox.contacts.resources.contact_facts import ContactFactsResource
 from inkbox.contacts.resources.correspondence import ContactCorrespondenceResource
@@ -20,6 +21,7 @@ from inkbox.contacts.types import (
     Contact,
     ContactCreatePermissions,
     ContactAddress,
+    ContactSlackAccount,
     ContactBulkDeleteResult,
     ContactCustomField,
     ContactDate,
@@ -47,12 +49,18 @@ class ContactsResource:
 
     def __init__(self, http: HttpTransport) -> None:
         self._http = http
+        self._links = ContactLinksResource(http)
         self._access = ContactAccessResource(http)
         self._communication_policy = ContactCommunicationPolicyResource(http)
         self._permissions = ContactPermissionsResource(http)
         self._facts = ContactFactsResource(http)
         self._correspondence = ContactCorrespondenceResource(http)
         self._vcards = VCardsResource(http)
+
+    @property
+    def links(self) -> ContactLinksResource:
+        """Review and confirm cross-channel links with an admin key."""
+        return self._links
 
     @property
     def permissions(self) -> ContactPermissionsResource:
@@ -236,6 +244,7 @@ class ContactsResource:
         dates: list[ContactDate] | None = _UNSET,  # type: ignore[assignment]
         addresses: list[ContactAddress] | None = _UNSET,  # type: ignore[assignment]
         custom_fields: list[ContactCustomField] | None = _UNSET,  # type: ignore[assignment]
+        slack_accounts: list[ContactSlackAccount] | None = None,
         review_status: ContactReviewStatus | str = _UNSET,  # type: ignore[assignment]
     ) -> Contact:
         """JSON-merge-patch update.
@@ -258,6 +267,11 @@ class ContactsResource:
         for name, value in scalar_fields:
             if value is not _UNSET:
                 body[name] = value
+        if slack_accounts is not None:
+            body["slack_accounts"] = [
+                {"workspace_id": a.workspace_id, "user_id": a.user_id}
+                for a in slack_accounts
+            ]
         if review_status is not _UNSET:
             body["review_status"] = review_status
         if birthday is not _UNSET:

@@ -321,6 +321,14 @@ from inkbox.contacts import (
     ContactPermissionPage,
     IdentifierPermission,
 )
+from inkbox.contacts.resources.links import (
+    ContactLinkRef,
+    ContactLink,
+    ContactLinkPage,
+    ContactLinkOutcome,
+    ContactLinkConfirmation,
+    ContactLinksResource,
+)
 from inkbox.contacts.types import (
     CallCorrespondenceItem,
     Contact,
@@ -895,6 +903,12 @@ __all__ = [
     # Contacts types
     "Contact",
     "ContactSlackAccount",
+    "ContactLinkRef",
+    "ContactLink",
+    "ContactLinkPage",
+    "ContactLinkOutcome",
+    "ContactLinkConfirmation",
+    "ContactLinksResource",
     "ContactAccess",
     "ContactPermissions",
     "ContactPermissionsResource",

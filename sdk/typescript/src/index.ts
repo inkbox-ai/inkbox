@@ -458,6 +458,7 @@ export type {
 } from "./contacts/index.js";
 export * from "./contacts/resources/communicationPolicy.js";
 export * from "./contacts/resources/permissions.js";
+export * from "./contacts/resources/links.js";
 export * from "./contacts/resources/contactAccess.js";
 export type { Note, NoteAccess } from "./notes/types.js";
 export type {
@@ -606,7 +607,7 @@ export type { IdentityPackStatus, IdentityPackOffer, IdentityPackAgreement, Iden
 export * from "./whatsapp.js";
 export type {WhatsAppWebhookEventType,WhatsAppWebhookReaction,WhatsAppWebhookMessage,WhatsAppWebhookRecipient,WhatsAppWebhookMedia,WhatsAppWebhookData,WhatsAppWebhookPayload} from "./webhooks/types.js";
 
-export type { HostingConfiguration, HostingQuotaBlocker, HostingUpdate, HostingDelivery, HostingModel, HostingHarness, HostingPort, HostingPortSetting, HostingPorts, HostingPortsUpdate } from "./identities/hosting.js";
+export type { HostingExecution, HostingExecutionPage, ExecutionMode, HostingConfiguration, HostingQuotaBlocker, HostingUpdate, HostingDelivery, HostingModel, HostingHarness, HostingPort, HostingPortSetting, HostingPorts, HostingPortsUpdate } from "./identities/hosting.js";
 
 export { ComputersResource } from "./computers.js";
 export type { ComputerShape, ComputerShapes, Computer, ComputerPortSetting, ComputerPort, ComputerCreated, ComputerOperationStarted, ComputerOperation, ComputerUpdated, ComputerExecResult, ComputerSnapshot, ComputerSnapshotStarted, ComputerActivationStarted, ComputerFork, ComputerCreateOptions, ComputerUpdateOptions, ComputerExecOptions } from "./computers.js";

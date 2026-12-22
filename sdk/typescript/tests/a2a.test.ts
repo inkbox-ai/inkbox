@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { A2AClient, A2AProtocolError } from "../src/a2a/client.js";
+import { AgentIdentity, type Inkbox } from "../src/index.js";
+import { supportsGuardedA2AReplies } from "../src/conversation.js";
 import { A2AResource } from "../src/a2a/resource.js";
 import {
   A2A_TRUST_TIER_INKBOX_VERIFIED,
@@ -838,7 +840,8 @@ describe("A2AResource", () => {
     );
   });
 
-  it("supports progress replies", async () => {
+  it.each(["progress", "complete"] as const)("forwards both IDs on guarded %s replies", async (intent) => {
+    expect(supportsGuardedA2AReplies).toBe(true);
     const http = {
       post: vi.fn().mockResolvedValue({
         id: "task-1",
@@ -855,16 +858,22 @@ describe("A2AResource", () => {
         updated_at: "2026-07-23T00:00:01Z",
       }),
     } as unknown as HttpTransport;
-    const resource = new A2AResource(http);
+    const agent = new AgentIdentity(
+      { agentHandle: "helper" } as ConstructorParameters<typeof AgentIdentity>[0],
+      { _a2a: new A2AResource(http) } as Inkbox,
+    );
 
-    await resource.reply("helper", "task-1", {
-      intent: "progress",
-      text: "Still working",
+    await agent.a2aReply("task-1", {
+      intent,
+      messageId: "a".repeat(64),
+      expectedCallerMessageId: "caller-id",
+      text: "Update",
     });
 
     expect(http.post).toHaveBeenCalledWith(
       "/identities/helper/a2a/tasks/task-1/reply",
-      { intent: "progress", parts: [{ text: "Still working" }] },
+      { intent, parts: [{ text: "Update" }],
+        message_id: "a".repeat(64), expected_caller_message_id: "caller-id" },
     );
   });
 });

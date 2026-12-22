@@ -809,6 +809,8 @@ export function registerA2ACommands(program: Command): void {
     .description("Reply to an inbound A2A task")
     .requiredOption("-i, --identity <handle>", "Agent identity handle")
     .requiredOption("--text <text>", "Reply text")
+    .option("--message-id <id>", "Stable ID for exact retries of this reply")
+    .option("--expected-caller-message-id <id>", "Require this latest caller message on an active task")
     .addOption(new Option("--progress", "Post progress and keep working").conflicts(["complete", "ask", "fail"]))
     .addOption(new Option("--complete", "Complete the task").conflicts(["progress", "ask", "fail"]))
     .addOption(new Option("--ask", "Ask the caller for input").conflicts(["progress", "complete", "fail"]))
@@ -819,6 +821,8 @@ export function registerA2ACommands(program: Command): void {
       options: {
         identity: string;
         text: string;
+        messageId?: string;
+        expectedCallerMessageId?: string;
         progress?: boolean;
         complete?: boolean;
         ask?: boolean;
@@ -844,6 +848,8 @@ export function registerA2ACommands(program: Command): void {
       const result = await (await identityFor(this, options.identity)).a2aReply(taskId, {
         intent,
         text: options.text,
+        messageId: options.messageId,
+        expectedCallerMessageId: options.expectedCallerMessageId,
       });
       output(result, { json: !!getGlobalOpts(this).json });
     }));

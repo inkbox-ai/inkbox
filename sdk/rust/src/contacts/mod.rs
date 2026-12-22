@@ -23,6 +23,7 @@ pub use resources::contacts::{
     UpdateContactParams,
 };
 pub use resources::correspondence::{ContactCorrespondenceResource, CorrespondenceQuery};
+pub use resources::links::*;
 pub use resources::permissions::*;
 pub use resources::vcards::VCardsResource;
 pub use types::{

@@ -128,6 +128,19 @@ step("set up consumer project that depends on the tarball", () => {
 // 2) NodeNext resolution
 // ---------------------------------------------------------------------
 
+step("conversation bindings resolve from the packed SDK", () => {
+  execFileSync(process.execPath, ["--input-type=module", "-e", `
+    import { AgentIdentity } from "@inkbox/sdk";
+    import * as sdk from "@inkbox/sdk/conversation";
+    import assert from "node:assert/strict";
+    assert.equal(typeof AgentIdentity.prototype.refreshHostedConversation, "function");
+    for (const name of ["conversationReference", "refreshConversation", "preparePersistentConversation",
+                        "runIsolatedConversation", "ConversationRefreshError"]) {
+      assert.equal(typeof sdk[name], "function", name);
+    }
+  `], { cwd: consumerDir });
+});
+
 step("NodeNext resolution: edge entry imports without throwing", () => {
   const out = execFileSync(
     process.execPath,

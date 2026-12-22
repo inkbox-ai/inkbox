@@ -286,6 +286,10 @@ export class A2AResource {
     taskId: string,
     options: {
       intent: A2AReplyIntent;
+      /** Reuse for exact retries of this reply. */
+      messageId?: string;
+      /** Require an active task with this latest caller protocol message. */
+      expectedCallerMessageId?: string;
       text?: string;
       parts?: Record<string, unknown>[];
     },
@@ -296,6 +300,10 @@ export class A2AResource {
     return parseA2ATask(
       await this.http.post<Raw>(`${base(handle)}/tasks/${taskId}/reply`, {
         intent: options.intent,
+        ...(options.messageId !== undefined && { message_id: options.messageId }),
+        ...(options.expectedCallerMessageId !== undefined && {
+          expected_caller_message_id: options.expectedCallerMessageId,
+        }),
         parts: options.text === undefined ? options.parts : [{ text: options.text }],
       }),
     );
