@@ -1931,6 +1931,10 @@ class AgentIdentity:
         """Create a phone allow/block rule for this identity.
 
         Requires admin credentials; channel provisioning is not required.
+
+        ``match_target`` is an E.164 phone number, or a WhatsApp username when
+        ``match_type`` is ``whatsapp_username``. Username rules apply to
+        WhatsApp only.
         """
         return self._inkbox._phone_identity_contact_rules.create(
             self.agent_handle,

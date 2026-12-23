@@ -48,8 +48,8 @@ it("preserves structured mentions without inventing unresolved phone numbers", (
   const mentions = [{ text: "@123456789", phone_number: null, is_agent: false },
     { text: "@15550000002", phone_number: "+15550000002", is_agent: true }];
   expect(parseWhatsAppMessage({ ...group.message, mentions }).mentions).toEqual([
-    { text: "@123456789", phoneNumber: null, isAgent: false },
-    { text: "@15550000002", phoneNumber: "+15550000002", isAgent: true },
+    { text: "@123456789", phoneNumber: null, isAgent: false, username: null },
+    { text: "@15550000002", phoneNumber: "+15550000002", isAgent: true, username: null },
   ]);
   expect(parseWhatsAppMessage(group.message).mentions).toEqual([]);
 });

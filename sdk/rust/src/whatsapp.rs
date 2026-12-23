@@ -199,6 +199,9 @@ pub struct WhatsAppReaction {
     pub created_at: String,
     pub updated_at: String,
     pub removed_at: Option<String>,
+    /// WhatsApp username of the person who reacted, without the `@`, when known.
+    #[serde(default)]
+    pub remote_username: Option<String>,
 }
 #[derive(Debug, Clone, Default, Serialize)]
 pub struct WhatsAppReactionOptions {
@@ -341,6 +344,20 @@ pub struct WhatsAppMention {
     pub text: Option<String>,
     pub phone_number: Option<String>,
     pub is_agent: bool,
+    /// WhatsApp username of the mentioned person, without the `@`, when known.
+    #[serde(default)]
+    pub username: Option<String>,
+}
+/// One other member of a WhatsApp group.
+///
+/// A member can have a phone number, a WhatsApp username (no leading `@`),
+/// both, or neither.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WhatsAppMember {
+    #[serde(default)]
+    pub phone_number: Option<String>,
+    #[serde(default)]
+    pub username: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WhatsAppMessage {
@@ -391,6 +408,9 @@ pub struct WhatsAppMessage {
     pub group_name: Option<String>,
     #[serde(default)]
     pub unresolved_participant_count: u64,
+    /// WhatsApp username of the author when the message was sent, without the `@`.
+    #[serde(default)]
+    pub sender_username: Option<String>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WhatsAppConversation {
@@ -409,6 +429,12 @@ pub struct WhatsAppConversation {
     pub group_name: Option<String>,
     #[serde(default)]
     pub unresolved_participant_count: u64,
+    /// Other group members, including those without a visible phone number.
+    ///
+    /// `None` for one-to-one conversations and for groups whose member details
+    /// are not available. `participants` still lists known phone numbers only.
+    #[serde(default)]
+    pub members: Option<Vec<WhatsAppMember>>,
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WhatsAppConversationSummary {

@@ -63,6 +63,18 @@ const WHATSAPP_MESSAGE_COLUMNS = [
   "id", "conversationId", "direction", "groupName", "remoteNumber", "senderNumber", "content", "status", "deliveryState",
 ];
 
+/** In tables, show a sender without a visible number by `@username`. JSON output is unchanged. */
+export function whatsAppMessageRows<T extends { senderNumber: string | null; senderUsername?: string | null }>(
+  messages: T[],
+  json: boolean,
+): T[] {
+  if (json) return messages;
+  return messages.map((message) =>
+    message.senderNumber === null && message.senderUsername
+      ? { ...message, senderNumber: `@${message.senderUsername}` }
+      : message);
+}
+
 export function registerWhatsAppCommands(program: Command): void {
   const whatsapp = program
     .command("whatsapp")
@@ -305,14 +317,14 @@ export function registerWhatsAppCommands(program: Command): void {
         const global = getGlobalOpts(this);
         const identity = await createClient(global).getIdentity(opts.identity);
         output(
-          await identity.listWhatsAppMessages({
+          whatsAppMessageRows(await identity.listWhatsAppMessages({
             conversationId: opts.conversationId,
             threadId: opts.threadId,
             ...listOptions,
             limit: Number(opts.limit),
             offset: Number(opts.offset),
             ...(opts.unread || opts.unreadOnly ? { isRead: false } : {}),
-          }),
+          }), !!global.json),
           {
             json: !!global.json,
             columns: WHATSAPP_MESSAGE_COLUMNS,
@@ -327,8 +339,8 @@ export function registerWhatsAppCommands(program: Command): void {
     .option("--offset <n>", "Pagination offset", "0")
     .action(withErrorHandler(async function (this: Command, conversationId: string, opts) {
       const global = getGlobalOpts(this), identity = await createClient(global).getIdentity(opts.identity);
-      output(await identity.listWhatsAppMessages({ conversationId, threadId: opts.threadId,
-        limit: Number(opts.limit), offset: Number(opts.offset) }), { json: !!global.json, columns: WHATSAPP_MESSAGE_COLUMNS });
+      output(whatsAppMessageRows(await identity.listWhatsAppMessages({ conversationId, threadId: opts.threadId,
+        limit: Number(opts.limit), offset: Number(opts.offset) }), !!global.json), { json: !!global.json, columns: WHATSAPP_MESSAGE_COLUMNS });
     }));
 
   identityCommand("react <message-id>", "Submit a reaction; acceptance is not an applied reaction")

@@ -497,3 +497,46 @@ test("management commands preserve router identity, false, clear and pagination"
   await run("router-messages", "+15555550101", "--offset", "10");
   assert.equal(calls.at(-1).path, "/api/v1/whatsapp/router/conversations/+15555550101/messages");
 });
+
+test("usernames identify senders without a visible number and can be matched by contact rules", async (t) => {
+  const names = JSON.parse(readFileSync(new URL("../../tests/fixtures/whatsapp-usernames.json", import.meta.url), "utf8"));
+  const bodies = [];
+  const server = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    res.setHeader("content-type", "application/json");
+    if (req.url.startsWith(`/api/v1/identities/${names.agent_handle}/phone-contact-rules`)) {
+      if (req.method === "POST") { bodies.push(JSON.parse(raw)); res.end(JSON.stringify(names.rule)); }
+      else res.end(JSON.stringify(names.rules));
+    }
+    else if (req.url.startsWith("/api/v1/identities/")) res.end(JSON.stringify({id:f.identity_id,organization_id:"org_example",agent_handle:names.agent_handle,created_at:f.message.created_at,updated_at:f.message.updated_at}));
+    else if (req.url.startsWith("/api/v1/whatsapp/conversations")) res.end(JSON.stringify([names.summary]));
+    else if (req.url.startsWith("/api/v1/whatsapp/messages")) res.end(JSON.stringify([names.message, {...names.message, id: f.message.id, sender_number: "+15555550101", sender_username: "garden.friend"}]));
+    else { res.statusCode = 404; res.end("{}"); }
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => { server.closeAllConnections(); await new Promise(resolve => server.close(resolve)); });
+  const run = async (json, ...args) => (await exec(process.execPath,[cli,"--api-key","test-only","--base-url",`http://127.0.0.1:${server.address().port}`,...(json ? ["--json"] : []),...args],{env:{...process.env,NODE_USE_ENV_PROXY:"0"},timeout:10000})).stdout;
+  const whatsapp = (json, command) => run(json, "whatsapp", command, "--identity", names.agent_handle);
+
+  const table = await whatsapp(false, "list");
+  assert.match(table, /@oak_tree/);
+  assert.match(table, /\+15555550101/);
+  const [message, numbered] = JSON.parse(await whatsapp(true, "list"));
+  assert.equal(message.senderNumber, null); assert.equal(message.senderUsername, "oak_tree");
+  assert.equal(numbered.senderNumber, "+15555550101"); assert.equal(numbered.senderUsername, "garden.friend");
+  assert.equal(message.mentions[0].username, "garden.friend");
+  assert.equal(message.reactions[0].remoteUsername, "garden.friend");
+  const [conversation] = JSON.parse(await whatsapp(true, "conversations"));
+  assert.deepEqual(conversation.members[1], { phoneNumber: null, username: "oak_tree" });
+  assert.equal(conversation.members.length, 4);
+
+  const rule = JSON.parse(await run(true, "identity", "phone-rules", "create", names.agent_handle,
+    "--action", "block", "--match-target", names.create_rule.match_target, "--match-type", "whatsapp_username"));
+  assert.deepEqual(bodies, [names.create_rule]);
+  assert.equal(rule.matchType, "whatsapp_username"); assert.equal(rule.matchTarget, "oak_tree");
+  const rules = JSON.parse(await run(true, "identity", "phone-rules", "list", names.agent_handle));
+  assert.deepEqual(rules.map((row) => row.matchType), ["exact_number", "whatsapp_username", "future_match"]);
+  const help = await run(false, "identity", "phone-rules", "create", "--help");
+  assert.match(help, /whatsapp_username/);
+});

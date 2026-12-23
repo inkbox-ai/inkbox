@@ -84,6 +84,10 @@ class PhoneContactRulesResource:
         """Save or extend coverage; omitted direction applies to both sides.
 
         Duplicate coverage raises :class:`DuplicateContactRuleError`.
+
+        ``match_target`` is an E.164 phone number, or a WhatsApp username when
+        ``match_type`` is ``whatsapp_username``. Username rules apply to
+        WhatsApp only.
         """
         body: dict[str, Any] = {
             **_direction_fields(direction),
@@ -129,7 +133,7 @@ class PhoneContactRulesResource:
         Args:
             phone_number_id: Narrow to a single phone number by id.
             action: Filter by ``allow`` or ``block``.
-            match_type: Filter by ``exact_number``.
+            match_type: Filter by ``exact_number`` or ``whatsapp_username``.
         """
         params: dict[str, Any] = _direction_fields(direction)
         if phone_number_id is not None:

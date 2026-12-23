@@ -34,9 +34,22 @@ class PhoneRuleAction(StrEnum):
 
 
 class PhoneRuleMatchType(StrEnum):
-    """What a phone contact rule matches on."""
+    """What a phone contact rule matches on.
+
+    ``exact_number`` matches an E.164 phone number. ``whatsapp_username``
+    matches a WhatsApp username and applies to WhatsApp only. Values this SDK
+    version does not know are kept as strings.
+    """
 
     EXACT_NUMBER = "exact_number"
+    WHATSAPP_USERNAME = "whatsapp_username"
+
+    @classmethod
+    def _parse(cls, value: Any) -> PhoneRuleMatchType | str:
+        try:
+            return cls(value)
+        except ValueError:
+            return str(value)
 
 
 class SmsStatus(StrEnum):
@@ -1305,7 +1318,7 @@ class PhoneContactRule:
     id: UUID
     phone_number_id: UUID
     action: PhoneRuleAction
-    match_type: PhoneRuleMatchType
+    match_type: PhoneRuleMatchType | str
     match_target: str
     status: ContactRuleStatus
     created_at: datetime
@@ -1319,7 +1332,7 @@ class PhoneContactRule:
             id=UUID(d["id"]),
             phone_number_id=UUID(d["phone_number_id"]),
             action=PhoneRuleAction(d["action"]),
-            match_type=PhoneRuleMatchType(d["match_type"]),
+            match_type=PhoneRuleMatchType._parse(d["match_type"]),
             match_target=d["match_target"],
             status=ContactRuleStatus(d.get("status", "active")),
             created_at=datetime.fromisoformat(d["created_at"]),
@@ -1341,7 +1354,7 @@ class PhoneIdentityContactRule:
     id: UUID
     agent_identity_id: UUID
     action: PhoneRuleAction
-    match_type: PhoneRuleMatchType
+    match_type: PhoneRuleMatchType | str
     match_target: str
     status: ContactRuleStatus
     created_at: datetime
@@ -1357,7 +1370,7 @@ class PhoneIdentityContactRule:
             id=UUID(d["id"]),
             agent_identity_id=UUID(d["agent_identity_id"]),
             action=PhoneRuleAction(d["action"]),
-            match_type=PhoneRuleMatchType(d["match_type"]),
+            match_type=PhoneRuleMatchType._parse(d["match_type"]),
             match_target=d["match_target"],
             status=ContactRuleStatus(d.get("status", "active")),
             created_at=datetime.fromisoformat(d["created_at"]),

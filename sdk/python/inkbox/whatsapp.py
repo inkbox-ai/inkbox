@@ -143,6 +143,8 @@ class WhatsAppReaction:
     created_at: datetime
     updated_at: datetime
     removed_at: datetime | None
+    remote_username: str | None = None
+    """WhatsApp username of the person who reacted, without the ``@``, when known."""
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> WhatsAppReaction:
@@ -152,7 +154,7 @@ class WhatsAppReaction:
             reaction=WhatsAppReactionType(d["reaction"]), custom_emoji=d.get("custom_emoji"), emoji=d["emoji"],
             status=WhatsAppReactionStatus(d["status"]), revision=d["revision"],
             created_at=datetime.fromisoformat(d["created_at"]), updated_at=datetime.fromisoformat(d["updated_at"]),
-            removed_at=_dt(d.get("removed_at")))
+            removed_at=_dt(d.get("removed_at")), remote_username=d.get("remote_username"))
 
 
 @dataclass
@@ -160,10 +162,33 @@ class WhatsAppMention:
     text: str | None
     phone_number: str | None
     is_agent: bool
+    username: str | None = None
+    """WhatsApp username of the mentioned person, without the ``@``, when known."""
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> WhatsAppMention:
-        return cls(text=d.get("text"), phone_number=d.get("phone_number"), is_agent=d.get("is_agent") is True)
+        return cls(
+            text=d.get("text"),
+            phone_number=d.get("phone_number"),
+            is_agent=d.get("is_agent") is True,
+            username=d.get("username"),
+        )
+
+
+@dataclass
+class WhatsAppMember:
+    """One other member of a WhatsApp group.
+
+    A member can have a phone number, a WhatsApp username, both, or neither.
+    ``username`` has no leading ``@``.
+    """
+
+    phone_number: str | None
+    username: str | None
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> WhatsAppMember:
+        return cls(phone_number=d.get("phone_number"), username=d.get("username"))
 
 
 @dataclass
@@ -205,10 +230,13 @@ class WhatsAppMessage:
     is_group: bool = field(default=False, kw_only=True)
     group_name: str | None = field(default=None, kw_only=True)
     unresolved_participant_count: int = field(default=0, kw_only=True)
+    sender_username: str | None = field(default=None, kw_only=True)
+    """WhatsApp username of the author when the message was sent, without the ``@``."""
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> WhatsAppMessage:
         return cls(
+            sender_username=d.get("sender_username"),
             mentions=[WhatsAppMention._from_dict(item) for item in d.get("mentions", [])],
             sender_access=d.get("sender_access"),
             agent_mentioned=d.get("agent_mentioned") is True,
@@ -264,6 +292,12 @@ class WhatsAppConversation:
     is_group: bool = field(default=False, kw_only=True)
     group_name: str | None = field(default=None, kw_only=True)
     unresolved_participant_count: int = field(default=0, kw_only=True)
+    members: list[WhatsAppMember] | None = field(default=None, kw_only=True)
+    """Other group members, including those without a visible phone number.
+
+    ``None`` for one-to-one conversations and for groups whose member details
+    are not available. ``participants`` still lists known phone numbers only.
+    """
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> WhatsAppConversation:
@@ -279,6 +313,9 @@ class WhatsAppConversation:
             is_group=d.get("is_group", False),
             group_name=d.get("group_name"),
             unresolved_participant_count=d.get("unresolved_participant_count", 0),
+            members=[WhatsAppMember._from_dict(item) for item in d["members"]]
+            if d.get("members") is not None
+            else None,
         )
 
 
