@@ -53,6 +53,51 @@ class SmsStatus(StrEnum):
     ASSIGNMENT_FAILED = "assignment_failed"
 
 
+SHARED_SENDER_ID = "inkbox"
+"""Sender ID of the shared sender every organization has."""
+
+
+class SenderKind(StrEnum):
+    """``shared`` for the built-in sender, ``registered`` for one you registered."""
+
+    SHARED = "shared"
+    REGISTERED = "registered"
+
+    @classmethod
+    def _parse(cls, value: Any) -> SenderKind | str:
+        try:
+            return cls(value)
+        except ValueError:
+            return str(value)
+
+
+class SenderStatus(StrEnum):
+    """Review state of an SMS sender.
+
+    Only an ``approved`` sender's numbers can text. ``action_required``
+    means you need to act in the Inkbox Console, for example to enter a
+    verification code; only ``senders.get`` reports it. ``suspended`` means
+    the sender was approved and no longer is. Values this SDK version does
+    not know are kept as strings.
+    """
+
+    INCOMPLETE = "incomplete"
+    IN_REVIEW = "in_review"
+    ACTION_REQUIRED = "action_required"
+    APPROVED = "approved"
+    REJECTED = "rejected"
+    SUSPENDED = "suspended"
+
+    @classmethod
+    def _parse(cls, value: Any) -> SenderStatus | str | None:
+        if value is None:
+            return None
+        try:
+            return cls(value)
+        except ValueError:
+            return str(value)
+
+
 class SmsDeliveryStatus(StrEnum):
     """Carrier-facing outbound delivery lifecycle for a text message."""
 
@@ -276,6 +321,13 @@ class PhoneNumber:
     provisioning progress. A new local number starts at
     ``sms_status=PENDING`` and flips to ``READY`` once the carrier
     campaign assignment succeeds.
+
+    ``sender_id`` is the SMS sender the number texts through (``"inkbox"``
+    for the shared sender) and ``sender_status`` is that sender's status.
+    A number waiting for its sender's approval reports
+    ``sms_error_code="sender_not_approved"``; one inside the 24-hour pause
+    after a sender move or a sender resubmission reports
+    ``"sender_move_hold"`` with ``sms_resumes_at``.
     """
 
     id: UUID
@@ -311,6 +363,10 @@ class PhoneNumber:
     country: str = "US"
     # Present when a number requires async carrier activation (UK/AU).
     activation: PhoneNumberActivation | None = None
+    # None only on responses from API versions without SMS senders.
+    sender_id: str | None = None
+    sender_status: SenderStatus | str | None = None
+    sms_resumes_at: datetime | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> PhoneNumber:
@@ -351,6 +407,9 @@ class PhoneNumber:
                 if isinstance(activation, dict)
                 else None
             ),
+            sender_id=d.get("sender_id"),
+            sender_status=SenderStatus._parse(d.get("sender_status")),
+            sms_resumes_at=_dt(d.get("sms_resumes_at")),
             agent_identity_id=UUID(agent_identity_id) if agent_identity_id else None,
             filter_mode_change_notice=(
                 FilterModeChangeNotice._from_dict(notice) if notice else None
@@ -737,7 +796,13 @@ class HostedAgentToolInvocationStatus(StrEnum):
 
 @dataclass
 class HostedAgentToolInvocation:
-    """Safe activity record for one Voice AI tool invocation."""
+    """Activity record for one Voice AI tool invocation.
+
+    ``arguments`` holds the input the agent submitted to the tool, exactly as
+    recorded. It is usually an object but can be any JSON value, and is
+    ``None`` when no input was recorded or the input was too large or too
+    deeply nested to return.
+    """
 
     id: UUID
     call_id: UUID
@@ -756,6 +821,7 @@ class HostedAgentToolInvocation:
     arguments_available: bool | None = None
     result_available: bool | None = None
     observed_at: datetime | None = None
+    arguments: Any = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> HostedAgentToolInvocation:
@@ -777,7 +843,7 @@ class HostedAgentToolInvocation:
             arguments_available=d.get("arguments_available"),
             result_available=d.get("result_available"),
             observed_at=_dt(d.get("observed_at")),
-
+            arguments=d.get("arguments"),
         )
 
 
@@ -1000,9 +1066,11 @@ class SmsOptInSource(StrEnum):
 class SmsOptIn:
     """A per-(org, receiver) SMS consent row.
 
-    ``receiver_number`` is E.164 (``+15551234567``). Only one of
-    ``opted_in_at`` / ``opted_out_at`` is populated at a time — the
-    one matching the current ``status``.
+    ``receiver_number`` is E.164 (``+15551234567``). ``opted_in_at`` and
+    ``opted_out_at`` are each the time of the most recent event of that
+    kind, so both can be populated after the recipient has opted in and out;
+    ``status`` is the current state. ``sender_id`` is the SMS sender the
+    consent belongs to (``"inkbox"`` for the shared sender).
     """
 
     id: UUID
@@ -1014,6 +1082,7 @@ class SmsOptIn:
     opted_out_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    sender_id: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> SmsOptIn:
@@ -1027,6 +1096,7 @@ class SmsOptIn:
             opted_out_at=_dt(d.get("opted_out_at")),
             created_at=datetime.fromisoformat(d["created_at"]),
             updated_at=datetime.fromisoformat(d["updated_at"]),
+            sender_id=d.get("sender_id"),
         )
 
 
@@ -1089,6 +1159,137 @@ class CallerIdList:
         return cls(
             caller_ids=[CallerId._from_dict(c) for c in d["caller_ids"]],
             limit=d["limit"],
+        )
+
+
+@dataclass
+class SenderBusiness:
+    """The registered business behind a sender.
+
+    ``tcr_brand_id`` is the carrier registry's brand ID, once assigned.
+    ``status`` is the registry's status code for the business, e.g. ``UNVERIFIED``.
+    """
+
+    status: str | None = None
+    tcr_brand_id: str | None = None
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> SenderBusiness:
+        return cls(status=d.get("status"), tcr_brand_id=d.get("tcr_brand_id"))
+
+
+@dataclass
+class SenderCampaign:
+    """The registered campaign (what the sender texts) behind a sender.
+
+    ``tcr_campaign_id`` is the carrier registry's campaign ID, once assigned.
+    ``status`` is the registry's status code for the campaign, e.g. ``TCR_PENDING``.
+    """
+
+    campaign_id: str
+    status: str | None = None
+    tcr_campaign_id: str | None = None
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> SenderCampaign:
+        return cls(
+            campaign_id=d["campaign_id"],
+            status=d.get("status"),
+            tcr_campaign_id=d.get("tcr_campaign_id"),
+        )
+
+
+@dataclass
+class Sender:
+    """A business your US local numbers text as.
+
+    Every organization has the shared sender (``id="inkbox"``,
+    ``kind="shared"``), which texts under Inkbox's registration and accepts
+    opt-ins by keyword only. A registered sender is a business you
+    registered in the Inkbox Console. Each US local number belongs to one
+    sender, and opt-ins and opt-outs are kept per sender: they stay with the
+    sender when a number moves. When a registered sender is deleted, its
+    opt-outs move to the shared sender and its opt-ins end.
+
+    ``is_default`` is ``True`` for the sender new numbers join when
+    provisioning names none; the shared sender reports ``True`` when no
+    registered sender is the default.
+
+    ``max_phone_numbers`` is ``None`` for the shared sender.
+    ``business`` and ``campaign`` are ``None`` for the shared sender, as
+    are ``created_at`` and ``updated_at``. ``business_details`` and
+    ``campaign_details`` are the full registration records; only
+    ``senders.get`` returns them.
+    """
+
+    id: str
+    kind: SenderKind | str
+    name: str
+    status: SenderStatus | str
+    is_default: bool
+    phone_number_count: int
+    description: str | None = None
+    status_reason: str | None = None
+    max_phone_numbers: int | None = None
+    opt_in_methods: list[str] = field(default_factory=list)
+    opt_in_keywords: list[str] = field(default_factory=list)
+    opt_out_keywords: list[str] = field(default_factory=list)
+    business: SenderBusiness | None = None
+    campaign: SenderCampaign | None = None
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+    business_details: dict[str, Any] | None = None
+    campaign_details: dict[str, Any] | None = None
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> Sender:
+        business = d.get("business")
+        campaign = d.get("campaign")
+        return cls(
+            id=str(d["id"]),
+            kind=SenderKind._parse(d["kind"]),
+            name=d["name"],
+            status=SenderStatus._parse(d["status"]),  # type: ignore[arg-type]
+            is_default=bool(d.get("is_default", False)),
+            phone_number_count=int(d.get("phone_number_count", 0)),
+            description=d.get("description"),
+            status_reason=d.get("status_reason"),
+            max_phone_numbers=d.get("max_phone_numbers"),
+            opt_in_methods=list(d.get("opt_in_methods") or []),
+            opt_in_keywords=list(d.get("opt_in_keywords") or []),
+            opt_out_keywords=list(d.get("opt_out_keywords") or []),
+            business=SenderBusiness._from_dict(business) if isinstance(business, dict) else None,
+            campaign=SenderCampaign._from_dict(campaign) if isinstance(campaign, dict) else None,
+            created_at=_dt(d.get("created_at")),
+            updated_at=_dt(d.get("updated_at")),
+            business_details=d.get("business_details"),
+            campaign_details=d.get("campaign_details"),
+        )
+
+
+@dataclass
+class SenderNumberMoveResult:
+    """The outcome of one number in a bulk move to a sender.
+
+    ``moved`` is ``False`` when the number was already on the sender.
+    ``message`` says why the number cannot text yet when it waits after the
+    move, and ``sms_resumes_at`` when texting resumes, if known.
+    """
+
+    phone_number_id: str
+    moved: bool
+    error: str | None = None
+    message: str | None = None
+    sms_resumes_at: datetime | None = None
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> SenderNumberMoveResult:
+        return cls(
+            phone_number_id=str(d["phone_number_id"]),
+            moved=bool(d["moved"]),
+            error=d.get("error"),
+            message=d.get("message"),
+            sms_resumes_at=_dt(d.get("sms_resumes_at")),
         )
 
 

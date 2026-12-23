@@ -41,6 +41,31 @@ export enum SmsStatus {
   ASSIGNMENT_FAILED = "assignment_failed",
 }
 
+/** Sender ID of the shared sender every organization has. */
+export const SHARED_SENDER_ID = "inkbox";
+
+/** `shared` for the built-in sender, `registered` for one you registered. */
+export enum SenderKind {
+  SHARED = "shared",
+  REGISTERED = "registered",
+}
+
+/**
+ * Review state of an SMS sender. Only an `approved` sender's numbers can
+ * text. `action_required` means you need to act in the Inkbox Console, for
+ * example to enter a verification code; only `senders.get` reports it.
+ * `suspended` means the sender was approved and no longer is. Newer values
+ * pass through as strings.
+ */
+export enum SenderStatus {
+  INCOMPLETE = "incomplete",
+  IN_REVIEW = "in_review",
+  ACTION_REQUIRED = "action_required",
+  APPROVED = "approved",
+  REJECTED = "rejected",
+  SUSPENDED = "suspended",
+}
+
 /** Carrier-facing outbound delivery lifecycle for a text message. */
 export enum SmsDeliveryStatus {
   QUEUED = "queued",
@@ -300,6 +325,20 @@ export interface PhoneNumber {
   /** Async carrier activation status for pending or recently activated international numbers. */
   activation?: PhoneNumberActivation | null;
   /**
+   * SMS sender the number texts through (`"inkbox"` for the shared sender).
+   * `null` only on responses from API versions without SMS senders.
+   */
+  senderId?: string | null;
+  /** Status of the number's sender. */
+  senderStatus?: SenderStatus | (string & {}) | null;
+  /**
+   * When texting resumes after the 24-hour pause that follows a sender move or
+   * a sender resubmission. A number inside that pause has
+   * `smsErrorCode: "sender_move_hold"`; one waiting for its sender's approval
+   * has `"sender_not_approved"`.
+   */
+  smsResumesAt?: Date | null;
+  /**
    * UUID of the owning agent identity. `null` only for pool / released
    * states — active org-owned numbers are always bound to an identity.
    * Always present on every phone-number response shape.
@@ -375,12 +414,14 @@ export interface SmsOptIn {
   receiverNumber: string;
   status: SmsOptInStatus;
   source: SmsOptInSource;
-  /** Set when `status === OPTED_IN`, null otherwise. */
+  /** Time of the most recent opt-in, or null if there has been none. Read `status` for the current state. */
   optedInAt: Date | null;
-  /** Set when `status === OPTED_OUT`, null otherwise. */
+  /** Time of the most recent opt-out, or null if there has been none. Read `status` for the current state. */
   optedOutAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
+  /** SMS sender the consent belongs to (`"inkbox"` for the shared sender). */
+  senderId?: string | null;
 }
 
 /** Verification state of a caller ID. */
@@ -419,6 +460,76 @@ export interface CallerIdList {
   callerIds: CallerId[];
   /** How many caller IDs the plan allows, counting pending ones. */
   limit: number;
+}
+
+/** The registered business behind a sender. */
+export interface SenderBusiness {
+  /** The carrier registry's brand ID, once assigned. */
+  tcrBrandId: string | null;
+  /** The registry's status code for the business, e.g. `UNVERIFIED`. */
+  status: string | null;
+}
+
+/** The registered campaign (what the sender texts) behind a sender. */
+export interface SenderCampaign {
+  campaignId: string;
+  /** The carrier registry's campaign ID, once assigned. */
+  tcrCampaignId: string | null;
+  /** The registry's status code for the campaign, e.g. `TCR_PENDING`. */
+  status: string | null;
+}
+
+/**
+ * A business your US local numbers text as.
+ *
+ * Every organization has the shared sender (`id: "inkbox"`, `kind: "shared"`),
+ * which texts under Inkbox's registration and accepts opt-ins by keyword
+ * only. A registered sender is a business you registered in the Inkbox
+ * Console. Each US local number belongs to one sender, and opt-ins and
+ * opt-outs are kept per sender: they stay with the sender when a number
+ * moves. When a registered sender is deleted, its opt-outs move to the
+ * shared sender and its opt-ins end.
+ */
+export interface Sender {
+  id: string;
+  kind: SenderKind | (string & {});
+  name: string;
+  description: string | null;
+  status: SenderStatus | (string & {});
+  statusReason: string | null;
+  /**
+   * Whether new numbers join this sender when provisioning names none. The
+   * shared sender reports `true` when no registered sender is the default.
+   */
+  isDefault: boolean;
+  phoneNumberCount: number;
+  /** `null` for the shared sender. */
+  maxPhoneNumbers: number | null;
+  optInMethods: string[];
+  optInKeywords: string[];
+  optOutKeywords: string[];
+  /** `null` for the shared sender. */
+  business: SenderBusiness | null;
+  /** `null` for the shared sender. */
+  campaign: SenderCampaign | null;
+  createdAt: Date | null;
+  updatedAt: Date | null;
+  /** Full business registration record. Only `senders.get` returns it. */
+  businessDetails?: Record<string, unknown> | null;
+  /** Full campaign registration record. Only `senders.get` returns it. */
+  campaignDetails?: Record<string, unknown> | null;
+}
+
+/** The outcome of one number in a bulk move to a sender. */
+export interface SenderNumberMoveResult {
+  phoneNumberId: string;
+  /** `false` when the number was already on the sender. */
+  moved: boolean;
+  error: string | null;
+  /** Why the number cannot text yet, when it waits after the move. */
+  message: string | null;
+  /** When texting resumes after a move that pauses it. */
+  smsResumesAt: Date | null;
 }
 
 export interface PhoneCall {
@@ -517,7 +628,7 @@ export enum HostedAgentToolInvocationStatus {
 
 export type HostedAgentToolResultValue = string | number | boolean | null;
 
-/** Safe activity record for one Voice AI tool invocation. */
+/** Activity record for one Voice AI tool invocation. */
 export interface HostedAgentToolInvocation {
   id: string;
   callId: string;
@@ -536,7 +647,12 @@ export interface HostedAgentToolInvocation {
   argumentsAvailable?: boolean | null;
   resultAvailable?: boolean | null;
   observedAt?: Date | null;
-
+  /**
+   * Input the agent submitted to the tool, exactly as recorded. Usually an
+   * object but can be any JSON value; null when no input was recorded or the
+   * input was too large or too deeply nested to return.
+   */
+  arguments?: unknown;
 }
 
 /** A page of Voice AI tool activity for one call. */
@@ -746,6 +862,9 @@ export interface RawPhoneNumber {
   state?: string | null;
   country?: string;
   activation?: RawPhoneNumberActivation | null;
+  sender_id?: string | null;
+  sender_status?: string | null;
+  sms_resumes_at?: string | null;
   agent_identity_id?: string | null;
   filter_mode_change_notice?: RawFilterModeChangeNotice | null;
   created_at: string;
@@ -787,6 +906,7 @@ export interface RawSmsOptIn {
   opted_out_at: string | null;
   created_at: string;
   updated_at: string;
+  sender_id?: string | null;
 }
 
 export interface RawCallerId {
@@ -802,6 +922,35 @@ export interface RawCallerId {
 export interface RawCallerIdList {
   caller_ids: RawCallerId[];
   limit: number;
+}
+
+export interface RawSender {
+  id: string;
+  kind: string;
+  name: string;
+  description?: string | null;
+  status: string;
+  status_reason?: string | null;
+  is_default?: boolean;
+  phone_number_count?: number;
+  max_phone_numbers?: number | null;
+  opt_in_methods?: string[] | null;
+  opt_in_keywords?: string[] | null;
+  opt_out_keywords?: string[] | null;
+  business?: { tcr_brand_id?: string | null; status?: string | null } | null;
+  campaign?: { campaign_id: string; tcr_campaign_id?: string | null; status?: string | null } | null;
+  created_at?: string | null;
+  updated_at?: string | null;
+  business_details?: Record<string, unknown> | null;
+  campaign_details?: Record<string, unknown> | null;
+}
+
+export interface RawSenderNumberMoveResult {
+  phone_number_id: string;
+  moved: boolean;
+  error?: string | null;
+  message?: string | null;
+  sms_resumes_at?: string | null;
 }
 
 export interface RawPhoneCall {
@@ -945,7 +1094,7 @@ export interface RawHostedAgentToolInvocation {
   arguments_available?: boolean | null;
   result_available?: boolean | null;
   observed_at?: string | null;
-
+  arguments?: unknown;
 }
 
 export interface RawHostedAgentToolInvocationPage {
@@ -1051,6 +1200,9 @@ export function parsePhoneNumber(r: RawPhoneNumber): PhoneNumber {
     state: r.state ?? null,
     country: r.country ?? "US",
     activation: r.activation ? parsePhoneNumberActivation(r.activation) : null,
+    senderId: r.sender_id ?? null,
+    senderStatus: r.sender_status ?? null,
+    smsResumesAt: r.sms_resumes_at ? new Date(r.sms_resumes_at) : null,
     agentIdentityId: r.agent_identity_id ?? null,
     createdAt: new Date(r.created_at),
     updatedAt: new Date(r.updated_at),
@@ -1102,6 +1254,7 @@ export function parseSmsOptIn(r: RawSmsOptIn): SmsOptIn {
     optedOutAt: r.opted_out_at ? new Date(r.opted_out_at) : null,
     createdAt: new Date(r.created_at),
     updatedAt: new Date(r.updated_at),
+    senderId: r.sender_id ?? null,
   };
 }
 
@@ -1121,6 +1274,47 @@ export function parseCallerIdList(r: RawCallerIdList): CallerIdList {
   return {
     callerIds: r.caller_ids.map(parseCallerId),
     limit: r.limit,
+  };
+}
+
+export function parseSender(r: RawSender): Sender {
+  return {
+    id: String(r.id),
+    kind: r.kind,
+    name: r.name,
+    description: r.description ?? null,
+    status: r.status,
+    statusReason: r.status_reason ?? null,
+    isDefault: r.is_default ?? false,
+    phoneNumberCount: r.phone_number_count ?? 0,
+    maxPhoneNumbers: r.max_phone_numbers ?? null,
+    optInMethods: r.opt_in_methods ?? [],
+    optInKeywords: r.opt_in_keywords ?? [],
+    optOutKeywords: r.opt_out_keywords ?? [],
+    business: r.business
+      ? { tcrBrandId: r.business.tcr_brand_id ?? null, status: r.business.status ?? null }
+      : null,
+    campaign: r.campaign
+      ? {
+          campaignId: r.campaign.campaign_id,
+          tcrCampaignId: r.campaign.tcr_campaign_id ?? null,
+          status: r.campaign.status ?? null,
+        }
+      : null,
+    createdAt: r.created_at ? new Date(r.created_at) : null,
+    updatedAt: r.updated_at ? new Date(r.updated_at) : null,
+    businessDetails: r.business_details ?? null,
+    campaignDetails: r.campaign_details ?? null,
+  };
+}
+
+export function parseSenderNumberMoveResult(r: RawSenderNumberMoveResult): SenderNumberMoveResult {
+  return {
+    phoneNumberId: String(r.phone_number_id),
+    moved: r.moved,
+    error: r.error ?? null,
+    message: r.message ?? null,
+    smsResumesAt: r.sms_resumes_at ? new Date(r.sms_resumes_at) : null,
   };
 }
 
@@ -1212,6 +1406,7 @@ export function parseHostedAgentToolInvocation(
     argumentsAvailable: r.arguments_available ?? null,
     resultAvailable: r.result_available ?? null,
     observedAt: r.observed_at ? new Date(r.observed_at) : null,
+    arguments: r.arguments ?? null,
   };
 }
 

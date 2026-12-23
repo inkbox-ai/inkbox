@@ -211,6 +211,21 @@ test("withErrorHandler explains how to release an in-flight mailbox import", asy
   assert.match(lines[1], /inkbox mailbox imports cancel <email> <job-id>/);
 });
 
+test("withErrorHandler points SMS sender refusals at --sender", async () => {
+  const { lines, exitCode } = await runAndCapture(
+    new InkboxAPIError(400, {
+      error: "sender_id_required",
+      message: "Name the sender: this organization has more than one.",
+    }),
+  );
+
+  assert.equal(exitCode, 1);
+  assert.deepEqual(lines, [
+    "Error: HTTP 400: sender_id_required: Name the sender: this organization has more than one.",
+    "Hint: Pass --sender <sender-id>. List senders with 'inkbox sender list'.",
+  ]);
+});
+
 test("withErrorHandler renders Retry-After guidance for generic API errors", async () => {
   const { lines } = await runAndCapture(
     new InkboxAPIError(409, { error: "draft_busy", message: "Try later." }, 12),

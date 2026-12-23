@@ -8,7 +8,7 @@
 
 [package]
 name = "inkbox"
-version = "0.7.58"
+version = "0.7.63"
 edition = "2021"
 rust-version = "1.74"
 description = "Rust SDK for Inkbox: agent computers, email, phone, iMessage, and WhatsApp"
@@ -32,7 +32,7 @@ default = []
 tunnels-runtime = [
     "dep:tokio", "dep:rustls", "dep:rustls-pemfile", "dep:h2", "dep:http", "dep:bytes",
     "dep:tokio-rustls", "dep:webpki-roots", "dep:p256", "dep:x509-cert", "dep:der", "dep:spki",
-    "dep:log",
+    "dep:log", "dep:hyper-util", "dep:hyper-rustls", "dep:tower-service", "reqwest/socks",
     # `sha2/oid` exposes the SHA-256 AssociatedOid impl that x509-cert's ECDSA
     # DynSignatureAlgorithmIdentifier needs to emit `ecdsa-with-SHA256` in CSRs.
     "sha2/oid",
@@ -72,6 +72,9 @@ subtle = "2"
 zeroize = "1"
 
 # Tunnels runtime (optional)
+hyper-util = { version = "0.1.20", features = ["client-legacy", "client-proxy", "tokio"], optional = true }
+hyper-rustls = { version = "0.27", default-features = false, features = ["http1", "ring", "tls12"], optional = true }
+tower-service = { version = "0.3", optional = true }
 tokio = { version = "1", features = ["full"], optional = true }
 # ring-only crypto backend: avoids the aws-lc-rs cmake/C build and keeps the
 # TLS backend consistent with reqwest's `rustls-tls` (which also uses ring).

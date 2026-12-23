@@ -489,7 +489,7 @@ identity.set_hosted_agent_config(
 - **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
 - New US local numbers need **~10-15 min** for 10DLC carrier propagation. `identity.phone_number.sms_status` is `SmsStatus.PENDING` until ready; sends in this window return `409 sender_sms_pending`. Canadian numbers are `SmsStatus.READY` as soon as they are provisioned.
 - A recipient with a US number must have texted **`START`** to any number in the org; otherwise → `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. `STOP` from any recipient → `403 recipient_opted_out`. Inspect / override consent state via `inkbox.sms_opt_ins` (see below).
-- **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
+- **Carrier support varies:** Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
 Customer-managed 10DLC brands/campaigns lift the default cap to the carrier-assigned tier. Toll-free SMS sending is still coming soon.
 
@@ -501,7 +501,7 @@ Customer-managed 10DLC brands/campaigns lift the default cap to the carrier-assi
 sent = identity.send_text(to="+15551234567", text="Hello from Inkbox")
 print(sent.id, sent.delivery_status)   # SmsDeliveryStatus.QUEUED
 
-# Group MMS beta: pass a list of recipients plus optional media URLs.
+# Group MMS: pass a list of recipients plus optional media URLs.
 group = identity.send_text(
     to=["+15551234567", "+15557654321"],
     text="Hello group",
@@ -644,7 +644,7 @@ group = dedicated_identity.send_imessage(
     text="Hello group",
     media_urls=["https://example.com/group-photo.jpg"],
     send_style=IMessageSendStyle.CONFETTI,
-)  # personal line only; 2–8 distinct recipients
+)  # personal line only; 2–20 distinct recipients
 group_reply = dedicated_identity.send_imessage(
     conversation_id=group.conversation_id,
     text="Group follow-up",
@@ -728,7 +728,7 @@ Inbound messages and reactions arrive via **identity-owned** webhook subscriptio
 
 ## SMS Opt-Ins
 
-Per-recipient SMS consent state, keyed by `(your org, recipient number)`. The registry is updated automatically when recipients text `START` / `STOP` to any of your numbers (`source="sms"`). Reads are admin-only; writes are admin-only **and** require your org to be on its own active, customer-managed 10DLC campaign (Inkbox-default-campaign orgs share consent state and get `409 customer_campaign_required` on writes — `source="api"` writes record an audit event).
+Per-recipient SMS consent state, kept per SMS sender: each registered sender has its own list, and the shared sender's list covers your organization's shared-sender numbers. A list is updated automatically when recipients text `START` / `STOP` to one of that sender's numbers (`source="sms"`). Reads are admin-only; writes are admin-only. Opt-ins can be recorded only on an approved registered sender: without a `sender_id` the API uses your one registered sender (`409 customer_campaign_required` with none, `400 sender_id_required` with several), and the shared sender accepts opt-ins by keyword only (`409 sms_sender_keyword_only`). Opt-outs can be recorded on any sender; without a `sender_id` they apply to every sender. Writes record an audit event with `source="api"`.
 
 ```python
 from inkbox import SmsOptInStatus
@@ -1262,6 +1262,10 @@ inkbox.phone_contact_rules.create(
 
 Shared address book with whole-group email/phone visibility and separate communication choices for each address. Phone covers SMS, calls, and iMessage. Profile and Memories do not grant communication access. Existing-contact identifier changes and suggestion absorption require admin credentials.
 
+With an organization-wide admin key, call `inkbox.contacts.links.list(contact_id=contact_id)` to review one contact's cross-channel links. Omit the contact filter to review the organization. Pass `next_cursor` as `cursor` with the same filter for the next page. Select 1–200 approved rows from `items` into `reviewed`. Call `inkbox.contacts.links.confirm(reviewed)` only after review. Keep each original version and review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
+An admin contact update with `slack_accounts` replaces the entire list of associated Slack accounts. An empty list clears it.
+
 With admin credentials, `inkbox.contacts.access.get(handle, contact_id)` returns `email`/`phone` objects with `visible` and `contactable`, plus `profile` and `memories`. Import `ContactChannelAccessUpdate` from `inkbox`; `.update(handle, contact_id, email=ContactChannelAccessUpdate(visible=True, contactable=[]))` gives View-only email access. A nonempty contactable list allows those current addresses and blocks the rest. Omitted fields are preserved; `profile=False` hides omitted or empty groups and omitted Memories, while explicit choices win. Visibility alone does not grant communication. The roster's optional `access` field has the same effective shape. The legacy `.access.list(contact_id)` remains read-only metadata.
 
 For atomic group-access creation, pass `ContactCreatePermissions(identity_id=identity_id, email=ContactChannelAccessUpdate(visible=True, contactable=["ada@example.com"]))`, with the matching contact email. Use group objects or the older boolean maps, not both.
@@ -1434,7 +1438,13 @@ async with ...:
         await listener.aclose()
 ```
 
-`wait()`/`close()` and `serve_forever()`/`aclose()` are mutually exclusive — pick one pair.
+In SDK 0.7.61 and later, `connect()` starts the tunnel on the current asyncio
+loop or in a background thread for synchronous callers. Check
+`listener.is_connected` for readiness. In a script, use `listener.wait()` to
+keep the process alive and `listener.close()` to stop. On the asyncio loop,
+use `await listener.serve_forever()` and `await listener.aclose()`.
+Waiting joins the running tunnel. Pass `auto_start=False` to defer startup
+until you wait or serve, which is the default on older versions.
 
 `listener.status` is `idle`, `connecting`, `connected`, `reconnecting`,
 `closed`, or `superseded`. `listener.is_connected` is local runtime liveness;
@@ -1592,7 +1602,11 @@ inkbox.inbound.replay_event("my-agent", src.id, event.id)
 
 Signature settings are one generic HMAC check: `header` (required), `secret_encoding` (`text`/`base64`; base64 ignores a leading `whsec_`), `format` (`whole`/`prefix`/`list`) with `format_value` (prefix such as `sha256=` or list key such as `v1`), `algorithm` (`sha256`/`sha1`/`sha512`), `encoding` (`hex`/`base64`), `signed_content` (must include `{body}`; may use `{timestamp}`, `{header:Name}` and fixed text), `timestamp_from` (`none`/`header`/`list`) with `timestamp_value`, and `max_age_seconds`. Secrets are never returned. Test settings without saving: `inkbox.inbound.check_signature("my-agent", signature={...}, headers={...}, body=raw)` or `source_id=src.id`; returns `verified` and `reason`.
 
-Hosted agents sleep after `idle_timeout_seconds` of inactivity (60, 300, 900, 1800 or 3600) or stay always on with `"idle_stop_enabled": False`. An always-on agent still stops when the organization's usage allowance or spending limit runs out.
+Use the latest `expected_generation` and omit unrelated settings. Set `idle_stop_enabled` to true and `idle_timeout_seconds` to 180 for three minutes. API key reads hide selected connections and report `ephemeral_available` as false. Verify availability with the owner and compare selected events with `ephemeral_trigger_events` before requesting `"execution_mode": "ephemeral"`. Read recent executions with an admin API key using `ids.list_hosting_executions(handle)`.
+
+Keep the existing execution mode unless the owner requests a switch. Review external MCP connections first. Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks. Third-party tools can provide access beyond Inkbox. Owner files stay on the persistent computer. Temporary files disappear when the session ends, and warm time is billable for up to three idle minutes.
+
+Hosted agents sleep after `idle_timeout_seconds` of inactivity (60, 180, 300, 900, 1800 or 3600) or stay always on with `"idle_stop_enabled": False`. An always-on agent still stops when the organization's usage allowance or spending limit runs out.
 
 The identity's `url_management` decides who may change its public URLs (ports, their public flag, default port and tokens, on every computer it owns) and its inbound URLs: `"agent"` (default) or `"owner_only"`. Only an admin API key or a console user can set it (`ids.update("my-agent", url_management="owner_only")`). Agent-key URL changes on an `owner_only` identity raise `UrlManagementOwnerOnlyError` (403).
 

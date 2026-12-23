@@ -407,3 +407,43 @@ class TestNotes:
         bad = {k: v for k, v in NOTE_DICT.items() if k != "organization_id"}
         with _pytest.raises(KeyError):
             Note._from_dict(bad)
+
+
+def test_reviews_contact_link_versions_and_confirms_selected_rows():
+    from inkbox import ContactLinkRef, ContactSlackAccount
+
+    http = MagicMock()
+    contacts = ContactsResource(http)
+    contact = CONTACT_DICT["id"]
+    email = {"contact_id": contact, "kind": "email", "value": "ada@example.com"}
+    phone = {"contact_id": contact, "kind": "phone", "value": "+15555550123"}
+    fields = {"contact_name": "Ada", "trusted": False, "confirmable": True, "reason": "observed"}
+    http.get.return_value = {
+        "items": [{**email, **fields, "version": "v1"}, {**phone, **fields, "version": "v2"}],
+        "next_cursor": "after",
+    }
+    with pytest.raises(ValueError):
+        contacts.links.list(limit=201)
+    page = contacts.links.list(contact_id=contact, limit=2, cursor="before")
+    http.get.assert_called_once_with("/contacts/links", params={"contact_id": contact, "limit": 2, "cursor": "before"})
+    assert page.next_cursor == "after"
+    assert page.items[0].confirmable and not page.items[0].trusted
+    assert isinstance(page.items[0], ContactLinkRef)
+    http.post.return_value = {
+        "confirmed": 0, "already_trusted": 0, "skipped": 0, "conflicts": 1,
+        "results": [{**email, "status": "conflict", "reason": "changed"}],
+    }
+    for invalid in ([], page.items * 101):
+        with pytest.raises(ValueError):
+            contacts.links.confirm(invalid)
+    outcome = contacts.links.confirm([page.items[0]])
+    http.post.assert_called_once_with("/contacts/links/confirm", json={"links": [{**email, "version": "v1"}]})
+    assert outcome.conflicts == 1
+    assert outcome.results[0].reason == "changed"
+    http.patch.return_value = CONTACT_DICT
+    contacts.update(contact, slack_accounts=[ContactSlackAccount("T01", "U01", "Team")])
+    http.patch.assert_called_once_with(
+        f"/contacts/{contact}", json={"slack_accounts": [{"workspace_id": "T01", "user_id": "U01"}]},
+    )
+    contacts.update(contact, slack_accounts=[])
+    http.patch.assert_called_with(f"/contacts/{contact}", json={"slack_accounts": []})

@@ -236,6 +236,7 @@ class TestCallsToolInvocations:
                     "result": {"status": "sent"},
                     "started_at": "2026-07-29T01:02:03+00:00",
                     "completed_at": "2026-07-29T01:02:04+00:00",
+                    "arguments": {"to": "jane@example.com", "subject": "Hi"},
                 }
             ],
             "limit": 25,
@@ -257,6 +258,7 @@ class TestCallsToolInvocations:
         assert page.items[0].status.value == "succeeded"
         assert page.items[0].result == {"status": "sent"}
         assert page.items[0].completed_at is not None
+        assert page.items[0].arguments == {"to": "jane@example.com", "subject": "Hi"}
 
     def test_defaults_pagination(self, client, transport):
         transport.get.return_value = {
@@ -681,6 +683,7 @@ def test_external_tool_history_keeps_source_unknown_and_missing_payloads():
     assert tool.server_url == "https://mcp.example.com/mcp"
     assert tool.started_at is None and tool.observed_at is not None
     assert tool.arguments_available is False and tool.result_available is False
+    assert tool.arguments is None
 
 
 @pytest.mark.parametrize("timeout", [0, 4.5, 60])

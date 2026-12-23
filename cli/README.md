@@ -97,6 +97,19 @@ inkbox identity hosting configure my-agent --expected-generation 0 --harness cod
 inkbox identity hosting get my-agent
 ```
 
+Set `GENERATION` to the value from `hosting get`. The owner's computer defaults to a 60-second idle timeout. To select three minutes and read recent executions, run
+
+```bash
+inkbox identity hosting configure my-agent --expected-generation "$GENERATION" --idle-stop --idle-seconds 180
+inkbox identity hosting executions my-agent --limit 20
+```
+
+Use an admin API key to list executions. Pass `--before` with the returned `nextBefore` value for older executions. The default execution mode is `persistent`. Review availability with the owner and compare selected events with `ephemeralTriggerEvents` before switching to ephemeral execution. API key reads always return `false` for `ephemeralAvailable` and hide selected connections. Select trusted external connections with `--ephemeral-mcp-server-ids id1,id2` or clear them with `--ephemeral-mcp-server-ids ""`. Third-party tools may have permissions beyond Inkbox.
+
+The first page reports temporary compute usage over the last 24 hours in `temporaryVcpuSeconds24h` (vCPU-seconds). An execution includes `mailMessageId` when you have access to its incoming email.
+
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+
 To run a command on a separate [sandbox](https://inkbox.ai/docs/capabilities/computers), set `SANDBOX_ID` to the ID of a running sandbox from `inkbox computer list`:
 
 ```bash
@@ -561,7 +574,7 @@ Text message (SMS/MMS) operations, scoped to an identity. Requires `-i <handle>`
 - **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
 - A freshly provisioned US local number needs **~10-15 minutes** for 10DLC carrier propagation. Check `inkbox number get <id>`: send is gated until `smsStatus` reaches `ready`. Canadian numbers are `ready` as soon as they are provisioned.
 - Recipients with US numbers must opt in by texting **`START`** to any number in your organization; until then sends to them fail with `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. Any recipient who texts `STOP` is opted out, and sends to them return `403 recipient_opted_out`.
-- **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
+- **Carrier support varies:** Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
 Customer-managed 10DLC brands/campaigns lift the default cap to the carrier-assigned tier. Toll-free SMS sending is still coming soon.
 
@@ -755,6 +768,8 @@ inkbox a2a call https://example.test/a2a/researcher/card --text "Summarize the f
 inkbox a2a check https://example.test/a2a/researcher/card <task-id> --wait
 
 # A worker can request more input or finish a task.
+inkbox a2a reply <task-id> -i researcher --progress --text "Checking" \
+  --message-id <reply-id> --expected-caller-message-id <caller-message-id>
 inkbox a2a reply <task-id> -i researcher --ask --text "Which quarter?"
 inkbox a2a reply <task-id> -i researcher --complete --text "Done."
 ```
@@ -926,11 +941,15 @@ are enforced.
 
 Organization-wide contacts, correspondence, and memory facts.
 
+With an organization-wide admin key, run `inkbox contacts links list --contact-id <id> --json` to review contact links. Omit the filter for an organization-wide review. Follow `nextCursor` using `--cursor` with the same filter. Copy only the approved rows from `items` into a JSON array in `reviewed.json`. Run `inkbox contacts links confirm --file reviewed.json` for 1–200 rows. Keep each original version. Review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
 Correspondence selects all five channels by default. Use `--channels slack` for
 retained messages authored by the contact's saved Slack accounts.
 
 ```bash
 inkbox contacts list [--review-status <status>] [--offset <n>]  # Offset max: 10000
+inkbox contacts links list [--contact-id <id>] [--cursor <cursor>] [--limit <n>] --json
+inkbox contacts links confirm --file reviewed.json
 inkbox contacts get <contact-id>
 inkbox contacts facts list <contact-id> [--include-expired]
 inkbox contacts facts get <contact-id> <fact-id>

@@ -1,8 +1,8 @@
 {
   "name": "inkbox",
   "displayName": "Inkbox",
-  "version": "1.0.7",
-  "description": "Give your Cursor agent its own email, phone, iMessage, and WhatsApp. Connect Slack, manage contacts and notes, and send tasks to other agents.",
+  "version": "1.0.8",
+  "description": "Give your agent its own email address, phone number and iMessage. Send and receive email, SMS, iMessage, WhatsApp and Slack messages, make phone calls with Voice AI, and hand off tasks to other agents (A2A). Sign in with your browser, no API key needed.",
   "author": {
     "name": "Inkbox",
     "email": "hello@inkbox.ai"
@@ -10,23 +10,25 @@
   "homepage": "https://inkbox.ai",
   "repository": "https://github.com/inkbox-ai/inkbox",
   "license": "MIT",
+  "category": "developer-tools",
   "keywords": [
     "communications",
     "email",
     "phone",
     "sms",
     "imessage",
-    "slack",
     "whatsapp",
+    "slack",
     "voice",
     "calls",
     "agent2agent",
     "a2a",
+    "grok-bot",
     "mcp",
     "ai-agent"
   ],
   "logo": "./assets/logo.png",
-  "skills": [],
+  "skills": "./plugins/grok/skills/",
   "mcpServers": {
     "inkbox": {
       "type": "http",

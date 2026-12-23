@@ -74,7 +74,9 @@ def test_long_retry_after_returns_the_error_without_retrying(monkeypatch):
 
 
 @pytest.mark.parametrize("status,code,count", [(409, "idempotency_in_progress", 3),
-    (503, "send_outcome_ambiguous", 3), (409, "result_unavailable", 1)])
+    (503, "send_outcome_ambiguous", 3), (429, "whatsapp_unanswered_message_limit", 1),
+    (429, "rate_limited", 3),
+    (409, "result_unavailable", 1)])
 def test_retry_contract_preserves_key_and_honors_short_retry_after(monkeypatch, status, code, count):
     sleep = MagicMock()
     monkeypatch.setattr("inkbox._message_requests.time.sleep", sleep)

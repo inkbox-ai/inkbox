@@ -44,6 +44,7 @@ import h2.exceptions
 import h2.settings
 import httpx
 
+from inkbox._proxy import forwarding_client
 from inkbox.tunnels.exceptions import TunnelSupersededError
 from inkbox.tunnels.client._asgi import AsgiResponseTooLarge, invoke_asgi_http
 from inkbox.tunnels.client._bridge import (
@@ -62,11 +63,13 @@ from inkbox.tunnels.client._envelope import (
     filter_response_headers,
     parse_envelope,
 )
+from inkbox.tunnels.client._proxy import ProxyConfigurationError, open_tunnel_stream
 from inkbox.tunnels.client._tls import (
     TLSTerminator,
     create_default_verify_context,
 )
 from inkbox.tunnels.client._url_forward import (
+    local_bypass,
     forward_envelope_to_url,
     validate_envelope_path,
 )
@@ -549,6 +552,9 @@ class TunnelRuntime:
                     self._notify_status("reconnecting")
             except asyncio.CancelledError:
                 raise
+            except ProxyConfigurationError:
+                self._notify_status("closed")
+                raise
             except _TunnelAuthError:
                 logger.error(
                     "/_system/hello rejected the API key — refusing to retry. "
@@ -896,7 +902,7 @@ class TunnelRuntime:
                 )
                 # A rejected key or a takeover is terminal; never retry either
                 # (retrying a takeover would boot the client that replaced us).
-                if isinstance(exc, (_TunnelAuthError, _TunnelSupersededError)):
+                if isinstance(exc, (_TunnelAuthError, _TunnelSupersededError, ProxyConfigurationError)):
                     raise
                 # A takeover GOAWAY that landed mid-hello sets _superseded but
                 # surfaces here as a plain reset/status-0 error; stop now so we
@@ -1083,9 +1089,7 @@ class TunnelRuntime:
         ctx = create_default_verify_context()
         ctx.set_alpn_protocols(["h2"])
         logger.info("connecting to https://%s/_system/connect", self._zone)
-        conn.reader, conn.writer = await asyncio.open_connection(
-            host=self._zone, port=443, ssl=ctx, server_hostname=self._zone,
-        )
+        conn.reader, conn.writer = await open_tunnel_stream(self._zone, ctx)
         sock = conn.writer.get_extra_info("socket")
         if sock is not None:
             try:
@@ -1785,12 +1789,12 @@ class TunnelRuntime:
             from inkbox.tunnels.client._upstream_tls import (
                 build_upstream_tls_context,
             )
-            verify_arg: bool | str | object = build_upstream_tls_context(
+            verify_arg = build_upstream_tls_context(
                 verify=self._forward_to_verify_tls,
                 ca_bundle=self._forward_to_ca_bundle,
             )
-            self._http_client = httpx.AsyncClient(
-                timeout=30.0, verify=verify_arg,
+            self._http_client = forwarding_client(
+                timeout=30.0, verify=verify_arg, bypass=local_bypass(self._forward_to),
             )
         return self._http_client
 

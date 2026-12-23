@@ -48,6 +48,9 @@ def post_message(
             delay = 0.25 * 2**attempt
             if isinstance(error, InkboxAPIError):
                 code = error.detail.get("error") if isinstance(error.detail, dict) else None
+                # A recipient reply is required before another send can succeed.
+                if error.status_code == 429 and code == "whatsapp_unanswered_message_limit":
+                    raise
                 retryable = error.status_code in (429, 502, 503, 504) or code == "idempotency_in_progress"
                 retry_after = getattr(error, "retry_after_seconds", None)
                 if retry_after is not None:

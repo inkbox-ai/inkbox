@@ -964,3 +964,22 @@ async fn connection_phase_deadline_is_shared() {
     assert_eq!(Instant::now() - started, CONNECT_TIMEOUT);
     assert_eq!(timeout_phase(&err), Some("tls"));
 }
+
+// The Docker harness owns the edge and its temporary CA. Keep that CA out of
+// production builds and exercise the real connector, TLS, and reconnect loop.
+#[tokio::test]
+#[ignore = "run tests/integration/proxy/run.sh"]
+async fn proxy_only_sandbox() {
+    let mut config = cfg();
+    config.zone = "edge.invalid".into();
+    config.forward_to = ForwardTo::Url("http://127.0.0.1:8080".into());
+    let mut runtime = TunnelRuntime::new(config);
+    let ca = std::fs::read(std::env::var("SSL_CERT_FILE").unwrap()).unwrap();
+    runtime.test_hooks.edge_ca = Some(
+        rustls_pemfile::certs(&mut ca.as_slice())
+            .next()
+            .unwrap()
+            .unwrap(),
+    );
+    Arc::new(runtime).serve_forever().await.unwrap();
+}

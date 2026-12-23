@@ -10,6 +10,18 @@ pip install inkbox
 
 Requires Python ≥ 3.11.
 
+## Environment proxies
+
+The Python client uses `HTTPS_PROXY`, `HTTP_PROXY`, `ALL_PROXY` and `NO_PROXY`.
+Tunnels use the HTTPS route. A bare proxy `host:port` means HTTP, even on
+port 443. Use `https://` for TLS to the proxy. HTTP and HTTPS proxies must support CONNECT to
+the tunnel host on port 443. SOCKS5 proxies (`socks5://` and `socks5h://`)
+resolve the destination hostname remotely. Both routes require a long-lived
+HTTP/2 session inside TLS. Use a trusted network or an HTTPS proxy for
+credentials. For `NO_PROXY`, use hostnames without ports. The SDK forwards
+local webhook traffic directly to loopback.
+A proxy that blocks the tunnel domain or HTTP/2 can still prevent a connection.
+
 ## Remote MCP request headers
 
 Integrations using `inkbox.remote_mcp.RemoteMcp` can override
@@ -111,6 +123,12 @@ You'll need an API key to use this SDK. Get one at [inkbox.ai/console](https://i
 
 `Inkbox(...)` resolves `api_key` / `base_url` / `vault_key` from the explicit argument, then the matching env var (`INKBOX_API_KEY` / `INKBOX_BASE_URL` / `INKBOX_VAULT_KEY`), then a `~/.inkbox/config` file (`key = value` lines). The file fallback is handy for background/agent processes that don't inherit the shell's env, so `Inkbox()` with no arguments works once the file is in place.
 
+## Contact links
+
+With an organization-wide admin key, call `inkbox.contacts.links.list(contact_id=contact_id)` to review one contact's cross-channel links. Omit the contact filter to review the organization. Pass `next_cursor` as `cursor` with the same filter for the next page. Select 1–200 approved rows from `items` into `reviewed`. Call `inkbox.contacts.links.confirm(reviewed)` only after review. Keep each original version and review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
+An admin contact update with `slack_accounts` replaces the entire list of associated Slack accounts. An empty list clears it.
+
 ## Hosted agents and sandbox computers
 
 With an admin API key, create a new identity without a tunnel and configure its [hosted agent](https://inkbox.ai/docs/capabilities/hosted-agents):
@@ -123,6 +141,32 @@ with Inkbox() as inkbox:
     hosting = inkbox.identities.update_hosting("my-agent", {"expected_generation": 0, "harness": "codex"})
     print(hosting.state)
 ```
+
+To set a three-minute idle timeout on the owner's computer and inspect recent executions, read the current generation first.
+
+```python
+with Inkbox() as inkbox:
+    ids = inkbox.identities
+    current = ids.get_hosting("my-agent")
+    ids.update_hosting("my-agent", {
+        "expected_generation": current.generation,
+        "idle_stop_enabled": True,
+        "idle_timeout_seconds": 180,
+    })
+    page = ids.list_hosting_executions("my-agent", limit=20)
+    for run in page.items:
+        print(run.state, run.duration_ms)
+```
+
+Use an admin API key to list executions. Pass `before=page.next_before` if a cursor is present. The default `execution_mode` is `"persistent"`. Review availability with the owner and compare selected events with `ephemeral_trigger_events` before switching to ephemeral execution. API key reads always return `false` for `ephemeral_available` and hide selected connections. Include `"ephemeral_mcp_server_ids": []` in the update dictionary to clear selected connections. Third-party tools may grant additional access outside Inkbox.
+
+The first page reports temporary compute usage over the last 24 hours in `temporary_vcpu_seconds_24h` (vCPU-seconds). An execution includes `mail_message_id` when you have access to its incoming email.
+
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+
+For hosted integrations, import `prepare_conversation` from `inkbox.conversation`. Use only a verified delivery whose event, activation, identity and execution match the current turn. Pass its `hosted_delivery["conversation"]` with `known_ids=[(message_id, revision)]` from the active session and the remaining history `budget`. Supply `history` in order as prior correspondence, use `temporary` only for this request and submit the live event once. Keep temporary notes out of logs, transcripts and summaries. The helper counts compact JSON bytes as a conservative token bound, up to 8,000 bytes and 30 prior messages.
+
+For an isolated turn, use `run_isolated` from `inkbox.conversation_delivery` after authenticating the delivery. Pass the expected organization, identity, activation, execution and scope revision from the trusted host. The helper checks the event binding before it asks the broker for tools. Its tool callback expires when the turn returns. The host remains responsible for accepting each event once.
 
 To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
 
@@ -697,7 +741,7 @@ Send and receive SMS/MMS through the identity's assigned phone number.
 - **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
 - A new US local number takes **~10-15 minutes** for the 10DLC campaign to propagate at the carrier — `phone_number.sms_status` reads `pending` until then, and sends will return `409 sender_sms_pending`. Canadian numbers are `ready` as soon as they are provisioned.
 - A recipient with a US number must have texted **`START`** to any number within your organization to opt in; until then sends to them fail with `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. Any recipient who sends `STOP` flips to `403 recipient_opted_out`. You can inspect consent state directly via `inkbox.sms_opt_ins` — see [SMS Opt-Ins](#sms-opt-ins).
-- **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
+- **Carrier support varies:** Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
 Customer-managed 10DLC brands and campaigns lift the default cap to the carrier-assigned tier.
 
@@ -758,9 +802,7 @@ inkbox.texts.update(phone.id, "text-uuid", status="deleted")
 
 ## SMS Opt-Ins
 
-Per-recipient SMS consent state, keyed by `(your org, recipient number)`. The
-registry is updated automatically when recipients text `START` / `STOP` to any
-of your numbers (`source="sms"`).
+Per-recipient SMS consent state, kept per SMS sender: each registered sender has its own list, and the shared sender's list covers your organization's shared-sender numbers. A list is updated automatically when recipients text `START` / `STOP` to one of that sender's numbers (`source="sms"`).
 
 **Reads** — open to admin API keys and user session JWTs.
 
@@ -776,10 +818,7 @@ row = inkbox.sms_opt_ins.get("+15551234567")
 print(row.status, row.source, row.opted_in_at, row.opted_out_at)
 ```
 
-**Writes** — admin-only, and only if your org runs its own active, customer-managed 10DLC
-campaign. Orgs on the Inkbox-default campaign share consent state and get a
-`409 customer_campaign_required` on write attempts. Writes record an audit
-event with `source="api"`.
+**Writes** — admin-only. Opt-ins can be recorded only on an approved registered sender: without a `sender_id` the API uses your one registered sender (`409 customer_campaign_required` with none, `400 sender_id_required` with several), and the shared sender accepts opt-ins by keyword only (`409 sms_sender_keyword_only`). Opt-outs can be recorded on any sender; without a `sender_id` they apply to every sender. Writes record an audit event with `source="api"`.
 
 ```python
 # Record consent captured outside of STOP/START (signup form, paper waiver, etc.)
@@ -1551,19 +1590,22 @@ with Inkbox(api_key="ApiKey_...") as inkbox:
     print(listener.is_connected)      # local runtime liveness
     print(listener.last_connected_at) # aware UTC datetime, or None
     listener.wait()                   # blocks until close()/Ctrl-C
-
-    # Or forward to an in-process ASGI app (FastAPI / Starlette / yours)
-    listener = inkbox.tunnels.connect(name="my-app", forward_to=fastapi_app)
-
-    # Passthrough TLS — tls_mode is fixed at identity-create time:
-    inkbox.create_identity("my-app-pt", tunnel={"tls_mode": "passthrough"})
-    listener = inkbox.tunnels.connect(
-        name="my-app-pt",
-        forward_to="http://127.0.0.1:8080",
-    )
 ```
 
-Async variant (`serve_forever()` / `aclose()`) is available for callers already inside an event loop. Pick one pair; don't mix `wait`/`close` with the async APIs.
+`connect()` starts connecting in the background. Check `listener.is_connected`
+before relying on the tunnel. A standalone script can use `listener.wait()`
+to stay alive and surface terminal errors. A long-running app can continue
+working and call `listener.close()` on shutdown.
+
+Inside a running asyncio loop, the listener starts on that loop. Use
+`await listener.serve_forever()` to wait and `await listener.aclose()` to
+shut down. Waiting joins the existing connection attempt. To defer startup
+until you wait, pass `auto_start=False` to `connect()`.
+
+For an in-process ASGI app, pass `forward_to=fastapi_app` instead of a URL.
+For passthrough TLS, create the identity with
+`inkbox.create_identity("my-app-pt", tunnel={"tls_mode": "passthrough"})`
+and connect with `name="my-app-pt"` and a local URL.
 
 The listener retries transient connect, HELLO, transport, and PING failures with
 bounded establishment and exponential backoff. `status` is one of `idle`,

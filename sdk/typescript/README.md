@@ -29,6 +29,18 @@ You'll need an API key to use this SDK. Get one at [inkbox.ai/console](https://i
 
 **Behind a proxy?** The SDK uses Node's `fetch`, which ignores `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` by default — run with `NODE_USE_ENV_PROXY=1` (Node 22.21+ / 24+) or, on older versions, configure a proxy-aware fetch dispatcher (e.g. undici's `EnvHttpProxyAgent`). A request that can't connect throws `InkboxConnectionError` naming the URL and underlying cause, with this hint attached when proxy variables are set but unused.
 
+### Tunnel proxies
+
+The tunnel uses `HTTPS_PROXY` or, if unset, `ALL_PROXY`. Use `NO_PROXY` to
+exclude hosts. Specify the proxy scheme explicitly (`http://`, `https://`,
+`socks5://` or `socks5h://`). A bare `host:port` means HTTP, even on port 443.
+Use `https://` for TLS to the proxy. HTTP and HTTPS proxies must allow CONNECT
+to the tunnel host on port 443. SOCKS5 proxies resolve the tunnel hostname remotely.
+The proxy must allow a long-lived TLS connection carrying HTTP/2.
+Local webhook forwarding stays on loopback.
+
+The initial API calls still use Node’s `fetch`, so configure it as described above. Set `NODE_USE_ENV_PROXY=0` to disable proxy routing for the tunnel.
+
 ## Directional communication permissions
 
 Requires SDK `0.7.3` or later.
@@ -159,6 +171,12 @@ optional metadata never changes the primary result. Errors still throw their
 ordinary exceptions, including `agentSupport` guidance; they are not returned as
 successful metadata envelopes.
 
+## Contact links
+
+With an organization-wide admin key, call `await inkbox.contacts.links.list({ contactId })` to review one contact's cross-channel links. Omit the contact filter to review the organization. Pass `nextCursor` as `cursor` with the same filter for the next page. Select 1–200 approved rows from `items` into `reviewed`. Call `await inkbox.contacts.links.confirm(reviewed)` only after review. Keep each original version and review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
+An admin contact update with `slackAccounts` replaces the entire list of associated Slack accounts. An empty list clears it.
+
 ## Hosted agents and sandbox computers
 
 With an admin API key, create a new identity without a tunnel and configure its [hosted agent](https://inkbox.ai/docs/capabilities/hosted-agents):
@@ -174,6 +192,30 @@ const hosting = await inkbox.identities.updateHosting("my-agent", {
 });
 console.log(hosting.state);
 ```
+
+Set a three-minute idle timeout on the owner's computer and inspect recent executions with the current generation.
+
+```typescript
+const ids = inkbox.identities;
+const current = await ids.getHosting("my-agent");
+await ids.updateHosting("my-agent", {
+  expectedGeneration: current.generation,
+  idleStopEnabled: true,
+  idleTimeoutSeconds: 180,
+});
+const page = await ids.listHostingExecutions("my-agent", { limit: 20 });
+for (const run of page.items) console.log(run.state, run.durationMs);
+```
+
+Use an admin API key to list executions. Pass `{ before: page.nextBefore }` if a cursor is present. The default `executionMode` is `"persistent"`. Review availability with the owner and compare selected events with `ephemeralTriggerEvents` before switching to ephemeral execution. API key reads always return `false` for `ephemeralAvailable` and hide selected connections. Set `ephemeralMcpServerIds: []` to clear selected connections. Third-party tools may grant additional access outside Inkbox.
+
+The first page reports temporary compute usage over the last 24 hours in `temporaryVcpuSeconds24h` (vCPU-seconds). An execution includes `mailMessageId` when you have access to its incoming email.
+
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+
+For hosted integrations, import `prepareConversation` from `@inkbox/sdk/conversation`. Use only a verified delivery whose event, activation, identity and execution match the current turn. Pass its `hosted_delivery.conversation` with `{ knownIds: [[messageId, revision]], budget }` from the active session. Supply `history` in order as prior correspondence, use `temporary` only for this request and submit the live event once. Keep temporary notes out of logs, transcripts and summaries. The helper counts compact JSON bytes as a conservative token bound, up to 8,000 bytes and 30 prior messages.
+
+The same entry point provides two helpers for authenticated hosts. `preparePersistentConversation(event, identityId, activationId)` returns transient context and a reference for later refresh. Pass `false` as the fourth argument to omit memories. `runIsolatedConversation(event, binding)` checks a delivery against the host's `ConversationBinding`, filters the offered tools and invokes `run_turn` once. Provide a fresh turn with no other tools or saved transcript. Authenticate the delivery before either call and enforce current permissions on every broker request.
 
 To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
 
@@ -764,7 +806,7 @@ Send and receive SMS/MMS through the identity's assigned phone number.
 - **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
 - A new US local number takes **~10-15 minutes** for the 10DLC campaign to propagate at the carrier — `phoneNumber.smsStatus` reads `"pending"` until then, and sends will return `409 sender_sms_pending`. Canadian numbers are `"ready"` as soon as they are provisioned.
 - A recipient with a US number must have texted **`START`** to any number within your organization to opt in; until then sends to them fail with `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. Any recipient who sends `STOP` flips to `403 recipient_opted_out`. You can inspect consent state directly via `inkbox.smsOptIns` — see [SMS Opt-Ins](#sms-opt-ins).
-- **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
+- **Carrier support varies:** Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
 Customer-managed 10DLC brands and campaigns lift the default cap to the carrier-assigned tier.
 
@@ -834,9 +876,7 @@ await inkbox.texts.update(phone.id, "text-uuid", { status: "deleted" });
 
 ## SMS Opt-Ins
 
-Per-recipient SMS consent state, keyed by `(your org, recipient number)`. The
-registry is updated automatically when recipients text `START` / `STOP` to any
-of your numbers (`source: "sms"`).
+Per-recipient SMS consent state, kept per SMS sender: each registered sender has its own list, and the shared sender's list covers your organization's shared-sender numbers. A list is updated automatically when recipients text `START` / `STOP` to one of that sender's numbers (`source: "sms"`).
 
 **Reads** — open to admin API keys and user session JWTs.
 
@@ -852,10 +892,7 @@ const row = await inkbox.smsOptIns.get("+15551234567");
 console.log(row.status, row.source, row.optedInAt, row.optedOutAt);
 ```
 
-**Writes** — admin-only, and only if your org runs its own active, customer-managed 10DLC
-campaign. Orgs on the Inkbox-default campaign share consent state and get a
-`409 customer_campaign_required` on write attempts. Writes record an audit
-event with `source: "api"`.
+**Writes** — admin-only. Opt-ins can be recorded only on an approved registered sender: without a `sender_id` the API uses your one registered sender (`409 customer_campaign_required` with none, `400 sender_id_required` with several), and the shared sender accepts opt-ins by keyword only (`409 sms_sender_keyword_only`). Opt-outs can be recorded on any sender; without a `sender_id` they apply to every sender. Writes record an audit event with `source: "api"`.
 
 ```ts
 // Record consent captured outside of STOP/START (signup form, paper waiver, etc.)
@@ -1668,6 +1705,12 @@ console.log(listener.isConnected);     // local runtime liveness
 console.log(listener.lastConnectedAt); // latest successful HELLO, or null
 await listener.wait();
 ```
+
+`await connect(...)` starts connecting in the background. Check
+`listener.isConnected` for readiness. Both `wait()` and `serveForever()`
+wait for the same runtime to finish. A long-running app can continue
+working and call `await listener.close()` on shutdown. To defer startup
+until you call `wait()` or `serveForever()`, set `autoStart: false`.
 
 Transient connect, HELLO, transport, and PING failures retry with bounded
 establishment and exponential backoff. `status` is `idle`, `connecting`,

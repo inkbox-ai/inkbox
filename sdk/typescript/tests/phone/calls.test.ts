@@ -219,6 +219,7 @@ describe("CallsResource.toolInvocations", () => {
           result: { status: "sent" },
           started_at: "2026-07-29T01:02:03+00:00",
           completed_at: "2026-07-29T01:02:04+00:00",
+          arguments: { to: "jane@example.com", subject: "Hi" },
         },
       ],
       limit: 25,
@@ -240,6 +241,10 @@ describe("CallsResource.toolInvocations", () => {
     expect(page.items[0].completedAt).toEqual(
       new Date("2026-07-29T01:02:04+00:00"),
     );
+    expect(page.items[0].arguments).toEqual({
+      to: "jane@example.com",
+      subject: "Hi",
+    });
   });
 
   it("uses default pagination", async () => {
@@ -650,6 +655,7 @@ it("keeps external tool provenance, unknown outcomes, and unavailable payloads",
   expect(page.items[0]).toMatchObject({ source: "external_mcp", status: "unknown", startedAt: null,
     serverUrl: "https://mcp.example.com/mcp", argumentsAvailable: false, resultAvailable: false,
     observedAt: new Date("2026-10-30T00:00:00Z") });
+  expect(page.items[0].arguments).toBeNull();
 });
 
 

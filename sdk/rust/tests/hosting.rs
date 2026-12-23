@@ -128,6 +128,7 @@ fn persistent_default_model_survives_requests_and_responses() {
         "mode":"inkbox","identity_id":"identity","state":"ready","generation":2,"applied_generation":2,
         "default_model":"gpt-6-luna","instructions":"","trigger_events":[],"follow_defaults":true,"idle_timeout_seconds":600
     })).unwrap();
+    assert!(response.ephemeral_trigger_events.is_empty());
     assert_eq!(response.default_model, "gpt-6-luna");
 }
 
@@ -220,6 +221,68 @@ fn authoritative_server_hosting_fixture() {
         serde_json::to_value(update).unwrap(),
         wire["hosting_update"]
     );
+}
+
+#[test]
+fn refresh_hosted_conversation_requires_an_event_or_a_task_message() {
+    use httpmock::prelude::*;
+    use inkbox::identities::HostedConversationSource::{Event, TaskMessage};
+    let server = MockServer::start();
+    let client = inkbox::Inkbox::builder("synthetic-key")
+        .base_url(server.base_url())
+        .build()
+        .unwrap();
+    let ids = client.identities();
+    let response = json!({"hosted_delivery": {"conversation": {}}});
+    for (source, body) in [
+        (
+            Event { event_id: "event" },
+            json!({"activation_id":"active","event_id":"event"}),
+        ),
+        (
+            TaskMessage {
+                task_id: "task",
+                message_id: "message",
+            },
+            json!({"activation_id":"active","task_id":"task","message_id":"message"}),
+        ),
+    ] {
+        let request = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/identities/a%2Fb/hosting/conversation-context")
+                .json_body(body);
+            then.status(200).json_body(response.clone());
+        });
+        assert_eq!(
+            ids.refresh_hosted_conversation("a/b", "active", source)
+                .unwrap(),
+            response
+        );
+        request.assert_hits(1);
+    }
+    for (activation, source) in [
+        (" ", Event { event_id: "event" }),
+        ("active", Event { event_id: "" }),
+        (
+            "active",
+            TaskMessage {
+                task_id: " ",
+                message_id: "message",
+            },
+        ),
+        (
+            "active",
+            TaskMessage {
+                task_id: "task",
+                message_id: "",
+            },
+        ),
+    ] {
+        assert!(matches!(
+            ids.refresh_hosted_conversation("a/b", activation, source),
+            Err(inkbox::InkboxError::InvalidArgument(_))
+        ));
+    }
 }
 
 #[test]
@@ -394,4 +457,91 @@ fn create_hosted_sends_mailbox_options() {
         .unwrap();
     create.assert();
     assert!(identity.tunnel().is_none());
+}
+
+#[test]
+fn execution_mode_round_trip() {
+    use httpmock::prelude::*;
+    use inkbox::identities::ExecutionMode;
+    let server = MockServer::start();
+    let hosting = server.mock(|when, then| {
+        when.method(PUT).path("/api/v1/identities/example/hosting").json_body(json!({
+            "execution_mode":"ephemeral", "ephemeral_mcp_server_ids":["one"], "reviewed_mcp_versions":{"one":2}, "idle_timeout_seconds":180,
+            "expected_generation":1
+        }));
+        then.status(200).json_body(json!({
+            "mode":"inkbox", "identity_id":"example", "state":"ready", "generation":2, "applied_generation":2,
+            "instructions":"", "trigger_events":[], "follow_defaults":true, "idle_timeout_seconds":180,
+            "execution_mode":"ephemeral", "ephemeral_available":true, "ephemeral_trigger_events":["message.received"]
+        }));
+    });
+    let recent = server.mock(|when, then| {
+        when.method(GET).path("/api/v1/identities/example/hosting/executions")
+            .header("X-API-Key", "synthetic-admin-key")
+            .query_param("limit","20").query_param("before","00000000-0000-4000-8000-000000000001");
+        then.status(200).json_body(json!({"items":[{
+            "id":"example", "state":"completed", "trigger":"message", "created_at":"2026-01-01T00:00:00Z",
+            "duration_ms":21, "queue_ms":0, "tools":[{"name":"lookup","status":"ok"}]
+        }], "next_before":"next"}));
+    });
+    let client = inkbox::Inkbox::builder("synthetic-admin-key")
+        .base_url(server.base_url())
+        .build()
+        .unwrap();
+    let mut update = HostingUpdate {
+        expected_generation: 1,
+        execution_mode: Some(ExecutionMode::Ephemeral),
+        ephemeral_mcp_server_ids: Some(vec!["one".into()]),
+        reviewed_mcp_versions: Some([("one".into(), 2)].into()),
+        idle_timeout_seconds: Some(180),
+        ..Default::default()
+    };
+    let view = client
+        .identities()
+        .update_hosting("example", &update)
+        .unwrap();
+    assert_eq!(view.execution_mode, ExecutionMode::Ephemeral);
+    assert!(view.ephemeral_available);
+    assert_eq!(view.ephemeral_trigger_events, ["message.received"]);
+    assert_eq!(view.idle_timeout_seconds, 180);
+    update.reviewed_mcp_versions = Some([("one".into(), 0)].into());
+    assert!(matches!(
+        client.identities().update_hosting("example", &update),
+        Err(inkbox::InkboxError::InvalidArgument(_))
+    ));
+    update.reviewed_mcp_versions = None;
+    update.idle_timeout_seconds = Some(181);
+    assert!(matches!(
+        client.identities().update_hosting("example", &update),
+        Err(inkbox::InkboxError::InvalidArgument(_))
+    ));
+    let page = client
+        .identities()
+        .list_hosting_executions("example", 20, Some("00000000-0000-4000-8000-000000000001"))
+        .unwrap();
+    assert_eq!(page.next_before.as_deref(), Some("next"));
+    assert_eq!(page.items[0].tools[0].status, "ok");
+    assert_eq!(page.temporary_vcpu_seconds_24h, None);
+    assert_eq!(page.items[0].finished_at, None);
+    assert_eq!(page.items[0].mail_message_id, None);
+    for mock in [hosting, recent] {
+        mock.assert_hits(1);
+    }
+}
+
+#[test]
+fn recent_execution_page_preserves_usage_and_visible_message() {
+    let page: inkbox::identities::HostingExecutionPage = serde_json::from_value(json!({
+        "items": [{
+            "id":"one", "trigger":"message.received", "state":"completed", "created_at":"2026-01-01T00:00:00Z",
+            "mail_message_id":"mail-1", "finished_at":"2026-01-01T00:00:01Z", "tools":[]
+        }], "temporary_vcpu_seconds_24h":0
+    }))
+    .unwrap();
+    assert_eq!(page.temporary_vcpu_seconds_24h, Some(0));
+    assert_eq!(
+        page.items[0].finished_at.as_deref(),
+        Some("2026-01-01T00:00:01Z")
+    );
+    assert_eq!(page.items[0].mail_message_id.as_deref(), Some("mail-1"));
 }

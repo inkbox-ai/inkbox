@@ -3,7 +3,7 @@
 Three layers of coverage:
 
 1. Listener-level behavior — wait() exception propagation, the
-   sync/async exclusion rule.
+   sync and async startup paths.
 2. Dispatch-level behavior — body cap enforcement, deadline plumbing
    (including materialize+dispatch in one budget, and the WS-accept
    deadline), exercised by calling the dispatch path with stubbed
@@ -32,7 +32,7 @@ from inkbox.tunnels.client._asgi import (
 )
 from inkbox.tunnels.client._bootstrap import TunnelBundle
 from inkbox.tunnels.client._envelope import Envelope
-from inkbox.tunnels.client._listener import TunnelListener
+from inkbox.tunnels.client._listener import TunnelListener, connect
 from inkbox.tunnels.client._runtime import TunnelRuntime, _TunnelAuthError
 from inkbox.tunnels.client._ws import WSASGISession
 from inkbox.tunnels.client._wsframe import encode_ws_envelope
@@ -108,6 +108,102 @@ def _make_envelope(body: bytes = b"") -> Envelope:
 # ---------------------------------------------------------------------------
 
 
+def _connect_stub(monkeypatch, runtime, **kwargs):
+    monkeypatch.setattr("inkbox.tunnels.client._listener.bootstrap", lambda **kw: _make_bundle())
+    monkeypatch.setattr("inkbox.tunnels.client._listener.TunnelRuntime", lambda **kw: runtime)
+    return connect(MagicMock(), name="my-agent", forward_to="http://127.0.0.1:8080", **kwargs)
+
+
+def test_connect_starts_before_wait_and_preserves_early_failure(monkeypatch):
+    started = threading.Event()
+    runtime = _make_runtime()
+
+    async def fail():
+        started.set()
+        raise _TunnelAuthError("rejected")
+
+    runtime.serve_forever = AsyncMock(side_effect=fail)
+    listener = _connect_stub(monkeypatch, runtime)
+    try:
+        assert started.wait(2)
+        with pytest.raises(_TunnelAuthError, match="rejected"):
+            listener.wait()
+        runtime.serve_forever.assert_awaited_once()
+    finally:
+        listener.close()
+
+
+@pytest.mark.asyncio
+async def test_connect_uses_current_loop_and_joins_one_task(monkeypatch):
+    loop = asyncio.get_running_loop()
+    started = asyncio.Event()
+    runtime = _make_runtime()
+
+    async def fail():
+        assert asyncio.get_running_loop() is loop
+        started.set()
+        raise _TunnelAuthError("early failure")
+
+    runtime.serve_forever = AsyncMock(side_effect=fail)
+    listener = _connect_stub(monkeypatch, runtime)
+    try:
+        await asyncio.wait_for(started.wait(), 2)
+        with pytest.raises(_TunnelAuthError, match="early failure"):
+            await listener.serve_forever()
+        runtime.serve_forever.assert_awaited_once()
+    finally:
+        await listener.aclose()
+
+
+@pytest.mark.asyncio
+async def test_connect_immediate_aclose(monkeypatch):
+    runtime = _make_runtime()
+    runtime.serve_forever = AsyncMock()
+    listener = _connect_stub(monkeypatch, runtime)
+    await listener.aclose()
+    await asyncio.sleep(0)
+    assert listener.status == "closed"
+    runtime.serve_forever.assert_not_awaited()
+
+
+def test_close_interrupts_background_dial_without_wait(monkeypatch):
+    runtime = _make_runtime()
+    started = threading.Event()
+
+    async def dial():
+        started.set()
+        await asyncio.Event().wait()
+
+    runtime.serve_forever = AsyncMock(side_effect=dial)
+    listener = _connect_stub(monkeypatch, runtime)
+    assert started.wait(2)
+    listener.close()
+    assert listener.status == "closed"
+    listener.wait()
+    runtime.serve_forever.assert_awaited_once()
+
+
+@pytest.mark.asyncio
+async def test_sync_wait_cannot_block_own_event_loop(monkeypatch):
+    runtime = _make_runtime()
+    runtime.serve_forever = AsyncMock()
+    listener = _connect_stub(monkeypatch, runtime)
+    try:
+        with pytest.raises(RuntimeError, match="serve_forever"):
+            listener.wait()
+    finally:
+        await listener.aclose()
+
+
+def test_connect_can_defer_start_until_wait(monkeypatch):
+    runtime = _make_runtime()
+    runtime.serve_forever = AsyncMock()
+    listener = _connect_stub(monkeypatch, runtime, auto_start=False)
+    runtime.serve_forever.assert_not_awaited()
+    listener.wait()
+    runtime.serve_forever.assert_awaited_once()
+
+
 def _prep_listener_for_wait(listener: TunnelListener) -> None:
     """Bypass real thread/runtime startup so wait() just consumes state."""
     # Setting _thread short-circuits _start_thread_if_needed.
@@ -125,7 +221,7 @@ def test_listener_wait_reraises_captured_runtime_error():
     listener._runtime_error = _TunnelAuthError(
         "/_system/hello returned 401; the API key was rejected",
     )
-    listener._stopped.set()
+    listener._stopped.set_result(None)
 
     with pytest.raises(_TunnelAuthError, match="401"):
         listener.wait()
@@ -137,7 +233,7 @@ def test_listener_wait_clean_shutdown_returns_without_error():
     runtime = _make_runtime()
     listener = TunnelListener(bundle=bundle, runtime=runtime)
     _prep_listener_for_wait(listener)
-    listener._stopped.set()
+    listener._stopped.set_result(None)
     listener.wait()
 
 
@@ -148,26 +244,21 @@ def test_listener_runtime_error_only_raised_once():
     listener = TunnelListener(bundle=bundle, runtime=runtime)
     _prep_listener_for_wait(listener)
     listener._runtime_error = _TunnelAuthError("boom")
-    listener._stopped.set()
+    listener._stopped.set_result(None)
 
     with pytest.raises(_TunnelAuthError):
         listener.wait()
     listener.wait()
 
 
-def test_listener_serve_forever_and_wait_are_mutually_exclusive():
-    """async serve_forever() + sync wait() can't both drive the same listener."""
-    bundle = _make_bundle()
+@pytest.mark.asyncio
+async def test_listener_created_in_worker_joins_existing_thread(monkeypatch):
     runtime = _make_runtime()
-    listener = TunnelListener(bundle=bundle, runtime=runtime)
-    # Mark as if a sync thread is already running.
-    listener._thread = threading.Thread(target=lambda: None)
-
-    async def _go():
-        with pytest.raises(RuntimeError, match="mutually exclusive"):
-            await listener.serve_forever()
-
-    asyncio.run(_go())
+    runtime.serve_forever = AsyncMock()
+    listener = await asyncio.to_thread(_connect_stub, monkeypatch, runtime)
+    await asyncio.wait_for(listener.serve_forever(), 2)
+    await listener.aclose()
+    runtime.serve_forever.assert_awaited_once()
 
 
 # ---------------------------------------------------------------------------

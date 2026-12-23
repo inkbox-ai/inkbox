@@ -37,6 +37,7 @@ import { PhoneContactRulesResource } from "./phone/resources/contactRules.js";
 import { PhoneIdentityContactRulesResource } from "./phone/resources/identityContactRules.js";
 import { SmsOptInsResource } from "./phone/resources/smsOptIns.js";
 import { CallerIdsResource } from "./phone/resources/callerIds.js";
+import { SendersResource } from "./phone/resources/senders.js";
 import { IdentitiesResource } from "./identities/resources/identities.js";
 import { VaultResource } from "./vault/resources/vault.js";
 import { ContactsResource } from "./contacts/resources/contacts.js";
@@ -196,6 +197,7 @@ export class Inkbox {
   readonly _phoneIdentityContactRules: PhoneIdentityContactRulesResource;
   readonly _smsOptIns: SmsOptInsResource;
   readonly _callerIds: CallerIdsResource;
+  readonly _senders: SendersResource;
   readonly _idsResource: IdentitiesResource;
   readonly _vaultResource: VaultResource;
   readonly _contacts: ContactsResource;
@@ -291,6 +293,7 @@ export class Inkbox {
     this._phoneContactRules = new PhoneContactRulesResource(phoneHttp);
     this._smsOptIns         = new SmsOptInsResource(phoneHttp);
     this._callerIds         = new CallerIdsResource(phoneHttp);
+    this._senders           = new SendersResource(apiHttp);
 
     this.whatsapp = new WhatsAppResource(whatsappHttp);
     this._imessages            = new IMessagesResource(imessageHttp);
@@ -449,11 +452,17 @@ export class Inkbox {
   get phoneIdentityContactRules(): PhoneIdentityContactRulesResource { return this._phoneIdentityContactRules; }
 
   /**
-   * SMS opt-in / opt-out registry (per-(org, receiver) consent).
-   * `optIn` / `optOut` writes require the org to be on its own
-   * active, customer-managed 10DLC campaign.
+   * SMS opt-in / opt-out registry, kept per SMS sender. Opt-ins can be
+   * recorded only on an approved registered sender; opt-outs on any sender.
    */
   get smsOptIns(): SmsOptInsResource { return this._smsOptIns; }
+
+  /**
+   * SMS senders: the businesses your US local numbers text as. List senders,
+   * set the default for new numbers, and move numbers between senders.
+   * Senders are registered in the Inkbox Console.
+   */
+  get senders(): SendersResource { return this._senders; }
 
   /**
    * Verified caller IDs: numbers you control that outbound calls can present.

@@ -2,6 +2,18 @@
 use super::types::Unset;
 use serde::{Deserialize, Serialize};
 
+/// The event or task message whose hosted delivery should be refreshed.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum HostedConversationSource<'a> {
+    Event {
+        event_id: &'a str,
+    },
+    TaskMessage {
+        task_id: &'a str,
+        message_id: &'a str,
+    },
+}
+
 /// The limit that blocked setup when `last_error` is `hosting_quota_exceeded`.
 #[derive(Clone, Debug, Deserialize, PartialEq, Eq)]
 pub struct HostingQuotaBlocker {
@@ -10,8 +22,57 @@ pub struct HostingQuotaBlocker {
     pub limit: u64,
 }
 
+#[derive(Clone, Copy, Debug, Default, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum ExecutionMode {
+    #[default]
+    Persistent,
+    Ephemeral,
+}
+
+pub(crate) fn valid_ids(ids: &[String]) -> bool {
+    ids.iter()
+        .all(|id| !id.is_empty() && id.trim() == id && !id.contains(char::is_control))
+        && ids.iter().collect::<std::collections::HashSet<_>>().len() == ids.len()
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct HostingExecutionTool {
+    pub name: String,
+    pub status: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct HostingExecution {
+    pub id: String,
+    pub trigger: String,
+    pub state: String,
+    pub created_at: String,
+    pub finished_at: Option<String>,
+    pub duration_ms: Option<u64>,
+    pub queue_ms: Option<u64>,
+    pub reason: Option<String>,
+    pub tools: Vec<HostingExecutionTool>,
+    pub mail_message_id: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct HostingExecutionPage {
+    pub items: Vec<HostingExecution>,
+    pub next_before: Option<String>,
+    pub temporary_vcpu_seconds_24h: Option<u64>,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 pub struct HostingConfiguration {
+    #[serde(default)]
+    pub execution_mode: ExecutionMode,
+    #[serde(default)]
+    pub ephemeral_available: bool,
+    #[serde(default)]
+    pub ephemeral_trigger_events: Vec<String>,
+    #[serde(default)]
+    pub ephemeral_mcp_server_ids: Vec<String>,
     pub mode: String,
     pub identity_id: String,
     pub machine_id: Option<String>,
@@ -96,6 +157,12 @@ pub struct HostingPortsUpdate {
 pub struct HostingUpdate {
     pub expected_generation: u64,
     #[serde(skip_serializing_if = "Option::is_none")]
+    pub execution_mode: Option<ExecutionMode>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ephemeral_mcp_server_ids: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reviewed_mcp_versions: Option<std::collections::BTreeMap<String, u64>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub harness: Option<String>,
@@ -121,7 +188,7 @@ pub struct HostingUpdate {
     /// `Unset::Value(None)` selects model usage billed by Inkbox.
     pub credential_binding_id: Unset<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    /// Accepted values: 60, 300, 900, 1800 or 3600 seconds. New agents default to 60.
+    /// Accepted values: 60, 180, 300, 900, 1800 or 3600 seconds. New agents default to 60.
     pub idle_timeout_seconds: Option<u32>,
     #[serde(skip_serializing_if = "Option::is_none")]
     /// `Some(false)` keeps the agent always on; `Some(true)` stops it when idle.

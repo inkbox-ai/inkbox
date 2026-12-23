@@ -99,6 +99,8 @@ export interface ConnectOptions {
    * if it doesn't.
    */
   name: string;
+  /** Set false to defer connecting until wait() or serveForever(). */
+  autoStart?: boolean;
   /** URL forward path: forward inbound HTTP traffic to a local URL. */
   forwardTo?: string;
   /** In-process Fetch-API HTTP handler. Mutually exclusive with `forwardTo`. */
@@ -196,7 +198,8 @@ function resolveZoneAndHost(opts: {
 }
 
 /**
- * Bring a tunnel online from this Node process.
+ * Start a tunnel in the background. Check listener.isConnected for readiness.
+ * Use listener.wait() to observe shutdown or a fatal connection error.
  *
  * The tunnel must already exist in the calling org (provisioned by
  * `inkbox.createIdentity(...)`). Data-plane authentication uses the
@@ -352,10 +355,16 @@ export async function connect(
   const listenerOpts: TunnelListenerOpts = {
     installSignalHandlers: options.installSignalHandlers,
   };
-  return new TunnelListenerImpl({
+  const listener = new TunnelListenerImpl({
     publicHost,
     tunnel,
     runtime,
     listenerOpts,
   });
+  if (options.autoStart !== false) {
+    // Observe early rejections. The listener retains the original promise
+    // so wait() and serveForever() still surface the error.
+    void listener.serveForever().catch(() => undefined);
+  }
+  return listener;
 }

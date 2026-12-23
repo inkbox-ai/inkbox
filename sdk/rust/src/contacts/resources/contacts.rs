@@ -11,11 +11,13 @@ use crate::contacts::resources::communication_policy::ContactCommunicationPolicy
 use crate::contacts::resources::contact_access::ContactAccessResource;
 use crate::contacts::resources::contact_facts::ContactFactsResource;
 use crate::contacts::resources::correspondence::ContactCorrespondenceResource;
+use crate::contacts::resources::links::ContactLinksResource;
 use crate::contacts::resources::permissions::ContactPermissionsResource;
 use crate::contacts::resources::vcards::VCardsResource;
 use crate::contacts::types::{
     Contact, ContactAddress, ContactBulkDeleteResult, ContactCreatePermissions, ContactCustomField,
-    ContactDate, ContactEmail, ContactPhone, ContactReviewStatus, ContactWebsite,
+    ContactDate, ContactEmail, ContactPhone, ContactReviewStatus, ContactSlackAccount,
+    ContactWebsite,
 };
 use crate::error::{InkboxError, Result};
 use crate::http::{HttpTransport, NO_QUERY};
@@ -87,6 +89,8 @@ pub struct UpdateContactParams {
     pub dates: Option<Option<Vec<ContactDate>>>,
     pub addresses: Option<Option<Vec<ContactAddress>>>,
     pub custom_fields: Option<Option<Vec<ContactCustomField>>>,
+    /// Replace the associated Slack accounts. Requires an admin API key.
+    pub slack_accounts: Option<Vec<ContactSlackAccount>>,
     pub review_status: Option<ContactReviewStatus>,
 }
 
@@ -100,6 +104,7 @@ pub struct MergeContactsParams {
 /// Shared contacts and memory with permission-filtered identity views.
 pub struct ContactsResource {
     http: Arc<HttpTransport>,
+    links: ContactLinksResource,
     access: ContactAccessResource,
     communication_policy: ContactCommunicationPolicyResource,
     permissions: ContactPermissionsResource,
@@ -109,6 +114,11 @@ pub struct ContactsResource {
 }
 
 impl ContactsResource {
+    /// Review and confirm links across channels.
+    pub fn links(&self) -> &ContactLinksResource {
+        &self.links
+    }
+
     /// Effective yes/no access for a selected agent and contact.
     pub fn permissions(&self) -> &ContactPermissionsResource {
         &self.permissions
@@ -121,6 +131,7 @@ impl ContactsResource {
 
     pub fn new(http: Arc<HttpTransport>) -> Self {
         Self {
+            links: ContactLinksResource { http: http.clone() },
             access: ContactAccessResource::new(http.clone()),
             communication_policy: ContactCommunicationPolicyResource::new(http.clone()),
             permissions: ContactPermissionsResource::new(http.clone()),
@@ -355,6 +366,17 @@ impl ContactsResource {
             &params.custom_fields,
             ContactCustomField::to_wire,
         );
+        if let Some(accounts) = &params.slack_accounts {
+            let links = accounts
+                .iter()
+                .map(|a| {
+                    serde_json::json!({
+                        "workspace_id": a.workspace_id, "user_id": a.user_id,
+                    })
+                })
+                .collect();
+            body.insert("slack_accounts".into(), Value::Array(links));
+        }
         if let Some(review_status) = params.review_status {
             body.insert(
                 "review_status".into(),
@@ -520,6 +542,78 @@ mod tests {
             "created_at": "2026-07-20T12:00:00Z",
             "updated_at": "2026-07-20T12:00:00Z"
         })
+    }
+
+    #[test]
+    fn confirms_only_reviewed_link_versions() {
+        use crate::contacts::{ContactLinkStatus, ContactSlackAccount, ListContactLinksParams};
+
+        let server = MockServer::start();
+        let list = server.mock(|when, then| {
+            when.method(GET)
+                .path("/api/v1/contacts/links")
+                .query_param("contact_id", CONTACT_ID)
+                .query_param("limit", "2")
+                .query_param("cursor", "first");
+            then.status(200).json_body(json!({"items":[{
+                "contact_id": CONTACT_ID, "contact_name":"Ada", "kind":"slack",
+                "value":"T01:U01","trusted":false,"reason":"observed",
+                "confirmable":true,"version":"v1"
+            }],"next_cursor":"next"}));
+        });
+        let confirm = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/contacts/links/confirm")
+                .json_body(json!({"links":[{
+                    "contact_id": CONTACT_ID,"kind":"slack","value":"T01:U01","version":"v1"
+                }]}));
+            then.status(200).json_body(json!({
+                "confirmed":0,"already_trusted":0,"conflicts":1,"skipped":0,"results":[{
+                    "contact_id":CONTACT_ID,"kind":"slack","value":"T01:U01","status":"conflict","reason":"changed"
+                }]
+            }));
+        });
+        let update = server.mock(|when, then| {
+            when.method(httpmock::Method::PATCH)
+                .path(format!("/api/v1/contacts/{CONTACT_ID}"))
+                .json_body(json!({"slack_accounts":[{"workspace_id":"T01","user_id":"U01"}]}));
+            then.status(200).json_body(contact());
+        });
+        let sdk = client(&server);
+        let links = sdk.contacts().links();
+        assert!(links.confirm(&[]).is_err());
+        assert!(links
+            .list(&ListContactLinksParams {
+                limit: Some(201),
+                ..Default::default()
+            })
+            .is_err());
+        let page = links
+            .list(&ListContactLinksParams {
+                contact_id: Some(CONTACT_ID.parse().unwrap()),
+                limit: Some(2),
+                cursor: Some("first".into()),
+            })
+            .unwrap();
+        assert_eq!(page.next_cursor.as_deref(), Some("next"));
+        let result = links.confirm(&[page.items[0].link.clone()]).unwrap();
+        assert_eq!(result.results[0].status, ContactLinkStatus::Conflict);
+        sdk.contacts()
+            .update(
+                CONTACT_ID,
+                &UpdateContactParams {
+                    slack_accounts: Some(vec![ContactSlackAccount {
+                        workspace_id: "T01".into(),
+                        user_id: "U01".into(),
+                        workspace_name: None,
+                    }]),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        list.assert();
+        confirm.assert();
+        update.assert();
     }
 
     #[test]

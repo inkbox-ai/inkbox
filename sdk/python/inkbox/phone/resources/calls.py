@@ -127,9 +127,10 @@ class CallsResource:
         limit: int = 50,
         offset: int = 0,
     ) -> HostedAgentToolInvocationPage:
-        """List a page of safe Voice AI tool activity for a call.
+        """List a page of Voice AI tool activity for a call.
 
-        Tool arguments and provider details are intentionally excluded.
+        Each item includes the arguments the agent submitted to the tool. Arguments
+        can contain message text and keypad digits; full tool results are excluded.
 
         Args:
             call_id: UUID of the call.

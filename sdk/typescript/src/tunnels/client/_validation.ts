@@ -8,6 +8,12 @@
 
 const LOOPBACK_LITERALS = new Set(["localhost", "127.0.0.1", "::1"]);
 
+/** Called with a parsed URL so IPv4 and IPv6 literals are normalized. */
+export function isLoopbackTarget(url: URL): boolean {
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  return LOOPBACK_LITERALS.has(host) || /^127(?:\.\d{1,3}){3}$/.test(host);
+}
+
 export class ForwardTargetRefused extends Error {
   constructor(message: string) {
     super(message);
@@ -43,12 +49,10 @@ export function validateForwardTarget(
   if (!host) {
     throw new ForwardTargetRefused(`forward_to has no host: ${forwardTo}`);
   }
-  if (LOOPBACK_LITERALS.has(host)) return;
+  if (isLoopbackTarget(parsed)) return;
   // IPv4 in 127.0.0.0/8?
   const m = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(host);
   if (m) {
-    const a = Number(m[1]);
-    if (a === 127) return;
     throw new ForwardTargetRefused(
       `forward_to address ${host} is not loopback; pass ` +
         "allowRemoteForwarding: true to bypass (review the SSRF tradeoff first)",

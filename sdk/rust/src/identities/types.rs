@@ -152,6 +152,8 @@ impl IdentityTunnelCreateOptions {
 ///   `"auto_accept"` call handling.
 /// * `incoming_call_webhook_url` (`Option<String>`) - Webhook URL for
 ///   `"webhook"` call handling.
+/// * `sender_id` (`Option<String>`) - SMS sender for a US local number;
+///   `None` uses the organization's default sender.
 #[derive(Debug, Clone)]
 pub struct IdentityPhoneNumberCreateOptions {
     pub r#type: String,
@@ -164,6 +166,7 @@ pub struct IdentityPhoneNumberCreateOptions {
     pub forwarding_sip_uri: Option<String>,
     pub country: Option<String>,
     pub area_code: Option<String>,
+    pub sender_id: Option<String>,
 }
 
 impl Default for IdentityPhoneNumberCreateOptions {
@@ -179,6 +182,7 @@ impl Default for IdentityPhoneNumberCreateOptions {
             forwarding_sip_uri: None,
             country: None,
             area_code: None,
+            sender_id: None,
         }
     }
 }
@@ -262,6 +266,9 @@ impl IdentityPhoneNumberCreateOptions {
         }
         if let Some(area_code) = &self.area_code {
             body.insert("area_code".into(), Value::String(area_code.clone()));
+        }
+        if let Some(sender_id) = &self.sender_id {
+            body.insert("sender_id".into(), Value::String(sender_id.clone()));
         }
         if let Some(url) = &self.client_websocket_url {
             body.insert("client_websocket_url".into(), Value::String(url.clone()));
@@ -444,6 +451,19 @@ pub struct IdentityPhoneNumber {
     pub country: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activation: Option<crate::phone::types::PhoneNumberActivation>,
+    /// SMS sender the number texts through (`"inkbox"` for the shared
+    /// sender). `None` only on responses from API versions without senders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_id: Option<String>,
+    /// Status of the number's sender.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_status: Option<crate::phone::types::SenderStatus>,
+    /// When texting resumes after the 24-hour pause that follows a sender move
+    /// or a sender resubmission. A number inside that pause has
+    /// `sms_error_code = "sender_move_hold"`; one waiting for its sender's
+    /// approval has `"sender_not_approved"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sms_resumes_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_identity_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -701,6 +721,27 @@ mod tests {
                 "incoming_call_action": "auto_reject",
                 "country": "GB",
                 "area_code": "740",
+            })
+        );
+    }
+
+    #[test]
+    fn identity_phone_create_sends_sender_id_only_when_set() {
+        let default_wire = IdentityPhoneNumberCreateOptions::default()
+            .to_wire()
+            .unwrap();
+        assert!(default_wire.get("sender_id").is_none());
+
+        let options = IdentityPhoneNumberCreateOptions {
+            sender_id: Some("3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            options.to_wire().unwrap(),
+            json!({
+                "type": "local",
+                "incoming_call_action": "auto_reject",
+                "sender_id": "3f6c1b2e-5a4d-4e8f-9b7a-2c1d0e9f8a71",
             })
         );
     }

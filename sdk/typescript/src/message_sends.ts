@@ -27,6 +27,7 @@ export async function postMessage<T>(http: HttpTransport, path: string, body: un
     } catch (error) {
       if (error instanceof Error) Object.assign(error, { idempotencyKey });
       const code = error instanceof InkboxAPIError && typeof error.detail === "object" ? error.detail.error : null;
+      if (error instanceof InkboxAPIError && error.statusCode === 429 && code === "whatsapp_unanswered_message_limit") throw error;
       const retryable = error instanceof InkboxConnectionError || error instanceof SyntaxError
         || (error instanceof Error && ["AbortError", "TimeoutError"].includes(error.name)) || (error instanceof InkboxAPIError &&
         ([429, 502, 503, 504].includes(error.statusCode) || code === "idempotency_in_progress"));

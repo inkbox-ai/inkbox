@@ -500,7 +500,7 @@ await identity.setHostedAgentConfig({
 - **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send returns `429 sender_rate_limited`.
 - New US local numbers need **~10-15 min** for 10DLC carrier propagation. `identity.phoneNumber.smsStatus` is `SmsStatus.PENDING` until ready; sends in this window return `409 sender_sms_pending`. Canadian numbers are `SmsStatus.READY` as soon as they are provisioned.
 - A recipient with a US number must have texted **`START`** to any number in the org; otherwise → `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. `STOP` from any recipient → `403 recipient_opted_out`. Inspect / override consent state via `inkbox.smsOptIns` (see below).
-- **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
+- **Carrier support varies:** Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
 Customer-managed 10DLC brands/campaigns lift the default cap to the carrier-assigned tier. Toll-free SMS sending is still coming soon.
 
@@ -515,7 +515,7 @@ const sent = await identity.sendText({
 });
 console.log(sent.id, sent.deliveryStatus);   // "queued"
 
-// Group MMS beta: pass an array of recipients plus optional media URLs.
+// Group MMS: pass an array of recipients plus optional media URLs.
 const group = await identity.sendText({
   to: ["+15551234567", "+15557654321"],
   text: "Hello group",
@@ -623,7 +623,7 @@ const group = await dedicatedIdentity.sendIMessage({
   text: "Hello group",
   mediaUrls: ["https://example.com/group-photo.jpg"],
   sendStyle: IMessageSendStyle.CONFETTI,
-}); // personal line only; 2–8 distinct recipients
+}); // personal line only; 2–20 distinct recipients
 const groupReply = await dedicatedIdentity.sendIMessage({
   conversationId: group.conversationId,
   text: "Group follow-up",
@@ -713,7 +713,7 @@ Inbound messages and reactions arrive via **identity-owned** webhook subscriptio
 
 ## SMS Opt-Ins
 
-Per-recipient SMS consent state, keyed by `(your org, recipient number)`. The registry is updated automatically when recipients text `START` / `STOP` to any of your numbers (`source: "sms"`). Reads are admin-only; writes are admin-only **and** require your org to be on its own active, customer-managed 10DLC campaign (Inkbox-default-campaign orgs share consent state and get `409 customer_campaign_required` on writes — `source: "api"` writes record an audit event).
+Per-recipient SMS consent state, kept per SMS sender: each registered sender has its own list, and the shared sender's list covers your organization's shared-sender numbers. A list is updated automatically when recipients text `START` / `STOP` to one of that sender's numbers (`source: "sms"`). Reads are admin-only; writes are admin-only. Opt-ins can be recorded only on an approved registered sender: without a `sender_id` the API uses your one registered sender (`409 customer_campaign_required` with none, `400 sender_id_required` with several), and the shared sender accepts opt-ins by keyword only (`409 sms_sender_keyword_only`). Opt-outs can be recorded on any sender; without a `sender_id` they apply to every sender. Writes record an audit event with `source: "api"`.
 
 ```typescript
 import { SmsOptInStatus } from "@inkbox/sdk";
@@ -1267,6 +1267,10 @@ await inkbox.phoneContactRules.create(num.id, {
 
 Shared address book with whole-group email/phone visibility and separate communication choices for each address. Phone covers SMS, calls, and iMessage. Profile and Memories do not grant communication access. Existing-contact identifier changes and suggestion absorption require admin credentials.
 
+With an organization-wide admin key, call `await inkbox.contacts.links.list({ contactId })` to review one contact's cross-channel links. Omit the contact filter to review the organization. Pass `nextCursor` as `cursor` with the same filter for the next page. Select 1–200 approved rows from `items` into `reviewed`. Call `await inkbox.contacts.links.confirm(reviewed)` only after review. Keep each original version and review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
+An admin contact update with `slackAccounts` replaces the entire list of associated Slack accounts. An empty list clears it.
+
 With admin credentials, `inkbox.contacts.access.get(handle, contactId)` returns `email`/`phone` objects with `visible` and `contactable`, plus `profile` and `memories`. `.update(handle, contactId, { email: { visible: true, contactable: [] } })` gives View-only email access. A nonempty contactable list allows those current addresses and blocks the rest. Omitted fields are preserved; `profile: false` hides omitted or empty groups and omitted Memories, while explicit choices win. Visibility alone does not grant communication. The roster's optional `access` field has the same effective shape. The legacy `.access.list(contactId)` remains read-only metadata.
 
 For atomic group-access creation, pass `permissions: { identityId, email: { visible: true, contactable: ["ada@example.com"] } }`, with the matching contact email. Use group objects or the older boolean maps, not both.
@@ -1451,6 +1455,12 @@ await connect(inkbox, {
 
 Tunnels are provisioned atomically by `inkbox.createIdentity(...)`. An identity without one (for example, created with `hosted: true`) gets an edge tunnel from `await inkbox.identities.createTunnel("my-app")`; it returns `409 tunnel_exists` if one is already there. There is no `delete` / `restore` / `rotateSecret` surface.
 
+In SDK 0.7.61 and later, `await connect(inkbox, options)` starts the tunnel
+in the background. Check `listener.isConnected` for readiness.
+`await listener.wait()` and `await listener.serveForever()` join the running
+tunnel. Call `await listener.close()` on shutdown. Set `autoStart: false` to
+defer startup until you wait or serve, which is the default on older versions.
+
 `listener.status` is `idle`, `connecting`, `connected`, `reconnecting`,
 `closed`, or `superseded`. `listener.isConnected` is local runtime liveness;
 `listener.lastConnectedAt` remains set while reconnecting. `listener.tunnel`
@@ -1613,7 +1623,11 @@ await inkbox.inbound.replayEvent("my-agent", src.id, event.id);
 
 Signature settings are one generic HMAC check: `header` (required), `secretEncoding` (`text`/`base64`; base64 ignores a leading `whsec_`), `format` (`whole`/`prefix`/`list`) with `formatValue` (prefix such as `sha256=` or list key such as `v1`), `algorithm` (`sha256`/`sha1`/`sha512`), `encoding` (`hex`/`base64`), `signedContent` (must include `{body}`; may use `{timestamp}`, `{header:Name}` and fixed text), `timestampFrom` (`none`/`header`/`list`) with `timestampValue`, and `maxAgeSeconds`. Secrets are never returned. Test settings without saving: `inkbox.inbound.checkSignature("my-agent", { signature, headers, body })` or `{ sourceId: src.id, ... }`; returns `verified` and `reason`.
 
-Hosted agents sleep after `idleTimeoutSeconds` of inactivity (60, 300, 900, 1800 or 3600) or stay always on with `idleStopEnabled: false`. An always-on agent still stops when the organization's usage allowance or spending limit runs out.
+Use the latest `expectedGeneration` and omit unrelated settings. Set `idleStopEnabled` to true and `idleTimeoutSeconds` to 180 for three minutes. API key reads hide selected connections and report `ephemeralAvailable` as false. Verify availability with the owner and compare selected events with `ephemeralTriggerEvents` before requesting `executionMode: "ephemeral"`. Read recent executions with an admin API key using `ids.listHostingExecutions(handle)`.
+
+Keep the existing execution mode unless the owner requests a switch. Review external MCP connections first. Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks. Third-party tools can provide access beyond Inkbox. Owner files stay on the persistent computer. Temporary files disappear when the session ends, and warm time is billable for up to three idle minutes.
+
+Hosted agents sleep after `idleTimeoutSeconds` of inactivity (60, 180, 300, 900, 1800 or 3600) or stay always on with `idleStopEnabled: false`. An always-on agent still stops when the organization's usage allowance or spending limit runs out.
 
 The identity's `urlManagement` decides who may change its public URLs (ports, their public flag, default port and tokens, on every computer it owns) and its inbound URLs: `"agent"` (default) or `"owner_only"`. Only an admin API key or a console user can set it (`await identity.update({ urlManagement: "owner_only" })`). Agent-key URL changes on an `owner_only` identity throw `UrlManagementOwnerOnlyError` (403).
 

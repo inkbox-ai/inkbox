@@ -18,6 +18,20 @@ Give your agents a computer to run on, with their own email, phone, iMessage, an
 | [`@inkbox/cli`](./cli/) | CLI / Node ≥ 22 | `npm install -g @inkbox/cli` |
 | [`@inkbox/chat-sdk-adapter`](./adapters/chat-sdk/) | Chat SDK / Node ≥ 22 | `npm install @inkbox/chat-sdk-adapter chat` |
 
+## Hosted execution modes
+
+Persistent execution is the default. Incoming correspondence runs on the owner's computer with the agent's existing access. Where ephemeral execution is available, correspondence runs in temporary sessions scoped to a contact, group conversation or incoming task. A task can receive a reply without authorizing a new task. A group reply can mention information from earlier messages in the same thread. Review the thread and its audience before sharing sensitive details.
+
+Owner Chat, the terminal and saved files stay on the persistent computer in both modes. Its idle timeout defaults to 60 seconds and can be set to 180 seconds. Temporary files can be shared across overlapping runs in the same temporary session and disappear when that session ends. Warm time is billable for up to three idle minutes. A session may end sooner.
+
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. You can still ask the agent to manage schedules in your own Chat. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+
+Read the current configuration and review availability and MCP connections before switching. Switching back to persistent execution gives incoming correspondence access to the owner's workspace. Submit the generation you read and only the fields you intend to change.
+
+Contact isolation applies to Inkbox data. Third-party MCP connections may give access to other data and actions. Only select connections you trust. Keep secrets and private correspondence out of reusable instructions.
+
+See the [Python](./sdk/python/README.md#hosted-agents-and-sandbox-computers), [TypeScript](./sdk/typescript/README.md#hosted-agents-and-sandbox-computers), [Rust](./sdk/rust/README.md#hosted-agents-and-sandbox-computers) and [CLI](./cli/README.md#hosted-agents-and-sandbox-computers) examples.
+
 ## Chat SDK and Eve
 
 Connect email, SMS/MMS, iMessage, Slack, A2A, and completed-call transcripts to
@@ -56,18 +70,37 @@ optional notices. See the [Companion mode guide](https://inkbox.ai/docs/capabili
 - [Rust: `client.companion().load_initialization`](./sdk/rust/README.md#companion-mode)
 - [CLI: `inkbox identity companion`](./cli/README.md#companion-mode)
 
-## Cursor plugin
+## Cursor plugin and Grok Bot
+
+Give your agent its own email address, phone number and iMessage. Send and
+receive email, SMS, iMessage, WhatsApp and Slack messages, make phone calls with
+Voice AI, and hand off tasks to other agents (A2A). Sign in with your browser, no
+API key needed.
 
 Inkbox is available in the
-[Cursor Marketplace](https://cursor.com/marketplace/inkbox). The plugin is an
-MCP-only package that connects to `https://inkbox.ai/mcp/cursor` and gives
-Cursor an Inkbox identity for email, SMS, iMessage, WhatsApp, Slack, voice
-calls, contacts, notes, and agent-to-agent tasks.
+[Cursor Marketplace](https://cursor.com/marketplace/inkbox) and in Grok Bot.
+Add it to Grok Bot with the
+[one-click install link](https://cursor.com/grok-bot/link/v1/plugin/add?id=57102943).
+The plugin connects to `https://inkbox.ai/mcp/cursor` and includes skills for
+setup, sending messages, checking the agent inbox, placing voice calls,
+delegating tasks to other agents, and connecting incoming messages to a Grok Bot
+routine.
 
-Install **Inkbox** from Cursor's **Customize** view, enable the Inkbox MCP
-server, and select **Connect** to authorize an organization and identity in the
-browser. No API key, client secret, local process, or bundled Cursor skills are
-required.
+Install **Inkbox** from Cursor's **Customize** view, or add it in Grok Bot.
+Enable the Inkbox MCP server if prompted, and select **Connect** to authorize an
+organization and identity in the browser. No API key, client secret, or local
+process is required.
+
+The Free plan includes agent email, a shared iMessage line with a one-time
+allowance of call minutes, and A2A. Dedicated phone numbers, SMS, and WhatsApp
+need the Developer plan; a dedicated iMessage number, which can message people
+first and run group chats, needs the Startup plan. See
+[pricing](https://inkbox.ai/pricing).
+
+Connecting Inkbox does not start automatic replies. To have Grok Bot answer
+incoming messages, ask it to set up automatic replies after connecting; the
+`auto-reply-routine` skill connects Inkbox to a webhook-triggered Grok Bot
+routine.
 
 ---
 
@@ -409,7 +442,7 @@ for the full reference.
 - **Rolling 24-hour recipient cap.** Your organization's US local numbers on the default 10DLC registration share a pool of 100 recipient sends for each phone number your plan allows. A 3-recipient group message counts as 3 recipient sends. A single accepted send may push usage past the cap; the next capped send fails with `429 sender_rate_limited`.
 - A new US local number waits **~10-15 minutes** for the 10DLC campaign to propagate at the carrier; until then `phone_number.sms_status` (Python) / `phoneNumber.smsStatus` (TS) is `"pending"` and sends fail with `409 sender_sms_pending`. Canadian numbers are `"ready"` as soon as they are provisioned.
 - Recipients with US numbers must text **`START`** to any number in your organization to opt in; until then sends to them fail with `403 recipient_not_opted_in`. Recipients with Canadian numbers don't need to opt in first. Any recipient who texts `STOP` is opted out, and sends to them return `403 recipient_opted_out`.
-- **Beta:** Group MMS and conversation sends are beta. Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
+- **Carrier support varies:** Some carriers may reject group chats or MMS from 10DLC numbers even when the sender is ready and recipients have opted in.
 
 Customer-managed 10DLC brands and campaigns lift the default cap to the carrier-assigned tier. Toll-free SMS sending is still coming soon.
 

@@ -4,10 +4,8 @@ inkbox/tunnels/client/_listener.py
 The public ``TunnelListener`` returned by ``inkbox.tunnels.connect(...)``,
 plus the connect entry-point itself.
 
-Sync API (``wait()`` / ``close()``) runs the runtime in a background
-non-daemon thread with its own event loop. Async API
-(``serve_forever()`` / ``aclose()``) is for callers already in an event
-loop. The two APIs are mutually exclusive — pick one.
+The runtime starts on the caller's running asyncio loop or in a background
+thread for synchronous callers. Waiting joins the existing runtime.
 """
 
 from __future__ import annotations
@@ -16,6 +14,7 @@ import asyncio
 import logging
 import signal
 import threading
+from concurrent.futures import Future
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
@@ -48,7 +47,7 @@ class TunnelListener:
     Returned by :meth:`inkbox.tunnels.connect`. Use :meth:`wait` for sync
     callers (blocks until ``close()`` or ``KeyboardInterrupt``) or
     :meth:`serve_forever` / :meth:`aclose` if you're already inside an
-    event loop. Don't mix the two pairs.
+    event loop. Use :meth:`close` or :meth:`aclose` when finished.
 
     Attributes:
         public_url: ``https://{public_host}``.
@@ -69,9 +68,10 @@ class TunnelListener:
         self._bundle = bundle
         self._runtime = runtime
         self._thread: threading.Thread | None = None
+        self._thread_task: asyncio.Task[None] | None = None
         self._loop: asyncio.AbstractEventLoop | None = None
-        self._stopped = threading.Event()
-        self._serve_task: asyncio.Task[Any] | None = None
+        self._stopped: Future[None] = Future()
+        self._serve_task: asyncio.Task[None] | None = None
         # Captured exception from the background runner; re-raised by
         # ``wait()`` after the runtime exits so a permanent auth failure
         # (or any other fatal) doesn't return a clean ``None``.
@@ -109,7 +109,10 @@ class TunnelListener:
         cleanup. Also installs a SIGTERM handler when invoked on the
         main thread.
         """
-        self._start_thread_if_needed()
+        if not self._stopped.done() and self._on_owner_loop():
+            raise RuntimeError("Use await listener.serve_forever() on the tunnel event loop")
+        if self._serve_task is None:
+            self._start_thread_if_needed()
         sigterm_handler_installed = False
         original_sigterm = None
         if threading.current_thread() is threading.main_thread():
@@ -120,8 +123,11 @@ class TunnelListener:
                 pass
         try:
             try:
-                while not self._stopped.wait(timeout=1.0):
-                    pass
+                while not self._stopped.done():
+                    try:
+                        self._stopped.result(timeout=1.0)
+                    except TimeoutError:
+                        pass
             except KeyboardInterrupt:
                 self._close(raise_on_timeout=False)
                 raise
@@ -150,9 +156,22 @@ class TunnelListener:
 
     def _close(self, *, raise_on_timeout: bool) -> None:
         loop = self._loop
-        if loop is not None and not loop.is_closed():
-            loop.call_soon_threadsafe(self._schedule_async_close)
+        if self._serve_task is not None:
+            if self._on_owner_loop():
+                raise RuntimeError("Use await listener.aclose() on the tunnel event loop")
+            if loop is not None and loop.is_running():
+                asyncio.run_coroutine_threadsafe(self.aclose(), loop).result(timeout=30)
+            return
         if self._thread is not None:
+            if loop is not None and self._thread_task is not None and not self._stopped.done():
+                # Interrupt a pending dial or backoff. The runner owns cleanup.
+                try:
+                    loop.call_soon_threadsafe(self._thread_task.cancel)
+                except RuntimeError:
+                    if not loop.is_closed():
+                        raise
+            if self._thread is threading.current_thread():
+                return
             self._thread.join(timeout=30.0)
             if self._thread.is_alive():
                 message = "tunnel runtime thread did not stop within 30 seconds"
@@ -166,24 +185,28 @@ class TunnelListener:
     # --- async API ----------------------------------------------------------
 
     async def serve_forever(self) -> None:
-        """Async equivalent of running the runtime to completion.
-
-        The caller should ``await`` this from their own event loop and
-        call :meth:`aclose` to shut down.
-        """
+        """Wait for the current tunnel, starting it if startup was deferred."""
         if self._thread is not None:
-            raise RuntimeError(
-                "serve_forever() and wait() are mutually exclusive; this "
-                "listener is already being driven from a sync wait().",
-            )
-        self._serve_task = asyncio.current_task()
-        try:
-            await self._runtime.serve_forever()
-        finally:
-            self._stopped.set()
+            # connect() may have run in a worker via asyncio.to_thread().
+            # Don't block the caller's loop or start a second connection.
+            try:
+                await asyncio.shield(asyncio.wrap_future(self._stopped))
+            except asyncio.CancelledError:
+                await self.aclose()
+                raise
+            if self._runtime_error is not None:
+                raise self._runtime_error
+            return
+        if self._serve_task is None:
+            self._start()
+        assert self._serve_task is not None
+        await self._serve_task
 
     async def aclose(self) -> None:
         """Async graceful shutdown."""
+        if self._thread is not None:
+            await asyncio.to_thread(self.close)
+            return
         await self._runtime.aclose()
         if self._serve_task is not None and not self._serve_task.done():
             self._serve_task.cancel()
@@ -194,6 +217,29 @@ class TunnelListener:
 
     # --- internals ----------------------------------------------------------
 
+    def _on_owner_loop(self) -> bool:
+        try:
+            return asyncio.get_running_loop() is self._loop
+        except RuntimeError:
+            return False
+
+    def _start(self) -> None:
+        try:
+            loop = asyncio.get_running_loop()
+        except RuntimeError:
+            self._start_thread_if_needed()
+            return
+        self._loop = loop
+        self._serve_task = loop.create_task(self._runtime.serve_forever())
+        self._serve_task.add_done_callback(self._on_task_done)
+
+    def _on_task_done(self, task: asyncio.Task[None]) -> None:
+        # Observe early failures even when nobody is waiting yet. Awaiting
+        # the task later still raises the original exception.
+        if not task.cancelled():
+            self._runtime_error = task.exception()
+        self._stopped.set_result(None)
+
     def _signal_handler(self, signum: int, frame: object) -> None:
         logger.info("received signal %s; shutting down listener", signum)
         self._close(raise_on_timeout=False)
@@ -201,43 +247,35 @@ class TunnelListener:
     def _start_thread_if_needed(self) -> None:
         if self._thread is not None:
             return
-        ready = threading.Event()
+        ready: Future[None] = Future()
+
+        async def _run() -> None:
+            self._loop = asyncio.get_running_loop()
+            self._thread_task = asyncio.current_task()
+            ready.set_result(None)
+            try:
+                await self._runtime.serve_forever()
+            finally:
+                await self._runtime.aclose()
 
         def _runner() -> None:
-            self._loop = asyncio.new_event_loop()
-            asyncio.set_event_loop(self._loop)
-            ready.set()
             try:
-                self._loop.run_until_complete(self._runtime.serve_forever())
+                asyncio.run(_run())
             except asyncio.CancelledError:
                 logger.debug("runtime cancelled", exc_info=True)
             except Exception as err:
-                # Capture for re-raise from wait(); covers permanent auth
-                # failures (TunnelAuthError) and any other fatal that
-                # serve_forever propagated rather than retrying.
+                if not ready.done():
+                    ready.set_exception(err)
                 self._runtime_error = err
                 logger.debug("runtime exited with error", exc_info=True)
             finally:
-                try:
-                    self._loop.run_until_complete(self._runtime.aclose())
-                except Exception:
-                    pass
-                self._loop.close()
-                self._stopped.set()
+                self._stopped.set_result(None)
 
         self._thread = threading.Thread(
-            target=_runner, name="inkbox-tunnel-runtime", daemon=False,
+            target=_runner, name="inkbox-tunnel-runtime", daemon=True,
         )
         self._thread.start()
-        ready.wait()
-
-    def _schedule_async_close(self) -> None:
-        loop = self._loop
-        if loop is None:
-            return
-        async def _do_close() -> None:
-            await self._runtime.aclose()
-        asyncio.ensure_future(_do_close(), loop=loop)
+        ready.result()
 
 
 def connect(
@@ -248,6 +286,7 @@ def connect(
     data_plane_zone: str | None = None,
     state_dir: str | Path | None = None,
     pool_size: int | None = None,
+    auto_start: bool = True,
     on_status: StatusCallback | None = None,
     max_inbound_body_bytes: int = DEFAULT_INBOUND_BODY_BYTES,
     max_outbound_body_bytes: int = DEFAULT_OUTBOUND_BODY_BYTES,
@@ -257,6 +296,9 @@ def connect(
     forward_to_ca_bundle: bytes | str | None = None,
 ) -> TunnelListener:
     """Bring a tunnel online from this process.
+
+    By default connection attempts begin in the background. Check
+    ``is_connected`` for readiness. Use ``wait()`` to keep a script alive.
 
     The tunnel must already exist for the calling org. Provision one via
     ``inkbox.create_identity(<handle>, ...)`` if it doesn't.
@@ -275,6 +317,8 @@ def connect(
             endpoint. Most users should leave this unset.
         state_dir: Where ``state.json`` (and passthrough key/cert) live.
             Defaults to ``~/.inkbox/tunnels/{name}``.
+        auto_start: Set to False to defer startup until ``wait()`` or
+            ``serve_forever()``.
         pool_size: Optional override for the parked-intake pool size
             (1-32). Omit to let the server decide.
         on_status: Callback invoked with status strings
@@ -331,4 +375,7 @@ def connect(
         forward_to_verify_tls=forward_to_verify_tls,
         forward_to_ca_bundle=forward_to_ca_bundle,
     )
-    return TunnelListener(bundle=bundle, runtime=runtime)
+    listener = TunnelListener(bundle=bundle, runtime=runtime)
+    if auto_start:
+        listener._start()
+    return listener

@@ -560,6 +560,7 @@ class AgentIdentity:
         state: str | None = None,
         country: str | None = None,
         area_code: str | None = None,
+        sender_id: str | None = None,
     ) -> IdentityPhoneNumber:
         """Provision a new phone number and link it to this identity.
 
@@ -577,6 +578,8 @@ class AgentIdentity:
             area_code: Optional 3-digit area code (``US``/``CA``) or 3-digit
                 mobile prefix (``7xx`` for ``GB``, ``4xx`` for ``AU``). Cannot
                 be combined with ``state``.
+            sender_id: SMS sender for a US local number (``"inkbox"`` for the
+                shared sender). Omit to use the organization's default sender.
 
         Returns:
             The newly provisioned and linked phone number.
@@ -587,6 +590,7 @@ class AgentIdentity:
             state=state,
             country=country,
             area_code=area_code,
+            sender_id=sender_id,
         )
         data = self._inkbox._ids_resource.get(self.agent_handle)
         self._phone_number = data.phone_number
@@ -1562,7 +1566,7 @@ class AgentIdentity:
         checks.
 
         Args:
-            to: One E.164 recipient or 1–8 distinct recipients. Two or more
+            to: One E.164 recipient or 1–20 distinct recipients. Two or more
                 recipients select or create a dedicated-line group.
                 Mutually exclusive with ``conversation_id``.
             conversation_id: Existing conversation UUID to reply into.
@@ -2204,14 +2208,22 @@ class AgentIdentity:
         intent: A2AReplyIntent | str,
         text: str | None = None,
         parts: list[dict[str, Any]] | None = None,
+        message_id: str | None = None,
+        expected_caller_message_id: str | None = None,
     ) -> A2ATask:
-        """Reply to an inbound A2A task and choose its next state."""
+        """Reply to an inbound A2A task and choose its next state.
+
+        Reuse message_id for exact retries. Set expected_caller_message_id
+        to require an active task with that latest caller protocol message.
+        """
         return self._inkbox._a2a.reply(
             self.agent_handle,
             str(task_id),
             intent=intent,
             text=text,
             parts=parts,
+            message_id=message_id,
+            expected_caller_message_id=expected_caller_message_id,
         )
 
     def a2a_contexts(

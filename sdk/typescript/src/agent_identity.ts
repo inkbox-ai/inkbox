@@ -127,6 +127,13 @@ export class AgentIdentity {
   get whatsappNumber(): string | null {
     return this._data.whatsappNumber ?? null;
   }
+  /** Refresh an authorized hosted event immediately before processing a queued turn. */
+  refreshHostedConversation(
+    ref: Parameters<Inkbox["identities"]["refreshHostedConversation"]>[1],
+  ): Promise<Record<string, unknown>> {
+    return this._inkbox.identities.refreshHostedConversation(this.agentHandle, ref);
+  }
+
   /** Read this agent's WhatsApp message link and QR code. */
   getWhatsAppOnboarding() {
     return this._inkbox.whatsapp.getOnboarding({ agentIdentityId: this.id });
@@ -404,10 +411,12 @@ export class AgentIdentity {
    * @param options.country - `"US"` (the default when omitted), `"CA"`, `"GB"`, or `"AU"`.
    * @param options.areaCode - Optional 3-digit area code (`US`/`CA`) or 3-digit mobile
    *   prefix (`7xx` for `GB`, `4xx` for `AU`). Cannot be combined with `state`.
+   * @param options.senderId - SMS sender for a US local number (`"inkbox"` for the
+   *   shared sender). Omit to use the organization's default sender.
    * @returns The newly provisioned and linked {@link IdentityPhoneNumber}.
    */
   async provisionPhoneNumber(
-    options: { type?: string; state?: string; country?: string; areaCode?: string } = {},
+    options: { type?: string; state?: string; country?: string; areaCode?: string; senderId?: string } = {},
   ): Promise<IdentityPhoneNumber> {
     await this._inkbox._numbers.provision({ agentHandle: this.agentHandle, ...options });
     const data = await this._inkbox._idsResource.get(this.agentHandle);
@@ -1124,7 +1133,7 @@ export class AgentIdentity {
    * (`inkbox.webhooks.subscriptions.create({ agentIdentityId, url,
    * eventTypes: ["imessage.received", ...] })`).
    *
-   * @param options.to - One E.164 recipient or 1–8 distinct recipients. Two
+   * @param options.to - One E.164 recipient or 1–20 distinct recipients. Two
    *   or more recipients select or create a dedicated-line group.
    *   Mutually exclusive with `conversationId`.
    * @param options.conversationId - Existing conversation UUID to reply into.
@@ -1652,6 +1661,10 @@ export class AgentIdentity {
     taskId: string,
     options: {
       intent: A2AReplyIntent;
+      /** Reuse for exact retries of this reply. */
+      messageId?: string;
+      /** Require an active task with this latest caller protocol message. */
+      expectedCallerMessageId?: string;
       text?: string;
       parts?: Record<string, unknown>[];
     },

@@ -14,6 +14,7 @@ from uuid import UUID
 
 import httpx
 
+from inkbox._proxy import proxy_mounts
 from inkbox._http import CONNECT_RETRIES, HttpTransport, sdk_user_agent
 from inkbox._config import resolve_client_settings
 from inkbox._cookies import CookieJar
@@ -73,6 +74,7 @@ from inkbox.phone.resources.identity_contact_rules import (
 from inkbox.phone.resources.numbers import PhoneNumbersResource
 from inkbox.phone.resources.sms_opt_ins import SmsOptInsResource
 from inkbox.phone.resources.caller_ids import CallerIdsResource
+from inkbox.phone.resources.senders import SendersResource
 from inkbox.phone.resources.texts import TextsResource
 from inkbox.slack import SlackResource
 from inkbox.signing_keys import SigningKey, SigningKeysResource
@@ -297,6 +299,7 @@ class Inkbox:
         self._phone_contact_rules = PhoneContactRulesResource(self._phone_http)
         self._sms_opt_ins = SmsOptInsResource(self._phone_http)
         self._caller_ids = CallerIdsResource(self._phone_http)
+        self._senders = SendersResource(self._api_http)
 
         # Identity-keyed contact rules ride the api-root transport (base
         # /api/v1) so they reach both /identities/{handle}/...-contact-rules
@@ -497,12 +500,21 @@ class Inkbox:
 
     @property
     def sms_opt_ins(self) -> SmsOptInsResource:
-        """SMS opt-in / opt-out registry (per-(org, receiver) consent).
+        """SMS opt-in / opt-out registry, kept per SMS sender.
 
-        Writes (``opt_in`` / ``opt_out``) require the org to be on its
-        own active, customer-managed 10DLC campaign.
+        Opt-ins can be recorded only on an approved registered sender;
+        opt-outs on any sender.
         """
         return self._sms_opt_ins
+
+    @property
+    def senders(self) -> SendersResource:
+        """SMS senders: the businesses your US local numbers text as.
+
+        List senders, set the default for new numbers, and move numbers
+        between senders. Senders are registered in the Inkbox Console.
+        """
+        return self._senders
 
     @property
     def caller_ids(self) -> CallerIdsResource:
@@ -756,6 +768,7 @@ class Inkbox:
         with httpx.Client(
             timeout=timeout,
             transport=httpx.HTTPTransport(retries=CONNECT_RETRIES),
+            mounts=proxy_mounts(CONNECT_RETRIES),
         ) as client:
             resp = client.request(method, url, headers=headers, json=json)
 

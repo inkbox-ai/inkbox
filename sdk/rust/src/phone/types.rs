@@ -576,6 +576,19 @@ pub struct PhoneNumber {
     pub country: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub activation: Option<PhoneNumberActivation>,
+    /// SMS sender the number texts through (`"inkbox"` for the shared
+    /// sender). `None` only on responses from API versions without senders.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_id: Option<String>,
+    /// Status of the number's sender.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_status: Option<crate::phone::types::SenderStatus>,
+    /// When texting resumes after the 24-hour pause that follows a sender move
+    /// or a sender resubmission. A number inside that pause has
+    /// `sms_error_code = "sender_move_hold"`; one waiting for its sender's
+    /// approval has `"sender_not_approved"`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sms_resumes_at: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub agent_identity_id: Option<Uuid>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -945,7 +958,7 @@ pub enum HostedAgentToolInvocationStatus {
     Unknown,
 }
 
-/// Safe activity record for one Voice AI tool invocation.
+/// Activity record for one Voice AI tool invocation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct HostedAgentToolInvocation {
     pub id: Uuid,
@@ -977,6 +990,11 @@ pub struct HostedAgentToolInvocation {
     pub result_available: Option<bool>,
     #[serde(default)]
     pub observed_at: Option<String>,
+    /// Input the agent submitted to the tool, exactly as recorded. Usually an
+    /// object but can be any JSON value; `None` when no input was recorded or
+    /// the input was too large or too deeply nested to return.
+    #[serde(default)]
+    pub arguments: Option<serde_json::Value>,
 }
 
 /// A page of Voice AI tool activity for one call.
@@ -996,9 +1014,10 @@ fn default_tool_source() -> String {
 
 /// A per-(org, receiver) SMS consent row.
 ///
-/// `receiver_number` is E.164 (`+15551234567`). Only one of `opted_in_at` /
-/// `opted_out_at` is populated at a time — the one matching the current
-/// `status`.
+/// `receiver_number` is E.164 (`+15551234567`). `opted_in_at` and
+/// `opted_out_at` are each the time of the most recent event of that kind, so
+/// both can be populated after the recipient has opted in and out; `status` is
+/// the current state.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SmsOptIn {
     pub id: Uuid,
@@ -1012,6 +1031,9 @@ pub struct SmsOptIn {
     pub opted_out_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    /// SMS sender the consent belongs to (`"inkbox"` for the shared sender).
+    #[serde(default)]
+    pub sender_id: Option<String>,
 }
 
 /// Verification state of a caller ID.
@@ -1063,6 +1085,159 @@ pub struct CallerIdList {
     pub caller_ids: Vec<CallerId>,
     /// How many caller IDs the plan allows, counting pending ones.
     pub limit: i64,
+}
+
+/// Sender ID of the shared sender every organization has.
+pub const SHARED_SENDER_ID: &str = "inkbox";
+
+/// `shared` for the built-in sender, `registered` for one you registered.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum SenderKind {
+    Shared,
+    Registered,
+    /// A future value, preserved verbatim rather than treated as a known kind.
+    #[serde(untagged)]
+    Unknown(String),
+}
+
+impl SenderKind {
+    /// The wire string value.
+    pub fn as_str(&self) -> &str {
+        match self {
+            SenderKind::Shared => "shared",
+            SenderKind::Registered => "registered",
+            SenderKind::Unknown(value) => value,
+        }
+    }
+}
+
+/// Review state of an SMS sender.
+///
+/// Only an `Approved` sender's numbers can text. `ActionRequired` means you
+/// need to act in the Inkbox Console, for example to enter a verification
+/// code; only `SendersResource::get` reports it. `Suspended` means the sender
+/// was approved and no longer is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+#[non_exhaustive]
+pub enum SenderStatus {
+    Incomplete,
+    InReview,
+    ActionRequired,
+    Approved,
+    Rejected,
+    Suspended,
+    /// A future value, preserved verbatim rather than treated as a known status.
+    #[serde(untagged)]
+    Unknown(String),
+}
+
+impl SenderStatus {
+    /// The wire string value.
+    pub fn as_str(&self) -> &str {
+        match self {
+            SenderStatus::Incomplete => "incomplete",
+            SenderStatus::InReview => "in_review",
+            SenderStatus::ActionRequired => "action_required",
+            SenderStatus::Approved => "approved",
+            SenderStatus::Rejected => "rejected",
+            SenderStatus::Suspended => "suspended",
+            SenderStatus::Unknown(value) => value,
+        }
+    }
+}
+
+/// The registered business behind a sender.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SenderBusiness {
+    /// The carrier registry's brand ID, once assigned.
+    #[serde(default)]
+    pub tcr_brand_id: Option<String>,
+    /// The registry's status code for the business, e.g. `UNVERIFIED`.
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+/// The registered campaign (what the sender texts) behind a sender.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SenderCampaign {
+    pub campaign_id: String,
+    /// The carrier registry's campaign ID, once assigned.
+    #[serde(default)]
+    pub tcr_campaign_id: Option<String>,
+    /// The registry's status code for the campaign, e.g. `TCR_PENDING`.
+    #[serde(default)]
+    pub status: Option<String>,
+}
+
+/// A business your US local numbers text as.
+///
+/// Every organization has the shared sender (`id = "inkbox"`, `kind =
+/// Shared`), which texts under Inkbox's registration and accepts opt-ins by
+/// keyword only. A registered sender is a business you registered in the
+/// Inkbox Console. Each US local number belongs to one sender, and opt-ins
+/// and opt-outs are kept per sender: they stay with the sender when a number
+/// moves. When a registered sender is deleted, its opt-outs move to the
+/// shared sender and its opt-ins end.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Sender {
+    pub id: String,
+    pub kind: SenderKind,
+    pub name: String,
+    #[serde(default)]
+    pub description: Option<String>,
+    pub status: SenderStatus,
+    #[serde(default)]
+    pub status_reason: Option<String>,
+    /// Whether new numbers join this sender when provisioning names none. The
+    /// shared sender reports `true` when no registered sender is the default.
+    #[serde(default)]
+    pub is_default: bool,
+    #[serde(default)]
+    pub phone_number_count: i64,
+    /// `None` for the shared sender.
+    #[serde(default)]
+    pub max_phone_numbers: Option<i64>,
+    #[serde(default)]
+    pub opt_in_methods: Vec<String>,
+    #[serde(default)]
+    pub opt_in_keywords: Vec<String>,
+    #[serde(default)]
+    pub opt_out_keywords: Vec<String>,
+    /// `None` for the shared sender.
+    #[serde(default)]
+    pub business: Option<SenderBusiness>,
+    /// `None` for the shared sender.
+    #[serde(default)]
+    pub campaign: Option<SenderCampaign>,
+    #[serde(default)]
+    pub created_at: Option<String>,
+    #[serde(default)]
+    pub updated_at: Option<String>,
+    /// Full business registration record. Only `SendersResource::get` returns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub business_details: Option<serde_json::Value>,
+    /// Full campaign registration record. Only `SendersResource::get` returns it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub campaign_details: Option<serde_json::Value>,
+}
+
+/// The outcome of one number in a bulk move to a sender.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SenderNumberMoveResult {
+    pub phone_number_id: String,
+    /// `false` when the number was already on the sender.
+    pub moved: bool,
+    #[serde(default)]
+    pub error: Option<String>,
+    /// Why the number cannot text yet, when it waits after the move.
+    #[serde(default)]
+    pub message: Option<String>,
+    /// When texting resumes after a move that pauses it.
+    #[serde(default)]
+    pub sms_resumes_at: Option<String>,
 }
 
 /// An inbound/outbound allow/block rule scoped to a phone number.

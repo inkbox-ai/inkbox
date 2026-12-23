@@ -59,7 +59,8 @@ describe("message request identity", () => {
     } finally { vi.unstubAllGlobals(); }
   });
 
-  it.each([[409, "idempotency_in_progress", 3], [503, "send_outcome_ambiguous", 3], [409, "result_unavailable", 1]] as const)(
+  it.each([[409, "idempotency_in_progress", 3], [503, "send_outcome_ambiguous", 3],
+    [429, "whatsapp_unanswered_message_limit", 1], [429, "rate_limited", 3], [409, "result_unavailable", 1]] as const)(
     "handles %s %s with %s stable-key attempts", async (status, code, count) => {
       vi.useFakeTimers();
       try {

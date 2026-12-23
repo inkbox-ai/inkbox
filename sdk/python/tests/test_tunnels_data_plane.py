@@ -124,6 +124,8 @@ def test_path_validation_accepts_legitimate_paths(path: str):
         "http://127.0.0.1:8080",
         "http://127.0.0.5:9000",
         "http://[::1]:8080",
+        "http://[::ffff:127.0.0.1]:8080",
+        "http://[::ffff:7f00:5]:9000",
     ],
 )
 def test_forward_target_accepts_loopback(target: str):
@@ -138,6 +140,8 @@ def test_forward_target_accepts_loopback(target: str):
         "http://192.168.1.1",
         "http://internal.example.com",
         "http://1.2.3.4",
+        "http://[::ffff:192.168.1.1]",
+        "http://[::ffff:8000:1]",
     ],
 )
 def test_forward_target_refuses_non_loopback(target: str):

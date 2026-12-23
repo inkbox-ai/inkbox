@@ -131,9 +131,10 @@ impl CallsResource {
         Ok(serde_json::from_value(data)?)
     }
 
-    /// List a page of safe Voice AI tool activity for a call.
+    /// List a page of Voice AI tool activity for a call.
     ///
-    /// Tool arguments and provider details are intentionally excluded.
+    /// Each item includes the arguments the agent submitted to the tool. Arguments
+    /// can contain message text and keypad digits; full tool results are excluded.
     pub fn tool_invocations(
         &self,
         call_id: &str,
@@ -566,7 +567,8 @@ mod tests {
                     "status": "succeeded",
                     "result": {"status": "sent"},
                     "started_at": "2026-07-29T01:02:03+00:00",
-                    "completed_at": "2026-07-29T01:02:04+00:00"
+                    "completed_at": "2026-07-29T01:02:04+00:00",
+                    "arguments": {"to": "jane@example.com", "subject": "Hi"}
                 }],
                 "limit": 25,
                 "offset": 50,
@@ -583,6 +585,10 @@ mod tests {
         assert_eq!(
             page.items[0].status,
             crate::phone::types::HostedAgentToolInvocationStatus::Succeeded
+        );
+        assert_eq!(
+            page.items[0].arguments,
+            Some(json!({"to": "jane@example.com", "subject": "Hi"}))
         );
         assert_eq!(page.limit, 25);
         assert!(page.has_more);

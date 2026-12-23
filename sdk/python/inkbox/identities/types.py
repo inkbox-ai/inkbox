@@ -13,7 +13,12 @@ from uuid import UUID
 
 from inkbox.imessage.types import _compatibility_number_type
 from inkbox.mail.types import FilterMode, FilterModeChangeNotice
-from inkbox.phone.types import ForwardingTargetType, PhoneNumberActivation, SmsStatus
+from inkbox.phone.types import (
+    ForwardingTargetType,
+    PhoneNumberActivation,
+    SenderStatus,
+    SmsStatus,
+)
 from inkbox.tunnels.types import TLSMode, TunnelSummary
 
 UrlManagement = Literal["agent", "owner_only"]
@@ -95,6 +100,8 @@ class IdentityPhoneNumberCreateOptions:
         incoming_call_webhook_url: Webhook URL for ``"webhook"`` call handling.
         country: Optional country: ``"US"`` (default), ``"CA"``, ``"GB"``, or ``"AU"``.
         area_code: Optional 3-digit area code (US/CA) or mobile prefix (GB ``7xx``, AU ``4xx``).
+        sender_id: Optional SMS sender for a US local number; omit for the
+            organization's default sender.
     """
 
     type: str | None = None
@@ -107,6 +114,7 @@ class IdentityPhoneNumberCreateOptions:
     forwarding_sip_uri: str | None = None
     country: str | None = None
     area_code: str | None = None
+    sender_id: str | None = None
 
     def to_wire(self) -> dict[str, Any]:
         """Return a JSON-serializable dict matching the API schema."""
@@ -158,6 +166,8 @@ class IdentityPhoneNumberCreateOptions:
             body["country"] = self.country
         if self.area_code is not None:
             body["area_code"] = self.area_code
+        if self.sender_id is not None:
+            body["sender_id"] = self.sender_id
         if self.client_websocket_url is not None:
             body["client_websocket_url"] = self.client_websocket_url
         if self.incoming_call_webhook_url is not None:
@@ -258,7 +268,9 @@ class IdentityPhoneNumber:
 
     SMS-readiness fields (``sms_status``, ``sms_error_code``,
     ``sms_error_detail``, ``sms_ready_at``) mirror the same fields on
-    :class:`PhoneNumber` and reflect 10DLC / TFV provisioning progress.
+    :class:`PhoneNumber` and reflect 10DLC / TFV provisioning progress, as
+    do the SMS sender fields ``sender_id``, ``sender_status`` and
+    ``sms_resumes_at``.
     """
 
     id: UUID
@@ -293,6 +305,9 @@ class IdentityPhoneNumber:
     # ISO 3166-1 alpha-2 country code; older responses default to US.
     country: str = "US"
     activation: PhoneNumberActivation | None = None
+    sender_id: str | None = None
+    sender_status: SenderStatus | str | None = None
+    sms_resumes_at: datetime | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> IdentityPhoneNumber:
@@ -333,6 +348,11 @@ class IdentityPhoneNumber:
                 PhoneNumberActivation._from_dict(raw_activation)
                 if isinstance(raw_activation, dict)
                 else None
+            ),
+            sender_id=d.get("sender_id"),
+            sender_status=SenderStatus._parse(d.get("sender_status")),
+            sms_resumes_at=(
+                datetime.fromisoformat(d["sms_resumes_at"]) if d.get("sms_resumes_at") else None
             ),
             agent_identity_id=UUID(agent_identity_id) if agent_identity_id else None,
             filter_mode_change_notice=(

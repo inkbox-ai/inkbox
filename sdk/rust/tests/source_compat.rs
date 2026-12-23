@@ -119,6 +119,9 @@ fn response_literals_include_current_required_fields() {
         state: None,
         country: "US".into(),
         activation: None,
+        sender_id: None,
+        sender_status: None,
+        sms_resumes_at: None,
         agent_identity_id: None,
         filter_mode_change_notice: None,
     };
@@ -258,6 +261,43 @@ fn response_literals_include_current_required_fields() {
         detail: Box::new(serde_json::Value::Null),
         agent_support: None,
     };
+}
+
+#[test]
+fn sms_sender_literals_remain_constructible() {
+    use inkbox::phone::types::{SmsOptIn, SmsOptInSource, SmsOptInStatus};
+
+    let _ = SmsOptIn {
+        id: Uuid::nil(),
+        organization_id: "org_example".into(),
+        receiver_number: "+15555550123".into(),
+        status: SmsOptInStatus::OptedIn,
+        source: SmsOptInSource::Api,
+        opted_in_at: None,
+        opted_out_at: None,
+        created_at: String::new(),
+        updated_at: String::new(),
+        sender_id: None,
+    };
+    let before_senders = IdentityPhoneNumberCreateOptions {
+        r#type: "local".into(),
+        state: None,
+        incoming_call_action: "auto_reject".into(),
+        client_websocket_url: None,
+        incoming_call_webhook_url: None,
+        forwarding_target_type: None,
+        forwarding_phone_number: None,
+        forwarding_sip_uri: None,
+        country: None,
+        area_code: None,
+        ..Default::default()
+    };
+    assert!(before_senders.sender_id.is_none());
+    let on_sender = IdentityPhoneNumberCreateOptions {
+        sender_id: Some(inkbox::phone::SHARED_SENDER_ID.into()),
+        ..Default::default()
+    };
+    assert_eq!(on_sender.sender_id.as_deref(), Some("inkbox"));
 }
 
 #[allow(dead_code, deprecated)]

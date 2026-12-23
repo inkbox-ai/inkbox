@@ -9,6 +9,7 @@ from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 
+from inkbox._proxy import proxy_mounts
 from inkbox._http import CONNECT_RETRIES
 from inkbox.response_metadata import ResponseObserver, _observe_response
 from inkbox.a2a.types import (
@@ -105,6 +106,7 @@ class A2AClient:
             timeout=timeout,
             follow_redirects=False,
             transport=httpx.HTTPTransport(retries=CONNECT_RETRIES),
+            mounts=proxy_mounts(CONNECT_RETRIES),
         )
         self._next_id = 0
         self._response_observer = response_observer

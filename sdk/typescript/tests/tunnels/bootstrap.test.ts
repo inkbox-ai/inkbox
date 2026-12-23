@@ -9,13 +9,9 @@ import { loadState, saveState } from "../../src/tunnels/client/_state.js";
 import { TunnelStateConflict } from "../../src/tunnels/exceptions.js";
 
 vi.mock("../../src/tunnels/client/_runtime.js", () => ({
-  TunnelRuntime: class {}, DEFAULT_INBOUND_BODY_BYTES: 100, DEFAULT_RESPONSE_BYTES: 100,
+  TunnelRuntime: class { async serveForever() {} }, DEFAULT_INBOUND_BODY_BYTES: 100, DEFAULT_RESPONSE_BYTES: 100,
   DEFAULT_OUTBOUND_BODY_BYTES: 100,
 }));
-vi.mock("../../src/tunnels/client/_listener.js", () => ({
-  TunnelListenerImpl: class { constructor(public options: unknown) {} },
-}));
-
 let stateDir: string;
 beforeEach(() => { stateDir = fs.mkdtempSync(path.join(os.tmpdir(), "inkbox-bootstrap-")); });
 afterEach(() => { fs.rmSync(stateDir, { recursive: true, force: true }); });

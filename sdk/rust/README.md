@@ -12,15 +12,33 @@ match the other SDKs exactly — they all speak to the same server.
 
 ```toml
 [dependencies]
-inkbox = "0.7.58"
+inkbox = "0.7.63"
 ```
 
 The tunnels data-plane runtime is behind an optional feature:
 
 ```toml
 [dependencies]
-inkbox = { version = "0.7.58", features = ["tunnels-runtime"] }
+inkbox = { version = "0.7.63", features = ["tunnels-runtime"] }
 ```
+
+### Tunnel proxies
+
+The tunnel uses `HTTPS_PROXY` or, if unset, `ALL_PROXY`. Use `NO_PROXY` to
+exclude hosts. Specify the proxy scheme explicitly (`http://`, `https://`,
+`socks5://` or `socks5h://`). A bare `host:port` means HTTP, even on port 443.
+Use `https://` for TLS to the proxy. HTTP and HTTPS proxies must allow CONNECT
+to the tunnel host on port 443. SOCKS5 proxies resolve the tunnel hostname remotely.
+The proxy must allow a long-lived TLS connection carrying HTTP/2.
+Local webhook forwarding stays on loopback.
+
+Enable the `tunnels-runtime` feature to include SOCKS5 support for the API calls that set up the tunnel.
+
+## Contact links
+
+With an organization-wide admin key, set `contact_id` in `inkbox::contacts::ListContactLinksParams`, then call `inkbox.contacts().links().list(&params)?` to review one contact's cross-channel links. Omit the contact filter to review the organization. Pass `next_cursor` as `cursor` with the same filter for the next page. Select 1–200 approved rows from `items` and collect their `link` fields into `reviewed`. Call `inkbox.contacts().links().confirm(&reviewed)?` only after review. Keep each original version and review conflicts again before retrying. Confirmation can let a hosted agent use correspondence across addresses.
+
+An admin contact update with `slack_accounts` replaces the entire list of associated Slack accounts. An empty list clears it.
 
 ## Hosted agents and sandbox computers
 
@@ -38,6 +56,14 @@ let hosting = inkbox.identities().update_hosting("my-agent", &HostingUpdate {
 })?;
 println!("{}", hosting.state);
 ```
+
+The owner's computer defaults to a 60-second idle timeout. Use the current generation and set `idle_stop_enabled: Some(true)` and `idle_timeout_seconds: Some(180)` in `HostingUpdate` for three minutes.
+
+Execution defaults to `ExecutionMode::Persistent`. Review availability with the owner and compare selected events with `ephemeral_trigger_events` before switching to ephemeral execution. API key reads always return `false` for `ephemeral_available` and hide selected connections. Set `ephemeral_mcp_server_ids: Some(vec![])` to clear the selected MCP connections. Third-party tools may have permissions beyond Inkbox. With an admin API key, use `inkbox.identities().list_hosting_executions("my-agent", 20, None)?` to read recent executions and pass `page.next_before.as_deref()` to continue.
+
+The first page reports temporary compute usage over the last 24 hours in `temporary_vcpu_seconds_24h` (vCPU-seconds). An execution includes `mail_message_id` when you have access to its incoming email.
+
+Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
 
 To run a command on a separate, running [sandbox](https://inkbox.ai/docs/capabilities/computers), pass its ID:
 
@@ -1376,7 +1402,7 @@ identity.send_imessage_voice_note(
 ```
 
 Pass `Some(IMessageRecipients::One(..))` for one iMessage recipient or
-`Some(IMessageRecipients::Group(&recipients))` to start or reuse a group by its 2–8
+`Some(IMessageRecipients::Group(&recipients))` to start or reuse a group by its 2–20
 recipients, as `send_imessage_group` does.
 
 Fallback defaults to on: when the voice note can't be produced, including text over 600

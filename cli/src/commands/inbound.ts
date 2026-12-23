@@ -92,7 +92,7 @@ function signatureOptions(command: Command): Command {
 
 function sourceOptions(command: Command): Command {
   return signatureOptions(command)
-    .addOption(new Option("--handler <type>", "Who handles each request").choices(["agent", "script"]))
+    .addOption(new Option("--handler <type>", "Both handlers run on the persistent computer with full owner permissions, even in Ephemeral mode").choices(["agent", "script"]))
     .option("--instructions <text>", "Extra instructions for the agent (agent handler)")
     .option("--command <cmd>", "Command to run on the agent's computer (script handler)");
 }
@@ -210,7 +210,7 @@ export function registerInboundCommands(program: Command): void {
       output(await createClient(global).inbound.getEvent(handle, sourceId, eventId), { json: !!global.json });
     }));
   events.command("replay <handle> <source-id> <event-id>")
-    .description("Deliver a received request to the agent again")
+    .description("Replay a request on the persistent computer with full owner permissions")
     .action(withErrorHandler(async function (this: Command, handle: string, sourceId: string, eventId: string) {
       const global = getGlobalOpts(this);
       output(await createClient(global).inbound.replayEvent(handle, sourceId, eventId), { json: !!global.json });
