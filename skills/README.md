@@ -8,11 +8,11 @@ Official AI agent skills from [Inkbox](https://inkbox.ai) — load them into you
 
 ```
 /plugin marketplace add inkbox-ai/inkbox
-/plugin install inkbox@inkbox
+/plugin install inkbox-toolkit@inkbox
 /reload-plugins
 ```
 
-Installs seven skills for automatic use. Onboarding and self-signup are also available as `/inkbox:inkbox-onboarding` and `/inkbox:inkbox-agent-self-signup`. The plugin connects the Inkbox MCP server; sign in when prompted to authorize an identity.
+Installs seven skills for automatic use. Onboarding and self-signup are also available as `/inkbox-toolkit:inkbox-onboarding` and `/inkbox-toolkit:inkbox-agent-self-signup`. The plugin connects the Inkbox MCP server; sign in when prompted to authorize an identity.
 
 ### Codex (plugin)
 

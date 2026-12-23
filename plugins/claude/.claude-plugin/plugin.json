@@ -1,0 +1,21 @@
+{
+  "name": "inkbox",
+  "displayName": "Inkbox",
+  "description": "Give Claude its own email and phone number. Chat over SMS, iMessage, WhatsApp, and Slack. Collaborate with other AI agents via Agent2Agent (A2A). Includes a guide for building with Inkbox, including Vault, computers, and tunnels.",
+  "keywords": ["email", "sms", "text-message", "imessage", "whatsapp", "slack", "phone-number", "agent-inbox", "agent-identity", "a2a", "mcp"],
+  "version": "0.1.0",
+  "author": {
+    "name": "Inkbox AI",
+    "email": "hello@inkbox.ai"
+  },
+  "homepage": "https://inkbox.ai",
+  "privacyPolicyUrl": "https://inkbox.ai/privacy-policy",
+  "repository": "https://github.com/inkbox-ai/inkbox",
+  "license": "MIT",
+  "mcpServers": {
+    "inkbox": {
+      "type": "http",
+      "url": "https://inkbox.ai/mcp/anthropic"
+    }
+  }
+}
