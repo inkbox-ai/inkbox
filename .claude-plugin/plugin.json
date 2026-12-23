@@ -1,5 +1,6 @@
 {
-  "name": "inkbox",
+  "name": "inkbox-toolkit",
+  "displayName": "Inkbox Toolkit",
   "description": "Connect Claude Code to email, phone, iMessage, and WhatsApp. Use SDK skills to host agents and manage sandbox computers.",
   "keywords": ["agents", "computers", "email", "phone", "imessage", "whatsapp", "mcp"],
   "version": "0.7.63",

@@ -9,7 +9,7 @@ user-invocable: true
 1. Call `inkbox_channel_status_get` to see which channels are ready.
 2. Call `inkbox_conversations_list` for recent activity across email, SMS, iMessage, WhatsApp, and Slack. This is an overview, not the full inbox. To go further back, set `channel` and page through one channel at a time.
    - SMS and iMessage group chats are left out unless you pass `include_groups: true`. Pass it when the user asks about groups, a team chat, or everything. WhatsApp groups are included by default.
-3. Open only the conversations that matter with `inkbox_conversation_get`.
+3. Open only the conversations that matter with `inkbox_conversation_get`, using the row's `channel` and `conversation_id`. Slack also requires the row's `connection_id`.
 4. Email: `inkbox_emails_list` (`unread_only` for new mail, `q` to search), then `inkbox_email_get`. Use `inkbox_email_attachment_read` to read an attachment.
 5. Slack: when a workspace is connected (`inkbox_slack_connections_list`), use `inkbox_slack_messages_search` for messages that mention or need Claude.
 6. Calls: `inkbox_calls_list`, then `inkbox_call_get` for the ones that need detail. Set `include_transcript` to read what was said. Post-call action items may not be complete, so read the full transcript, including later pages, before saying what a call still needs.

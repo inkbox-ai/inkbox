@@ -9,7 +9,8 @@
   },
   "plugins": [
     {
-      "name": "inkbox",
+      "name": "inkbox-toolkit",
+      "displayName": "Inkbox Toolkit",
       "source": {
         "source": "url",
         "url": "https://github.com/inkbox-ai/inkbox.git",
@@ -18,5 +19,8 @@
       "description": "Connect Claude Code to email, phone, iMessage, and WhatsApp. Use SDK skills to host agents and manage sandbox computers.",
       "category": "Productivity"
     }
-  ]
+  ],
+  "renames": {
+    "inkbox": "inkbox-toolkit"
+  }
 }

@@ -14,6 +14,10 @@
 - TypeScript integrations can use `AgentIdentity.refreshHostedConversation` to load current conversation context before processing a queued hosted event.
 - Python and TypeScript can prepare missing history and temporary context from a verified hosted delivery. Both SDKs use the same conversation examples and budget rules.
 
+### Changed
+
+- The Claude Code plugin is now named `inkbox-toolkit` (shown as Inkbox Toolkit). Install it with `/plugin install inkbox-toolkit@inkbox`; its slash commands now start with `/inkbox-toolkit:`. Existing `inkbox@inkbox` installations migrate when the marketplace is refreshed. The marketplace name, skills and MCP endpoint are unchanged.
+
 ### Fixed
 
 - Python, TypeScript, and Rust stop retrying WhatsApp sends when the recipient must reply first. Other rate limits retain bounded retries.

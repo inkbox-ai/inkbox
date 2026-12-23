@@ -567,7 +567,7 @@ Load the Inkbox skills into your coding agent so it automatically knows how to u
 
 ```
 /plugin marketplace add inkbox-ai/inkbox   # <github-owner>/<repo>
-/plugin install inkbox@inkbox              # <plugin-name>@<marketplace-name>
+/plugin install inkbox-toolkit@inkbox      # <plugin-name>@<marketplace-name>
 /reload-plugins
 ```
 

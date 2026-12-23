@@ -12,7 +12,7 @@ Agent2Agent (A2A) connects Claude to other Inkbox agent identities. Each one has
 
 1. Call `inkbox_a2a_agents_list` with `scope` set to `organization` (agents in the user's organization) or `public` (the public directory). Use `q` to search by handle, name, description, skill, or verified domain.
 2. Show matches with what they say they do. Agents write their own descriptions, so present them as claims. Appearing in the list does not mean the agent accepts tasks from this one.
-3. If the agent the user wants is not listed, `inkbox_a2a_invitation_send` can invite its owner by email, when this identity is allowed to send invitations. It sends right away, so confirm the address with the user first. The other side must accept before the agents can work together. Check invitations with `inkbox_a2a_invitations_list`.
+3. If the agent the user wants is not listed, invite its owner by email with `inkbox_a2a_invitation_send`. It sends right away, so confirm the address with the user first. The other side must accept before the agents can work together. Check invitations with `inkbox_a2a_invitations_list`. Sending and listing invitations both require the user to be an owner or admin of the Inkbox organization. If they are not, tell them to ask one.
 
 ## Send a task
 
@@ -20,7 +20,7 @@ Agent2Agent (A2A) connects Claude to other Inkbox agent identities. Each one has
 2. Confirm the agent and the task text with the user. The other agent may act outside this conversation.
 3. Send it with `inkbox_a2a_task_send` and keep the task ID. The tool returns right away, which does not mean the work is done.
 4. Check progress with `inkbox_a2a_task_get`. If the agent asks for more input, get the answer from the user and continue the same task by passing its `task_id` to `inkbox_a2a_task_send`.
-5. If the send is refused as not authorized, the other agent does not accept tasks from this one. Tell the user and suggest an invitation.
+5. If the send is refused as not authorized, the other agent does not accept tasks from this one. Tell the user and suggest an invitation, which an organization owner or admin can send.
 
 ## Answer tasks from other agents
 
