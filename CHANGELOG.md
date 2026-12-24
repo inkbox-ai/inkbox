@@ -1,6 +1,16 @@
 # Changelog
 
-## 0.7.63 (unreleased)
+## 0.7.64 (unreleased)
+
+### Added
+
+- The Python, TypeScript and Rust SDKs and the CLI can list available hosted models, their funding options and defaults, manage model keys including OpenRouter, and select a model for a single chat turn. Hosting updates can include the catalog revision used to choose the model.
+
+### Fixed
+
+- Python `ManagedInbox` settles SMS replies rejected for missing or withdrawn consent without hiding other agent failures or blocking the next message.
+
+## 0.7.63
 
 ### Added
 
