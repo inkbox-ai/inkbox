@@ -204,12 +204,30 @@ impl HostedWorkspace {
         snapshot: Option<&str>,
         limit: u32,
     ) -> Result<Value> {
+        self.messages_filtered(conversation, after, snapshot, limit, None, None)
+    }
+    /// Keep the same message or turn filter when paging through run output.
+    pub fn messages_filtered(
+        &self,
+        conversation: &str,
+        after: Option<&str>,
+        snapshot: Option<&str>,
+        limit: u32,
+        message_id: Option<&str>,
+        turn_id: Option<&str>,
+    ) -> Result<Value> {
         let mut query = Vec::new();
         if let Some(value) = after {
             query.push(("after", value.to_owned()));
         }
         if let Some(value) = snapshot {
             query.push(("snapshot", value.to_owned()));
+        }
+        if let Some(value) = message_id {
+            query.push(("message_id", value.to_owned()));
+        }
+        if let Some(value) = turn_id {
+            query.push(("turn_id", value.to_owned()));
         }
         query.push(("limit", limit.to_string()));
         self.http.get(
@@ -530,7 +548,20 @@ impl HostedWorkspace {
         )
     }
     pub fn schedule_history(&self, schedule: &str) -> Result<Value> {
-        let query = Vec::new();
+        self.schedule_history_page(schedule, None, 100)
+    }
+    /// Pass the previous page's next_cursor as after to read older runs.
+    pub fn schedule_history_page(
+        &self,
+        schedule: &str,
+        after: Option<&str>,
+        limit: u32,
+    ) -> Result<Value> {
+        let mut query = Vec::new();
+        if let Some(value) = after {
+            query.push(("after", value.to_owned()));
+        }
+        query.push(("limit", limit.to_string()));
         self.http.get(
             &format!(
                 "{}/workspace/schedules/{}/occurrences",

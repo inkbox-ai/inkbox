@@ -40,6 +40,18 @@ describe("hosted workspace contract", () => {
     expect(result).not.toHaveProperty("next_cursor");
     expect(get).toHaveBeenCalledWith("/example-agent/hosting/workspace/schedules/schedule%2Fid/occurrences", {});
   });
+  it("reads older schedule runs and filters output without dropping message cursors", async () => {
+    const get = vi.fn().mockResolvedValue({items: [{turn_id: "turn"}], next_cursor: "older"});
+    const workspace = new HostedWorkspace({get} as unknown as HttpTransport, "example");
+    const first = await workspace.scheduleHistory("job");
+    await workspace.scheduleHistory("job", first.next_cursor ?? undefined, 20);
+    expect(get).toHaveBeenLastCalledWith("/example/hosting/workspace/schedules/job/occurrences", {after: "older", limit: 20});
+    const messages = "/example/hosting/chat/conversations/chat/messages";
+    await workspace.messages("chat", "page", "snapshot", 10, {turn_id: first.items[0].turn_id!});
+    expect(get).toHaveBeenLastCalledWith(messages, {turn_id: "turn", after: "page", snapshot: "snapshot", limit: 10});
+    await workspace.messages("chat", undefined, undefined, 50, {message_id: "msg"});
+    expect(get).toHaveBeenLastCalledWith(messages, {message_id: "msg", limit: 50});
+  });
   it("renames with the supplied idempotency key", async () => {
     const patch = vi.fn().mockResolvedValue({ title: "Inbox review" });
     const workspace = new HostedWorkspace({ patch } as unknown as HttpTransport, "example-agent");

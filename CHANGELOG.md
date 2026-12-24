@@ -4,6 +4,7 @@
 
 ### Added
 
+- Page through scheduled runs and read individual runs' output in the Python, TypeScript and Rust SDKs and CLI. Use `identity hosting workspace schedule-history` with `--after` and `--limit`, then `identity hosting chat messages` with `--turn-id` or `--message-id`.
 - The Python, TypeScript and Rust SDKs and the CLI can list available hosted models, their funding options and defaults, manage model keys including OpenRouter, and select a model for a single chat turn. Hosting updates can include the catalog revision used to choose the model.
 
 ### Fixed

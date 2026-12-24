@@ -162,6 +162,7 @@ export interface ScheduleOutputReference {
 }
 export interface ScheduleOccurrence {
   id: string;
+  turn_id?: string | null;
   intended_due_at: string;
   started_at?: string | null;
   finished_at?: string | null;
@@ -173,6 +174,7 @@ export interface ScheduleOccurrence {
 }
 export interface ScheduleHistory {
   items: ScheduleOccurrence[];
+  next_cursor?: string | null;
   conversation_id: string | null;
   history_completeness: "partial" | "unavailable";
 }
@@ -279,15 +281,17 @@ export class HostedWorkspace {
       this.key(key),
     );
   }
+  /** Keep the same message or turn filter when paging through run output. */
   messages(
     conversation: string,
     after?: string,
     snapshot?: string,
     limit = 50,
+    filter: { message_id?: string; turn_id?: string } = {},
   ): Promise<WorkspacePage<ChatProjection> & { sequence: number }> {
     return this.http.get(
       `${this.base}/chat/conversations/${enc(conversation)}/messages`,
-      { after, snapshot, limit },
+      { after, snapshot, limit, message_id: filter.message_id, turn_id: filter.turn_id },
     );
   }
   events(
@@ -483,10 +487,11 @@ export class HostedWorkspace {
       {},
     );
   }
-  scheduleHistory(schedule: string): Promise<ScheduleHistory> {
+  /** Pass next_cursor as after to get older runs. The server defaults to 100 runs. */
+  scheduleHistory(schedule: string, after?: string, limit?: number): Promise<ScheduleHistory> {
     return this.http.get(
       `${this.base}/workspace/schedules/${enc(schedule)}/occurrences`,
-      {},
+      { after, limit },
     );
   }
 }

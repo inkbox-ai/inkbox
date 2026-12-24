@@ -29,8 +29,18 @@ async function readHistory(workspace: HostedWorkspace): Promise<ScheduleHistory>
   const history = await workspace.scheduleHistory("schedule");
   const completeness: "partial" | "unavailable" = history.history_completeness;
   const conversation: string | null = history.conversation_id;
-  // @ts-expect-error Schedule history is not a cursor-paginated endpoint.
-  history.next_cursor;
+  const cursor: string | null | undefined = history.next_cursor;
+  if (cursor) await workspace.scheduleHistory("schedule", cursor, 20);
+  for (const run of history.items) {
+    if (conversation && run.turn_id) {
+      await workspace.messages(conversation, undefined, undefined, 50, {turn_id: run.turn_id});
+    }
+    for (const ref of run.output_references ?? []) {
+      await workspace.messages(ref.conversation_id, undefined, undefined, 50, {message_id: ref.message_id});
+    }
+  }
+  // @ts-expect-error Schedule history cursors are opaque strings.
+  await workspace.scheduleHistory("schedule", 101);
   void completeness;
   void conversation;
   return history;

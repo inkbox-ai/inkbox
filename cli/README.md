@@ -121,6 +121,8 @@ The first page reports temporary compute usage over the last 24 hours in `tempor
 
 Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
 
+Use `inkbox --json identity hosting workspace schedule-history my-agent "$SCHEDULE_ID" --limit 20` for scheduled runs. Pass a nonempty `next_cursor` to `--after` to read older runs. With conversation access, use `inkbox --json identity hosting chat messages my-agent "$CONVERSATION_ID" --turn-id "$TURN_ID"` or use `--message-id` with the message and conversation IDs from an available output reference. Keep the same filter when paging through messages. Only assistant messages are agent output.
+
 To run a command on a separate [sandbox](https://inkbox.ai/docs/capabilities/computers), set `SANDBOX_ID` to the ID of a running sandbox from `inkbox computer list`:
 
 ```bash

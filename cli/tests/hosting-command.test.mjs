@@ -170,6 +170,27 @@ for (const [args, endpoint] of [[['chat', 'list'], 'chat/conversations'], [['wor
 }
 
 
+test("schedule history pages through runs and chat messages select their output", async () => {
+  await withApi(async (run, requests) => {
+    const history = ["workspace", "schedule-history", "example", "job"];
+    const messages = ["chat", "messages", "example", "conversation"];
+    const first = await run(history);
+    assert.ifError(first.error);
+    const { next_cursor, items } = JSON.parse(first.stdout);
+    assert.ifError((await run([...history, "--after", next_cursor, "--limit", "20"])).error);
+    assert.ifError((await run([...messages, "--turn-id", items[0].turn_id, "--after", "page", "--snapshot", "snap", "--limit", "10"])).error);
+    assert.ifError((await run([...messages, "--message-id", "msg"])).error);
+    assert.ok((await run([...history, "--limit", "101"])).error);
+    assert.ok((await run([...messages, "--limit", "0"])).error);
+    const urls = requests.map(r => new URL(r.path, "https://example.test"));
+    assert.equal(urls.length, 4);
+    assert.equal(urls[1].pathname, "/api/v1/identities/example/hosting/workspace/schedules/job/occurrences");
+    assert.deepEqual(Object.fromEntries(urls[1].searchParams), {after: "older", limit: "20"});
+    assert.deepEqual(Object.fromEntries(urls[2].searchParams), {turn_id: "turn", after: "page", snapshot: "snap", limit: "10"});
+    assert.deepEqual(Object.fromEntries(urls[3].searchParams), {message_id: "msg", limit: "50"});
+  }, () => ({items: [{turn_id: "turn"}], next_cursor: "older"}));
+});
+
 test("chat list forwards origin and rejects unknown origins", async () => {
   await withApi(async (run, requests) => {
     assert.ifError((await run(['chat', 'list', 'example', '--origin', 'chat'])).error);
