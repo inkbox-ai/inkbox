@@ -99,7 +99,7 @@ inkbox identity hosting get my-agent
 
 Omit `--default-model` during setup to use the current default. On edits, omission keeps the saved model. Run `inkbox computers capabilities --execution-mode persistent` before setup. For an existing agent, add `--identity-id "$IDENTITY_ID"` and use its execution mode. Pass the selected route ID with `--default-model` and the returned `catalog_revision` with `--catalog-revision`.
 
-Use `--credits` for routes offering `inkbox_credits` or `--model-key "$KEY_ID"` for a matching saved key. Routes labeled **BYO OpenRouter key only** require your organization's OpenRouter key. Use `inkbox computers model-keys list` or `inkbox computers model-keys get "$KEY_ID"` to inspect keys.
+Use `--credits` for routes offering `inkbox_credits` or `--model-key "$KEY_ID"` for a matching saved key. OpenRouter models can use Inkbox credits or a matching saved key when the model lists that funding option. Existing GPT 6 and GPT 6.1 defaults and schedule pins keep working. Use the current catalog for new selections. Use `inkbox computers model-keys list` or `inkbox computers model-keys get "$KEY_ID"` to inspect keys.
 
 The following [OpenRouter key setup](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) reads a provider key from a protected file on standard input. Use `--verify-inference` only if you authorize a test request that may incur a charge. Save a unique idempotency key and reuse it for retries of this creation.
 

@@ -195,7 +195,7 @@ console.log(hosting.state);
 
 Omit `defaultModel` during setup to use the current default. Read the result in `hosting.defaultModel`. On edits, omission keeps the saved model. For choices on this agent, call `await inkbox.computers.hostingCapabilities({ identityId: hosting.identityId, executionMode: hosting.executionMode })`. Pass the returned `catalog_revision` as `catalogRevision` with your selected route ID.
 
-Use `await inkbox.computers.modelKeys()` to find a matching saved key. Routes labeled **BYO OpenRouter key only** require an OpenRouter key. [Saving or rotating one](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) requires `verifyInference: true` in the input to authorize a test request that may incur a charge.
+Use `await inkbox.computers.modelKeys()` to find a matching saved key. OpenRouter models can use Inkbox credits or a matching saved key when the model lists that funding option. Existing GPT 6 and GPT 6.1 defaults and schedule pins keep working. Use the current catalog for new selections. [Saving or rotating one](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) requires `verifyInference: true` in the input to authorize a test request that may incur a charge.
 
 Set a three-minute idle timeout on the owner's computer and inspect recent executions with the current generation.
 

@@ -59,7 +59,7 @@ println!("{}", hosting.state);
 
 Leave `default_model` as `None` during setup to use the current default. Read the result in `hosting.default_model`. On edits, omission keeps the saved model. For choices on this agent, call `inkbox.computers().hosting_capabilities_for(hosting.execution_mode, Some(inkbox::computers::HostingTarget::Identity(&hosting.identity_id)))?`. Pass the returned `catalog_revision` with your selected route ID.
 
-Use `inkbox.computers().model_keys()?` to find a matching saved key. Routes labeled **BYO OpenRouter key only** require an OpenRouter key. [Saving or rotating one](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) requires `create_model_key_with_verification` or `rotate_model_key_with_verification` with `Some(true)` as the final argument to authorize a test request that may incur a charge.
+Use `inkbox.computers().model_keys()?` to find a matching saved key. OpenRouter models can use Inkbox credits or a matching saved key when the model lists that funding option. Existing GPT 6 and GPT 6.1 defaults and schedule pins keep working. Use the current catalog for new selections. [Saving or rotating one](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) requires `create_model_key_with_verification` or `rotate_model_key_with_verification` with `Some(true)` as the final argument to authorize a test request that may incur a charge.
 
 The owner's computer defaults to a 60-second idle timeout. Use the current generation and set `idle_stop_enabled: Some(true)` and `idle_timeout_seconds: Some(180)` in `HostingUpdate` for three minutes.
 

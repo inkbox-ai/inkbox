@@ -610,7 +610,11 @@ fn discover_existing_agent_and_manage_mixed_provider_keys() {
         router.default_model.as_deref(),
         Some("or-anthropic-claude-sonnet-5.6")
     );
-    assert_eq!(router.routes[0].funding, ["organization_key"]);
+    assert_eq!(
+        router.routes[0].funding,
+        ["organization_key", "inkbox_credits"]
+    );
+    assert_eq!(router.routes[1].funding, ["organization_key"]);
     assert!(matches!(&item.providers[4].id, ModelProvider::Unknown(id) if id == "future"));
     let mixed = computers.model_keys().unwrap();
     assert!(mixed[1].revoked);
