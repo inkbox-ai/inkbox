@@ -253,6 +253,7 @@ impl HostedWorkspace {
     ) -> Result<ChatTurn> {
         let mut body = json!({"content":content});
         if let Some(model) = model {
+            crate::identities::hosting::validate_model(model)?;
             body["model"] = json!(model);
         }
         Ok(serde_json::from_value(self.command(

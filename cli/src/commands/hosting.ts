@@ -52,7 +52,8 @@ export function registerHostingCommands(identity: Command): void {
     .description("Enable or update hosting using the generation returned by get")
     .requiredOption("--expected-generation <number>", "Current generation; 0 for initial setup")
     .addOption(new Option("--harness <name>", "Agent harness").choices(["codex", "hermes", "claude_code", "opencode", "deepseek", "openclaw", "pi"]))
-    .addOption(new Option("--default-model <model>", "Default model for turns and scheduled work").choices(["gpt-6-luna", "gpt-6.1-terra", "gpt-6.1-sol", "gpt-6-astra", "claude-haiku-5-5", "claude-sonnet-5-5", "claude-opus-5-5", "claude-fable-5-2", "deepseek-flash", "deepseek-v4-pro"]))
+    .option("--default-model <id>", "Model ID from computers capabilities. Omit to use the creation default or keep the saved model")
+    .option("--catalog-revision <revision>", "Catalog revision used to select the model")
     .addOption(new Option("--size <size>", "Legacy size label; it does not set the allocation (use --shape)").choices(["medium"]))
     .option("--shape <id>", "Initial CPU/RAM allocation from computers shapes")
     .option("--reset-instructions", "Restore default hosted-agent instructions")
@@ -73,15 +74,16 @@ export function registerHostingCommands(identity: Command): void {
       executionMode?: ExecutionMode;
       ephemeralMcpServerIds?: string;
       reviewedMcpVersions?: string;
-      defaultModel?: HostingModel;
+      defaultModel?: HostingModel; catalogRevision?: string;
       instructionsFile?: string; events?: string; defaultEvents?: boolean; modelKey?: string;
       credits?: boolean; idleSeconds?: string; resetInstructions?: boolean; idleStop?: boolean; alwaysOn?: boolean;
     }) {
       const expectedGeneration = generation(opts.expectedGeneration);
       if (opts.events !== undefined && opts.defaultEvents) throw new Error("Choose events or default events, not both");
+      if (opts.modelKey !== undefined && !opts.modelKey.trim()) throw new Error("Expected a saved model key ID");
       if (opts.modelKey && opts.credits) throw new Error("Choose a model key or credits, not both");
       if (opts.shape && opts.size) throw new Error("Choose a shape or legacy size, not both");
-      const update: HostingUpdate = { expectedGeneration, harness: opts.harness, tier: opts.size, shapeId: opts.shape, defaultModel: opts.defaultModel };
+      const update: HostingUpdate = { expectedGeneration, harness: opts.harness, tier: opts.size, shapeId: opts.shape, defaultModel: opts.defaultModel, catalogRevision: opts.catalogRevision };
       if (opts.resetInstructions && opts.instructionsFile) throw new Error("Choose reset or custom instructions");
       if (opts.alwaysOn && (opts.idleStop || opts.idleSeconds !== undefined)) throw new Error("Choose always on or an idle timeout, not both");
       if (opts.executionMode !== undefined) update.executionMode = opts.executionMode;

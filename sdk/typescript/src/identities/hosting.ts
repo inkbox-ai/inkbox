@@ -2,7 +2,12 @@ import { validateIds } from "../execution.js";
 
 export type ExecutionMode = "persistent" | "ephemeral";
 export type HostingHarness = "codex" | "hermes" | "claude_code" | "opencode" | "deepseek" | "openclaw" | "pi";
-export type HostingModel = "gpt-6-luna" | "gpt-6.1-terra" | "gpt-6.1-sol" | "gpt-6-astra" | "claude-haiku-5-5" | "claude-sonnet-5-5" | "claude-opus-5-5" | "claude-fable-5-2" | "deepseek-flash" | "deepseek-v4-pro";
+export type HostingModel = string;
+
+export function validateHostingModel(model: string): void {
+  if (typeof model !== "string" || !/^[A-Za-z0-9._-]{1,64}$/.test(model))
+    throw new TypeError("Expected a model ID of 1 to 64 ASCII letters, digits, dots, underscores or hyphens");
+}
 
 /** Generation-checked partial command: omitted settings stay unchanged.
  * enabled defaults to true (activate/retry); false removes hosting.
@@ -19,6 +24,7 @@ export interface HostingUpdate {
   harness?: HostingHarness;
   /** Default for turns and scheduled work that do not override the model. */
   defaultModel?: HostingModel;
+  catalogRevision?: string;
   tier?: "medium";
   /** Initial allocation; resize existing computers through the workspace. */
   shapeId?: string;
@@ -123,6 +129,7 @@ export function parseHosting(data: RawHostingConfiguration): HostingConfiguratio
 }
 
 export function hostingUpdateBody(options: HostingUpdate): Record<string, unknown> {
+  if (options.defaultModel !== undefined) validateHostingModel(options.defaultModel);
   if (!Number.isSafeInteger(options.expectedGeneration) || options.expectedGeneration < 0)
     throw new TypeError("Expected a nonnegative generation");
   if (options.executionMode !== undefined && !["persistent", "ephemeral"].includes(options.executionMode))
@@ -144,7 +151,7 @@ export function hostingUpdateBody(options: HostingUpdate): Record<string, unknow
     expected_generation: options.expectedGeneration, enabled: options.enabled,
     harness: options.harness, tier: options.tier, instructions: options.instructions,
     shape_id: options.shapeId,
-    default_model: options.defaultModel,
+    default_model: options.defaultModel, catalog_revision: options.catalogRevision,
     trigger_events: options.triggerEvents, follow_defaults: options.followDefaults,
     credential_binding_id: options.credentialBindingId, idle_timeout_seconds: options.idleTimeoutSeconds,
   };

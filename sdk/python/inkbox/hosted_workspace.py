@@ -3,6 +3,7 @@
 from typing import Any, Literal, NotRequired, TypedDict
 from urllib.parse import quote
 from inkbox._http import HttpTransport
+from inkbox.identities.hosting import validate_hosting_model
 from inkbox.imessage.types import _validate_idempotency_key
 
 
@@ -240,6 +241,8 @@ class HostedWorkspace:
         idempotency_key: str,
         model: str | None = None,
     ) -> ChatTurn:
+        if model is not None:
+            validate_hosting_model(model)
         return self._http.post(
             self._conversation(conversation_id) + "/turns",
             json={"content": content, **({"model": model} if model is not None else {})},

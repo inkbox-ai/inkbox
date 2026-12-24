@@ -2,20 +2,32 @@
 from __future__ import annotations
 import base64
 import time
-from typing import Any, Literal, NotRequired, TypedDict, cast
+from typing import Any, Literal, NotRequired, TypedDict, cast, get_args
 from urllib.parse import quote
 from uuid import uuid4
 from inkbox._http import HttpTransport
-from inkbox.identities.hosting import HostingHarness, HostingModel
+from inkbox.identities.hosting import ExecutionMode, HostingHarness, HostingModel, validate_hosting_model
 from inkbox.imessage.types import _validate_idempotency_key
 
-ModelProvider = Literal['openai', 'anthropic', 'deepseek']
+ModelProvider = Literal['openai', 'anthropic', 'deepseek', 'openrouter']
+HostingFunding = Literal['organization_key', 'inkbox_credits']
+
+
+class HostingRoute(TypedDict):
+    id: HostingModel
+    label: str
+    protocol: str
+    funding: list[HostingFunding]
+    context_tokens: int
+    output_tokens: int
 
 
 class HostingProviderCapability(TypedDict):
-    id: ModelProvider
-    models: list[str]
-    funding: list[Literal['organization_key', 'inkbox_credits']]
+    id: str
+    models: list[HostingModel]
+    funding: list[HostingFunding]
+    default_model: NotRequired[HostingModel | None]  # Organization key
+    routes: NotRequired[list[HostingRoute]]
 
 
 class HostingCapability(TypedDict):
@@ -23,11 +35,15 @@ class HostingCapability(TypedDict):
     available: bool
     shape_ids: list[str]
     providers: list[HostingProviderCapability]
+    image: NotRequired[str | None]
+    default_model: NotRequired[HostingModel | None]  # Inkbox credits
 
 
 class HostingCapabilities(TypedDict):
     version: int
     items: list[HostingCapability]
+    catalog_revision: NotRequired[str]
+    execution_mode: NotRequired[ExecutionMode]
 
 
 class HostingAdmission(TypedDict):
@@ -36,12 +52,13 @@ class HostingAdmission(TypedDict):
     shape_id: NotRequired[str]
     credential_binding_id: NotRequired[str | None]
     default_model: NotRequired[HostingModel]
+    catalog_revision: NotRequired[str]
 
 
 class ModelKey(TypedDict):
     id: str
     name: str
-    provider: ModelProvider
+    provider: str
     display_suffix: str | None
     version: int
     revoked: bool
@@ -53,6 +70,14 @@ class ModelKeyInput(TypedDict):
     provider: ModelProvider
     name: str
     api_key: str
+    verify_inference: NotRequired[bool]  # Allow a potentially chargeable OpenRouter test request.
+
+
+def _validate_model_key(options: ModelKeyInput) -> None:
+    if options["provider"] not in get_args(ModelProvider):
+        raise ValueError("Unsupported model key provider")
+    if "verify_inference" in options and type(options["verify_inference"]) is not bool:
+        raise ValueError("Expected a boolean for verify_inference")
 
 
 class ModelKeyChange(TypedDict):
@@ -283,23 +308,40 @@ class ComputersResource:
         """Read supported allocations; availability does not reserve capacity."""
         return cast(ComputerShapes, self._http.get("/computers/shapes"))
 
-    def hosting_capabilities(self) -> HostingCapabilities:
-        """Read currently qualified harness, shape, provider and funding choices."""
-        return cast(HostingCapabilities, self._http.get('/computers/hosting/capabilities', params={'include_pi': 'true'}))
+    def hosting_capabilities(
+        self, *, execution_mode: ExecutionMode = "persistent",
+        machine_id: str | None = None, identity_id: str | None = None,
+    ) -> HostingCapabilities:
+        """Discover creation defaults or the choices for one existing agent."""
+        if machine_id is not None and identity_id is not None:
+            raise ValueError("Specify only one of machine_id and identity_id")
+        params = {"include_pi": "true", "version": "2", "execution_mode": execution_mode}
+        if machine_id is not None:
+            params["machine_id"] = machine_id
+        if identity_id is not None:
+            params["identity_id"] = identity_id
+        return cast(HostingCapabilities, self._http.get('/computers/hosting/capabilities', params=params))
 
     def hosting_admission(self, options: HostingAdmission) -> bool:
         """Check the selected configuration without reserving capacity."""
+        if "default_model" in options:
+            validate_hosting_model(options["default_model"])
         return self._http.post('/computers/hosting/admission', json=options)['allowed']
 
     def model_keys(self) -> list[ModelKey]:
-        return self._http.get('/computers/secret-bindings')['items']
+        return self._http.get('/computers/secret-bindings', params={'version': '2'})['items']
+
+    def model_key(self, key_id: str) -> ModelKey:
+        return self._http.get(f'/computers/secret-bindings/{quote(key_id, safe="")}', params={'version': '2'})
 
     def create_model_key(self, options: ModelKeyInput, *, idempotency_key: str) -> ModelKey:
+        _validate_model_key(options)
         _validate_idempotency_key(idempotency_key)
         return self._http.post('/computers/secret-bindings', json=options,
                                headers={'Idempotency-Key': idempotency_key})
 
     def rotate_model_key(self, key_id: str, options: ModelKeyInput, *, expected_version: int) -> ModelKeyChange:
+        _validate_model_key(options)
         return self._http.put(f'/computers/secret-bindings/{quote(key_id, safe="")}',
                               json={**options, 'expected_version': expected_version})
 

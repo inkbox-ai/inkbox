@@ -545,3 +545,173 @@ fn recent_execution_page_preserves_usage_and_visible_message() {
     );
     assert_eq!(page.items[0].mail_message_id.as_deref(), Some("mail-1"));
 }
+
+#[test]
+fn discover_existing_agent_and_manage_mixed_provider_keys() {
+    use httpmock::prelude::*;
+    use inkbox::computers::{HostingTarget, ModelKeyInput, ModelProvider};
+    use inkbox::identities::ExecutionMode;
+    let server = MockServer::start();
+    let keys: serde_json::Value =
+        serde_json::from_str(include_str!("../../../contracts/model-keys-v2.json")).unwrap();
+    let catalog = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/computers/hosting/capabilities")
+            .query_param("version", "2")
+            .query_param("include_pi", "true")
+            .query_param("execution_mode", "ephemeral")
+            .query_param("identity_id", "agent");
+        then.status(200).body(include_str!(
+            "../../../contracts/hosting-capabilities-v2.json"
+        ));
+    });
+    let list = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/computers/secret-bindings")
+            .query_param("version", "2");
+        then.status(200).json_body(keys.clone());
+    });
+    let inspect = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/computers/secret-bindings/router")
+            .query_param("version", "2");
+        then.status(200).json_body(keys["items"][0].clone());
+    });
+    let create = server.mock(|when, then| {
+        when.method(POST).path("/api/v1/computers/secret-bindings").header("Idempotency-Key", "once")
+            .json_body(json!({"name":"Router","provider":"openrouter","api_key":"synthetic","verify_inference":true}));
+        then.status(201).json_body(keys["items"][0].clone());
+    });
+    let rotate = server.mock(|when, then| {
+        when.method(PUT).path("/api/v1/computers/secret-bindings/router")
+            .json_body(json!({"name":"Router","provider":"openrouter","api_key":"synthetic","verify_inference":true,"expected_version":1}));
+        then.status(200).json_body(json!({"id":"router","version":2,"revoked":false}));
+    });
+    let client = inkbox::Inkbox::builder("synthetic-key")
+        .base_url(server.base_url())
+        .build()
+        .unwrap();
+    let computers = client.computers();
+    let result = computers
+        .hosting_capabilities_for(
+            ExecutionMode::Ephemeral,
+            Some(HostingTarget::Identity("agent")),
+        )
+        .unwrap();
+    assert_eq!(result.catalog_revision.as_deref(), Some("catalog-example"));
+    assert_eq!(result.execution_mode, Some(ExecutionMode::Ephemeral));
+    let item = &result.items[0];
+    assert_eq!(item.default_model.as_deref(), Some("claude-sonnet-5-6"));
+    let router = &item.providers[3];
+    assert!(matches!(router.id, ModelProvider::Openrouter));
+    assert_eq!(
+        router.default_model.as_deref(),
+        Some("or-anthropic-claude-sonnet-5.6")
+    );
+    assert_eq!(router.routes[0].funding, ["organization_key"]);
+    assert!(matches!(&item.providers[4].id, ModelProvider::Unknown(id) if id == "future"));
+    let mixed = computers.model_keys().unwrap();
+    assert!(mixed[1].revoked);
+    assert!(matches!(&mixed[2].provider, ModelProvider::Unknown(id) if id == "future"));
+    assert!(matches!(mixed[3].provider, ModelProvider::Anthropic));
+    assert!(matches!(
+        computers.model_key("router").unwrap().provider,
+        ModelProvider::Openrouter
+    ));
+    let mut input = ModelKeyInput {
+        name: "Router".into(),
+        provider: ModelProvider::Openrouter,
+        api_key: "synthetic".into(),
+    };
+    computers
+        .create_model_key_with_verification(&input, "once", Some(true))
+        .unwrap();
+    computers
+        .rotate_model_key_with_verification("router", &input, 1, Some(true))
+        .unwrap();
+    input.provider = mixed[2].provider.clone();
+    assert!(serde_json::to_value(&input).is_err());
+    assert!(computers.create_model_key(&input, "twice").is_err());
+    assert!(computers.rotate_model_key("router", &input, 2).is_err());
+    for request in [catalog, list, inspect, create, rotate] {
+        request.assert_hits(1);
+    }
+}
+
+#[test]
+fn admission_and_creation_preserve_legacy_and_new_ids_or_leave_resolution_to_server() {
+    use httpmock::prelude::*;
+    use inkbox::computers::{ComputerHarness, HostingAdmission};
+    for model in [
+        None,
+        Some("gpt-6.1-terra"),
+        Some("claude-sonnet-5-5"),
+        Some("or-anthropic-claude-sonnet-5.6"),
+        Some("future_1.0"),
+    ] {
+        let server = MockServer::start();
+        let mut body = json!({"harness":"hermes","catalog_revision":"catalog-example"});
+        let binding = if model == Some("or-anthropic-claude-sonnet-5.6") {
+            body["credential_binding_id"] = json!("router");
+            Some("router".to_string())
+        } else {
+            None
+        };
+        if let Some(id) = model {
+            body["default_model"] = json!(id);
+        }
+        let admission = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/computers/hosting/admission")
+                .json_body(body.clone());
+            then.status(200).json_body(json!({"allowed":true}));
+        });
+        body["expected_generation"] = json!(0);
+        let resolved = model.unwrap_or("claude-sonnet-5-6");
+        let configure = server.mock(|when, then| {
+            when.method(PUT).path("/api/v1/identities/agent/hosting").json_body(body.clone());
+            then.status(200).json_body(json!({
+                "mode":"inkbox","identity_id":"agent","state":"ready","generation":1,"applied_generation":1,
+                "default_model":resolved,"instructions":"","trigger_events":[],"follow_defaults":true,"idle_timeout_seconds":60
+            }));
+        });
+        let client = inkbox::Inkbox::builder("synthetic-key")
+            .base_url(server.base_url())
+            .build()
+            .unwrap();
+        assert!(client
+            .computers()
+            .hosting_admission_with_revision(
+                &HostingAdmission {
+                    harness: ComputerHarness::Hermes,
+                    tier: None,
+                    shape_id: None,
+                    credential_binding_id: binding.clone(),
+                    default_model: model.map(str::to_owned)
+                },
+                Some("catalog-example")
+            )
+            .unwrap());
+        let update = HostingUpdate {
+            harness: Some("hermes".into()),
+            default_model: model.map(str::to_owned),
+            credential_binding_id: if binding.is_some() {
+                Unset::Value(binding)
+            } else {
+                Unset::Omit
+            },
+            catalog_revision: Some("catalog-example".into()),
+            ..Default::default()
+        };
+        assert_eq!(
+            client
+                .identities()
+                .update_hosting("agent", &update)
+                .unwrap()
+                .default_model,
+            resolved
+        );
+        admission.assert_hits(1);
+        configure.assert_hits(1);
+    }
+}

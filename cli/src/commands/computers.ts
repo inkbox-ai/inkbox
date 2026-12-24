@@ -1,5 +1,7 @@
 import { readFile, writeFile } from "node:fs/promises";
-import { Command } from "commander";
+import { Command, Option } from "commander";
+import type { HostingCapabilitiesOptions, ModelKeyInput } from "@inkbox/sdk";
+import { readSecretFromStdin, redactSecretError } from "../invitation-token.js";
 import { createClient, getGlobalOpts } from "../client.js";
 import { output } from "../output.js";
 import { withErrorHandler } from "../errors.js";
@@ -16,10 +18,14 @@ export function registerComputersCommands(program: Command): void {
     .action(withErrorHandler(async function (this: Command) {
       output(await createClient(getGlobalOpts(this)).computers.shapes() as unknown as Record<string, unknown>, { json: true });
     }));
-  computers.command("capabilities").description("Read qualified harness, shape, provider and funding choices")
-    .action(withErrorHandler(async function (this: Command) {
-      output(await createClient(getGlobalOpts(this)).computers.hostingCapabilities() as unknown as Record<string, unknown>, { json: true });
+  computers.command("capabilities").description("Read qualified models, funding choices and defaults")
+    .addOption(new Option("--execution-mode <mode>", "Execution mode").choices(["persistent", "ephemeral"]).default("persistent"))
+    .option("--machine-id <id>", "Inspect the installed software on this computer")
+    .option("--identity-id <id>", "Inspect the choices for this hosted identity")
+    .action(withErrorHandler(async function (this: Command, options: HostingCapabilitiesOptions) {
+      output(await createClient(getGlobalOpts(this)).computers.hostingCapabilities(options), { json: true });
     }));
+  registerModelKeys(computers);
   computers.command("create").description("Create a stopped computer owned by an agent; once get shows it stopped, start it before exec or cp. It counts against the organization's computer limit")
     .requiredOption("--name <name>", "Computer name")
     .requiredOption("--template <id>", "Template ID from `computers templates`")
@@ -103,4 +109,59 @@ function remote(value: string): {id: string; path: string} | null {
   const at = value.indexOf(":");
   if (at < 1 || value[at + 1] !== "/") return null;
   return {id: value.slice(0, at), path: value.slice(at + 1)};
+}
+
+function registerModelKeys(computers: Command): void {
+  const keys = computers.command("model-keys").description("Manage saved organization model keys");
+  keys.command("list").action(withErrorHandler(async function (this: Command) {
+    const global = getGlobalOpts(this);
+    output(await createClient(global).computers.modelKeys(), {
+      json: !!global.json, columns: ["id", "name", "provider", "display_suffix", "version", "revoked"],
+    });
+  }));
+  keys.command("get <id>").action(withErrorHandler(async function (this: Command, id: string) {
+    const global = getGlobalOpts(this);
+    output(await createClient(global).computers.modelKey(id), {json: !!global.json});
+  }));
+  const write = (command: Command) => command
+    .addOption(new Option("--provider <provider>", "Key provider").choices(["openai", "anthropic", "deepseek", "openrouter"]).makeOptionMandatory())
+    .requiredOption("--name <name>", "Display name for the saved key")
+    .requiredOption("--key-stdin", "Read the provider API key from standard input")
+    .option("--verify-inference", "Authorize an OpenRouter test request that may incur a charge");
+  write(keys.command("create"))
+    .requiredOption("--idempotency-key <key>", "Reuse this value when retrying the same creation")
+    .action(withErrorHandler(async function (this: Command, opts: KeyOptions & {idempotencyKey: string}) {
+      const global = getGlobalOpts(this);
+      await withModelKey(opts, async input => {
+        output(await createClient(global).computers.createModelKey(input, opts.idempotencyKey), {json: !!global.json});
+      });
+    }));
+  write(keys.command("rotate <id>"))
+    .requiredOption("--expected-version <number>", "Current version returned by get")
+    .action(withErrorHandler(async function (this: Command, id: string, opts: KeyOptions & {expectedVersion: string}) {
+      const version = Number(opts.expectedVersion);
+      if (!/^[1-9]\d*$/.test(opts.expectedVersion) || !Number.isSafeInteger(version))
+        throw new Error("Expected a positive key version");
+      const global = getGlobalOpts(this);
+      await withModelKey(opts, async input => {
+        output(await createClient(global).computers.rotateModelKey(id, input, version), {json: !!global.json});
+      });
+    }));
+  keys.command("revoke <id>").action(withErrorHandler(async function (this: Command, id: string) {
+    const global = getGlobalOpts(this);
+    output(await createClient(global).computers.revokeModelKey(id), {json: !!global.json});
+  }));
+}
+
+type KeyOptions = Omit<ModelKeyInput, "apiKey">;
+
+async function withModelKey({provider, name, verifyInference}: KeyOptions, write: (input: ModelKeyInput) => Promise<void>) {
+  if (verifyInference && provider !== "openrouter") throw new Error("--verify-inference requires OpenRouter");
+  if (process.stdin.isTTY) throw new Error("Pipe the model key to standard input");
+  const apiKey = await readSecretFromStdin("model key");
+  try {
+    await write({provider, name, apiKey, verifyInference});
+  } catch (error) {
+    throw redactSecretError(error, apiKey);
+  }
 }

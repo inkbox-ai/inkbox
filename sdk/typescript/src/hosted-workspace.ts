@@ -1,3 +1,4 @@
+import { validateHostingModel } from "./identities/hosting.js";
 import { HttpTransport, validateIdempotencyKey } from "./_http.js";
 export interface ChatCapabilities {
   permission_mode_selection?: boolean;
@@ -305,6 +306,7 @@ export class HostedWorkspace {
     key: string,
     model?: string,
   ): Promise<ChatTurn> {
+    if (model !== undefined) validateHostingModel(model);
     return this.http.post(
       `${this.base}/chat/conversations/${enc(conversation)}/turns`,
       { content, ...(model === undefined ? {} : { model }) },

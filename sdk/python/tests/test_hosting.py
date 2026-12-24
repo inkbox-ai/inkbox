@@ -11,7 +11,7 @@ def test_provider_capabilities_and_admission_preserve_selected_key_and_shape():
     http.get.return_value = wire
     resource = ComputersResource(http)
     assert resource.hosting_capabilities() == wire
-    http.get.assert_called_once_with('/computers/hosting/capabilities', params={'include_pi': 'true'})
+    http.get.assert_called_once_with('/computers/hosting/capabilities', params={'include_pi': 'true', 'version': '2', 'execution_mode': 'persistent'})
     http.post.return_value = {'allowed': True}
     selection = {'harness': 'claude_code', 'shape_id': 'v1-cpu2-ram8gb',
                  'credential_binding_id': 'saved-key', 'default_model': 'claude-sonnet-5-5'}
@@ -251,3 +251,66 @@ def test_recent_executions_forward_admin_key():
     with patch("inkbox._http.httpx.HTTPTransport", return_value=httpx.MockTransport(respond)):
         with Inkbox(api_key="synthetic-admin-key", base_url="https://example.test") as client:
             assert client.identities.list_hosting_executions("example").items == []
+
+
+def test_hosting_catalog_and_versioned_model_keys():
+    import json
+    from pathlib import Path
+    import pytest
+    from inkbox.computers import ComputersResource
+    contracts = Path(__file__).resolve().parents[3] / 'contracts'
+    wire = json.loads((contracts / 'hosting-capabilities-v2.json').read_text())
+    keys = json.loads((contracts / 'model-keys-v2.json').read_text())
+    http = Mock()
+    resource = ComputersResource(http)
+    http.get.return_value = wire
+    catalog = resource.hosting_capabilities(execution_mode="ephemeral", identity_id="agent")
+    assert catalog == wire
+    http.get.assert_called_once_with('/computers/hosting/capabilities', params={
+        'include_pi': 'true', 'version': '2', 'execution_mode': 'ephemeral', 'identity_id': 'agent',
+    })
+    resource.hosting_capabilities(machine_id="machine")
+    assert http.get.call_args.kwargs['params']['machine_id'] == 'machine'
+    with pytest.raises(ValueError):
+        resource.hosting_capabilities(machine_id="machine", identity_id="agent")
+    http.get.return_value = keys
+    assert resource.model_keys() == keys["items"]
+    http.get.assert_called_with('/computers/secret-bindings', params={'version': '2'})
+    http.get.return_value = keys["items"][0]
+    assert resource.model_key("key/path")["provider"] == "openrouter"
+    http.get.assert_called_with('/computers/secret-bindings/key%2Fpath', params={'version': '2'})
+    options = {"provider": "openrouter", "name": "Router", "api_key": "synthetic", "verify_inference": True}
+    resource.create_model_key(options, idempotency_key="once")
+    http.post.assert_called_once_with("/computers/secret-bindings", json=options, headers={"Idempotency-Key": "once"})
+    resource.rotate_model_key("router", options, expected_version=1)
+    http.put.assert_called_once_with("/computers/secret-bindings/router", json={**options, "expected_version": 1})
+    with pytest.raises(ValueError):
+        resource.create_model_key({**options, "provider": "future"}, idempotency_key="twice")
+    with pytest.raises(ValueError):
+        resource.rotate_model_key("router", {**options, "provider": "future"}, expected_version=2)
+    assert http.post.call_count == http.put.call_count == 1
+
+
+def test_creation_and_admission_use_exact_model_or_omit_it():
+    import pytest
+    from inkbox.computers import ComputersResource
+    http = Mock()
+    http.post.return_value = {"allowed": True}
+    for model in [None, "gpt-6.1-terra", "claude-sonnet-5-5", "or-anthropic-claude-sonnet-5.6", "A_." + "b"*61]:
+        selection = {"harness": "hermes", "catalog_revision": "catalog-example"}
+        if model is not None:
+            selection["default_model"] = model
+        if model == "or-anthropic-claude-sonnet-5.6":
+            selection["credential_binding_id"] = "router"
+        assert ComputersResource(http).hosting_admission(selection)
+        http.post.assert_called_with("/computers/hosting/admission", json=selection)
+        update = {**selection, "expected_generation": 0}
+        http.put.return_value = {"identity_id": "agent", "mode": "inkbox", "default_model": model or "claude-sonnet-5-6"}
+        response = IdentitiesResource(http).update_hosting("agent", update)
+        assert response.default_model == (model or "claude-sonnet-5-6")
+        http.put.assert_called_with("/agent/hosting", json=update)
+    for invalid in ["", "upstream/id", "é", "x" * 65, "id\n"]:
+        with pytest.raises(ValueError):
+            IdentitiesResource(http).update_hosting("agent", {"expected_generation": 0, "default_model": invalid})
+        with pytest.raises(ValueError):
+            ComputersResource(http).hosting_admission({"harness": "hermes", "default_model": invalid})

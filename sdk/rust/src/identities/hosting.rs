@@ -30,6 +30,20 @@ pub enum ExecutionMode {
     Ephemeral,
 }
 
+pub(crate) fn validate_model(model: &str) -> crate::error::Result<()> {
+    if !(1..=64).contains(&model.len())
+        || !model
+            .bytes()
+            .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+    {
+        return Err(crate::InkboxError::InvalidArgument(
+            "Expected a model ID of 1 to 64 ASCII letters, digits, dots, underscores or hyphens"
+                .into(),
+        ));
+    }
+    Ok(())
+}
+
 pub(crate) fn valid_ids(ids: &[String]) -> bool {
     ids.iter()
         .all(|id| !id.is_empty() && id.trim() == id && !id.contains(char::is_control))
@@ -169,6 +183,8 @@ pub struct HostingUpdate {
     /// Default model for turns and scheduled work without a per-turn override.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_model: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub catalog_revision: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     /// Legacy `medium` label; it does not set the allocation (use `shape_id`).
     pub tier: Option<String>,

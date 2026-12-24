@@ -1,5 +1,5 @@
 // sdk/typescript/type-tests/hosting.ts
-import type { HostingModel, HostingUpdate, ScheduleHistory, HostedWorkspace } from "../dist/index.js";
+import type { HostingCapabilities, ModelKey, ModelKeyInput, HostingModel, HostingUpdate, ScheduleHistory, HostedWorkspace } from "../dist/index.js";
 
 const model: HostingModel = "gpt-6.1-terra";
 const update: HostingUpdate = {expectedGeneration: 1, defaultModel: model, tier: "medium", idleTimeoutSeconds: 60};
@@ -36,3 +36,12 @@ async function readHistory(workspace: HostedWorkspace): Promise<ScheduleHistory>
   return history;
 }
 void readHistory;
+
+const routed: HostingUpdate = {expectedGeneration: 0, defaultModel: "or-anthropic-claude-sonnet-5.6", catalogRevision: "revision"};
+const routerKey: ModelKeyInput = {provider: "openrouter", name: "Router", apiKey: "synthetic", verifyInference: true};
+declare const readKey: ModelKey;
+// @ts-expect-error A future provider can be read but cannot be written.
+const unknownKey: ModelKeyInput = {...routerKey, provider: readKey.provider};
+declare const catalog: HostingCapabilities;
+const routeLabel: string | undefined = catalog.items[0].providers[0].routes?.[0].label;
+void [routed, unknownKey, routeLabel];

@@ -108,6 +108,7 @@ test("conflicting hosting options and invalid generations fail before a request"
     for (const args of [
       ["--expected-generation", "1", "--events", "mail.received", "--default-events"],
       ["--expected-generation", "1", "--model-key", "saved-key", "--credits"],
+      ["--expected-generation", "0", "--model-key", ""],
       ["--expected-generation", "-1"],
       ["--expected-generation", "9007199254740992"],
       ["--expected-generation", "1", "--idle-seconds", "59"],
@@ -118,7 +119,7 @@ test("conflicting hosting options and invalid generations fail before a request"
       ["--expected-generation", "1", "--idle-seconds", "301"],
       ["--expected-generation", "1", "--idle-seconds", "86400"],
       ["--expected-generation", "1", "--always-on", "--idle-stop"],
-      ["--expected-generation", "1", "--default-model", "gpt-5.4"],
+      ["--expected-generation", "1", "--default-model", "upstream/id"],
     ]) {
       const result = await run(["configure", "example", ...args]);
       assert.ok(result.error);
@@ -400,5 +401,23 @@ test("owner schedules send the specified task and preserve it on a timing-only e
       {method: "POST", path, body: {expected_revision: 0, fields}},
       {method: "PUT", path: path + "/job", body: {expected_revision: 1, fields: edit}},
     ]);
+  });
+});
+
+test("configure omits the creation default and accepts catalog routes and revisions", async () => {
+  await withApi(async (run, requests) => {
+    const args = ["configure", "example", "--expected-generation", "0", "--harness", "deepseek", "--catalog-revision", "revision"];
+    assert.ifError((await run([...args, "--credits"])).error);
+    const base = {expected_generation: 0, harness: "deepseek", catalog_revision: "revision"};
+    assert.deepEqual(requests[0].body, {...base, credential_binding_id: null});
+    for (const id of ["or-anthropic-claude-sonnet-5.6", "future.v1_2", "gpt-6.1-terra"]) {
+      assert.ifError((await run([...args, "--model-key", "saved", "--default-model", id])).error);
+      assert.deepEqual(requests.at(-1).body, {...base, credential_binding_id: "saved", default_model: id});
+    }
+    const chat = ["chat", "send", "example", "thread", "--message", "Hello", "--idempotency-key"];
+    assert.ifError((await run([...chat, "first", "--model", "gpt-6.1-terra"])).error);
+    assert.equal(requests.at(-1).body.model, "gpt-6.1-terra");
+    assert.ifError((await run([...chat, "second"])).error);
+    assert.ok(!("model" in requests.at(-1).body));
   });
 });

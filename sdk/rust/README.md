@@ -57,6 +57,10 @@ let hosting = inkbox.identities().update_hosting("my-agent", &HostingUpdate {
 println!("{}", hosting.state);
 ```
 
+Leave `default_model` as `None` during setup to use the current default. Read the result in `hosting.default_model`. On edits, omission keeps the saved model. For choices on this agent, call `inkbox.computers().hosting_capabilities_for(hosting.execution_mode, Some(inkbox::computers::HostingTarget::Identity(&hosting.identity_id)))?`. Pass the returned `catalog_revision` with your selected route ID.
+
+Use `inkbox.computers().model_keys()?` to find a matching saved key. Routes labeled **BYO OpenRouter key only** require an OpenRouter key. [Saving or rotating one](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) requires `create_model_key_with_verification` or `rotate_model_key_with_verification` with `Some(true)` as the final argument to authorize a test request that may incur a charge.
+
 The owner's computer defaults to a 60-second idle timeout. Use the current generation and set `idle_stop_enabled: Some(true)` and `idle_timeout_seconds: Some(180)` in `HostingUpdate` for three minutes.
 
 Execution defaults to `ExecutionMode::Persistent`. Review availability with the owner and compare selected events with `ephemeral_trigger_events` before switching to ephemeral execution. API key reads always return `false` for `ephemeral_available` and hide selected connections. Set `ephemeral_mcp_server_ids: Some(vec![])` to clear the selected MCP connections. Third-party tools may have permissions beyond Inkbox. With an admin API key, use `inkbox.identities().list_hosting_executions("my-agent", 20, None)?` to read recent executions and pass `page.next_before.as_deref()` to continue.

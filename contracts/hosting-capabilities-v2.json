@@ -1,0 +1,58 @@
+{
+  "version": 2,
+  "catalog_revision": "catalog-example",
+  "execution_mode": "ephemeral",
+  "items": [
+    {
+      "harness": "deepseek",
+      "available": true,
+      "shape_ids": ["v1-cpu2-ram4gb"],
+      "image": "example-image",
+      "default_model": "claude-sonnet-5-6",
+      "providers": [
+        {
+          "id": "openai",
+          "models": ["gpt-6.1-terra", "gpt-6.2-sol"],
+          "funding": ["organization_key", "inkbox_credits"],
+          "default_model": "gpt-6.2-sol",
+          "routes": [
+            {"id": "gpt-6.1-terra", "label": "GPT 6.1 Terra", "protocol": "responses", "funding": ["organization_key", "inkbox_credits"], "context_tokens": 1050000, "output_tokens": 8192},
+            {"id": "gpt-6.2-sol", "label": "GPT 6.2 Sol", "protocol": "responses", "funding": ["organization_key", "inkbox_credits"], "context_tokens": 1050000, "output_tokens": 8192}
+          ]
+        },
+        {
+          "id": "anthropic",
+          "models": ["claude-sonnet-5-5", "claude-sonnet-5-6"],
+          "funding": ["organization_key", "inkbox_credits"],
+          "default_model": "claude-sonnet-5-6",
+          "routes": [
+            {"id": "claude-sonnet-5-5", "label": "Claude Sonnet 5.5", "protocol": "messages", "funding": ["organization_key", "inkbox_credits"], "context_tokens": 1000000, "output_tokens": 8192},
+            {"id": "claude-sonnet-5-6", "label": "Claude Sonnet 5.6", "protocol": "messages", "funding": ["organization_key", "inkbox_credits"], "context_tokens": 1000000, "output_tokens": 8192}
+          ]
+        },
+        {
+          "id": "deepseek",
+          "models": ["deepseek-flash", "deepseek-v4-pro"],
+          "funding": ["organization_key", "inkbox_credits"],
+          "default_model": "deepseek-v4-pro",
+          "routes": [
+            {"id": "deepseek-flash", "label": "DeepSeek V4.1 Flash", "protocol": "chat_completions", "funding": ["organization_key"], "context_tokens": 1000000, "output_tokens": 8192},
+            {"id": "deepseek-v4-pro", "label": "DeepSeek V4 Pro", "protocol": "chat_completions", "funding": ["organization_key", "inkbox_credits"], "context_tokens": 1000000, "output_tokens": 8192}
+          ]
+        },
+        {
+          "id": "openrouter",
+          "models": ["or-anthropic-claude-sonnet-5.6", "or-google-gemini-4-neon"],
+          "funding": ["organization_key"],
+          "default_model": "or-anthropic-claude-sonnet-5.6",
+          "routes": [
+            {"id": "or-anthropic-claude-sonnet-5.6", "label": "Claude Sonnet 5.6 · BYO OpenRouter key only", "protocol": "chat_completions", "funding": ["organization_key"], "context_tokens": 128000, "output_tokens": 8192},
+            {"id": "or-google-gemini-4-neon", "label": "Gemini 4 Neon · BYO OpenRouter key only", "protocol": "chat_completions", "funding": ["organization_key"], "context_tokens": 128000, "output_tokens": 8192}
+          ]
+        },
+        {"id": "future", "models": [], "funding": [], "default_model": null, "routes": []}
+      ]
+    },
+    {"harness": "codex", "available": false, "image": null, "default_model": null, "shape_ids": [], "providers": []}
+  ]
+}
