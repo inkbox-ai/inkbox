@@ -115,12 +115,12 @@ def test_change_number_and_delete_use_the_connection_path():
     http.get.assert_not_called()
 
 
-def test_create_sends_no_idempotency_key_and_keeps_the_quota_error_detail():
+def test_create_sends_no_idempotency_key_and_keeps_the_api_error_detail():
     requests = []
 
     def handler(request):
         requests.append(request)
-        return httpx.Response(409, json={"detail": G["quota_error"]})
+        return httpx.Response(429, json={"detail": G["rate_limit_error"]})
 
     http = HttpTransport("test-only", "https://inkbox.ai/api/v1/imessage")
     http._client.close()
@@ -133,9 +133,9 @@ def test_create_sends_no_idempotency_key_and_keeps_the_quota_error_detail():
             IMessagesResource(http).create_group_connection(agent_identity_id=OWNER)
     finally:
         http.close()
-    assert caught.value.status_code == 409
-    assert caught.value.detail["error"] == "imessage_group_quota_exceeded"
-    assert caught.value.detail == G["quota_error"]
+    assert caught.value.status_code == 429
+    assert caught.value.detail["error"] == "imessage_group_connection_rate_limited"
+    assert caught.value.detail == G["rate_limit_error"]
     assert len(requests) == 1
     assert requests[0].url.path == "/api/v1/imessage/group-connections"
     assert "idempotency-key" not in requests[0].headers

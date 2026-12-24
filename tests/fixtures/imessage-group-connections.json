@@ -103,16 +103,10 @@
     "created_at": "2026-10-01T12:00:00Z",
     "updated_at": "2026-10-01T12:20:00Z"
   },
-  "quota_error": {
-    "error": "imessage_group_quota_exceeded",
-    "message": "This agent has reached its iMessage group limit.",
-    "policy_key": "imessage.groups_per_agent_identity",
-    "limit": 4
-  },
   "rate_limit_error": {
     "error": "imessage_group_connection_rate_limited",
     "message": "This agent has reached its iMessage group connection request limit. Try again later.",
     "policy_key": "imessage.group_connection_requests_per_agent_identity_per_24h",
-    "limit": 15
+    "limit": 10
   }
 }

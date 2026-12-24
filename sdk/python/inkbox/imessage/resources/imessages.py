@@ -211,7 +211,10 @@ class IMessagesResource:
                 existing conversation is inactive or a recipient-first line
                 has not received a message yet, with setup-appropriate next
                 steps in the detail; 429 when the identity's rolling 24-hour
-                send cap is reached.
+                send cap is reached, or when a new group would exceed the
+                agent's (``imessage_new_group_quota_exceeded``) or every
+                shared line's (``imessage_line_new_group_quota_exceeded``)
+                rolling 24-hour group-start limit.
             RecipientBlockedError: 403 when the recipient is blocked by a
                 contact rule.
         """
@@ -371,8 +374,8 @@ class IMessagesResource:
         Raises:
             InkboxAPIError: 400 if iMessage is disabled; 403 without admin access;
                 404 for an unknown agent; 409 if the agent has a dedicated
-                line (``imessage_identity_has_dedicated_line``), or if
-                no line is available or the group limit is reached.
+                line (``imessage_identity_has_dedicated_line``) or if
+                no line is available.
                 For 409 ``imessage_connection_busy``, wait one second before retrying.
                 For 429 (too many number offers), honor ``Retry-After`` if present.
         """

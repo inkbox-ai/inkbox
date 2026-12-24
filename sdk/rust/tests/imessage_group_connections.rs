@@ -138,7 +138,7 @@ fn list_change_number_and_delete_preserve_wire_shapes() {
     delete.assert();
 }
 #[test]
-fn list_without_a_filter_and_released_reads_and_quota_errors_are_readable() {
+fn list_without_a_filter_and_released_reads_and_create_errors_are_readable() {
     let f = fixture();
     let server = MockServer::start();
     let owner = uuid(&f["identity_id"]);
@@ -154,10 +154,10 @@ fn list_without_a_filter_and_released_reads_and_quota_errors_are_readable() {
             .path(format!("/api/v1/imessage/group-connections/{id}"));
         then.status(200).json_body(f["expired"].clone());
     });
-    let quota = server.mock(|when, then| {
+    let limited = server.mock(|when, then| {
         when.method(POST).path("/api/v1/imessage/group-connections");
-        then.status(409)
-            .json_body(json!({"detail": f["quota_error"]}));
+        then.status(429)
+            .json_body(json!({"detail": f["rate_limit_error"]}));
     });
     let c = client(&server);
     let rows = c.imessages().list_group_connections(None).unwrap();
@@ -178,17 +178,17 @@ fn list_without_a_filter_and_released_reads_and_quota_errors_are_readable() {
             detail,
             ..
         } => {
-            assert_eq!(status_code, 409);
+            assert_eq!(status_code, 429);
             let detail = detail.as_object().unwrap();
-            assert_eq!(detail["error"], "imessage_group_quota_exceeded");
-            assert_eq!(detail["limit"], f["quota_error"]["limit"]);
-            assert_eq!(detail["policy_key"], f["quota_error"]["policy_key"]);
+            assert_eq!(detail["error"], "imessage_group_connection_rate_limited");
+            assert_eq!(detail["limit"], f["rate_limit_error"]["limit"]);
+            assert_eq!(detail["policy_key"], f["rate_limit_error"]["policy_key"]);
         }
         other => panic!("unexpected error: {other}"),
     }
     all.assert();
     get.assert();
-    quota.assert_hits(1);
+    limited.assert_hits(1);
 }
 #[test]
 fn create_and_change_number_keep_the_rate_limit_error_and_retry_after() {

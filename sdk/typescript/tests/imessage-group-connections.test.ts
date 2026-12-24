@@ -79,15 +79,6 @@ describe("iMessage group connections on shared numbers", () => {
     expect(last().url.pathname).toBe(`/api/v1/imessage/group-connections/${id}`);
   });
 
-  it("keeps the structured quota error", async () => {
-    vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => ok({ detail: g.quota_error }, 409)));
-    const error = await resource().createGroupConnection({ agentIdentityId: owner }).catch((e) => e);
-    expect(error).toBeInstanceOf(InkboxAPIError);
-    expect(error.statusCode).toBe(409);
-    expect(error.detail).toEqual(g.quota_error);
-    expect(fetch).toHaveBeenCalledTimes(1);
-  });
-
   it("keeps the structured rate limit error and Retry-After on create and change number", async () => {
     vi.stubGlobal("fetch", vi.fn().mockImplementation(async () => new Response(JSON.stringify({ detail: g.rate_limit_error }),
       { status: 429, headers: { "content-type": "application/json", "retry-after": "3600" } })));

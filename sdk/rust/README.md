@@ -773,6 +773,17 @@ the message may already have been delivered.
 When a group connection ends, queued messages that haven't been sent
 fail with `imessage_group_connection_released`.
 
+Shared-line group limits use rolling 24-hour windows (10 each by default).
+An agent can make 10 group connection requests
+(`429 imessage_group_connection_rate_limited`) and start 10 new groups by
+sending (`429 imessage_new_group_quota_exceeded`). Each organization shared
+line starts at most 10 new groups across all of its agents; code links do
+not count. Inkbox picks the least-loaded line still under its limit, and a
+send fails with `429 imessage_line_new_group_quota_exceeded` only when
+every line is full. Existing groups and code links keep working, and there
+is no cap on how many groups an agent holds. Honor `Retry-After` on these
+errors.
+
 `send_imessage_reaction` supports inbound one-to-one and group messages by
 message id. The sendable named reactions are `love`, `like`, `dislike`,
 `laugh`, `emphasize`, `question`, and `eyes`; arbitrary custom emoji remain
