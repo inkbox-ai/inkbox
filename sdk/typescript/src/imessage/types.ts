@@ -78,7 +78,7 @@ export enum IMessageAssignmentStatus {
 export enum IMessageGroupCreationStatus {
   /** The initial remote group thread is still being created. */
   CREATING = "creating",
-  /** No remote group thread is bound; the next send retries creation. */
+  /** No remote group thread is bound. A released connection cannot be reused. */
   NOT_CREATED = "not_created",
   /** The remote group thread is bound and ready for sends. */
   READY = "ready",
@@ -305,6 +305,40 @@ export interface IMessageAssignment {
   updatedAt: Date;
 }
 
+/**
+ * A group on one of the organization's shared iMessage lines. Only pending
+ * connections have a code. Direct connections start active without an expiry;
+ * check the conversation's groupCreationStatus for readiness.
+ */
+export interface IMessageGroupConnection {
+  id: string;
+  agentIdentityId: string;
+  organizationId: string;
+  number: string;
+  origin: "code" | "direct" | (string & {});
+  code: string | null;
+  status: "pending" | "active" | "released" | (string & {});
+  releaseReason:
+    | "expired"
+    | "disconnected"
+    | "agent_disabled"
+    | "account_unavailable"
+    | "creation_failed"
+    | (string & {})
+    | null;
+  expiresAt: Date | null;
+  conversationId: string | null;
+  groupName: string | null;
+  linkedAt: Date | null;
+  releasedAt: Date | null;
+  createdAt: Date;
+  updatedAt: Date;
+}
+
+export interface IMessageGroupConnectionOptions {
+  agentIdentityId: string;
+}
+
 /** The active triage line and how recipients start a connection. */
 export interface IMessageTriageNumber {
   number: string;
@@ -421,6 +455,24 @@ export interface RawIMessageAssignment {
   organization_id: string;
   status: string;
   released_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface RawIMessageGroupConnection {
+  id: string;
+  agent_identity_id: string;
+  organization_id: string;
+  number: string;
+  origin: string;
+  code: string | null;
+  status: string;
+  release_reason: string | null;
+  expires_at: string | null;
+  conversation_id: string | null;
+  group_name: string | null;
+  linked_at: string | null;
+  released_at: string | null;
   created_at: string;
   updated_at: string;
 }
@@ -588,6 +640,26 @@ export function parseIMessageAssignment(r: RawIMessageAssignment): IMessageAssig
     agentIdentityId: r.agent_identity_id,
     organizationId: r.organization_id,
     status: r.status as IMessageAssignmentStatus,
+    releasedAt: r.released_at ? new Date(r.released_at) : null,
+    createdAt: new Date(r.created_at),
+    updatedAt: new Date(r.updated_at),
+  };
+}
+
+export function parseIMessageGroupConnection(r: RawIMessageGroupConnection): IMessageGroupConnection {
+  return {
+    id: r.id,
+    agentIdentityId: r.agent_identity_id,
+    organizationId: r.organization_id,
+    number: r.number,
+    origin: r.origin,
+    code: r.code ?? null,
+    status: r.status,
+    releaseReason: r.release_reason ?? null,
+    expiresAt: r.expires_at ? new Date(r.expires_at) : null,
+    conversationId: r.conversation_id ?? null,
+    groupName: r.group_name ?? null,
+    linkedAt: r.linked_at ? new Date(r.linked_at) : null,
     releasedAt: r.released_at ? new Date(r.released_at) : null,
     createdAt: new Date(r.created_at),
     updatedAt: new Date(r.updated_at),

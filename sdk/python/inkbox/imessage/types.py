@@ -553,6 +553,54 @@ class IMessageAssignment:
 
 
 @dataclass
+class IMessageGroupConnection:
+    """An iMessage group connection on one of the organization's shared lines.
+
+    A pending ``code`` connection exposes a one-time code until linked or
+    released. A ``direct`` connection starts active with no code or expiry.
+    Use the conversation's ``group_creation_status`` to check readiness.
+    """
+
+    id: UUID
+    agent_identity_id: UUID
+    organization_id: str
+    number: str
+    origin: str
+    code: str | None
+    status: str
+    release_reason: str | None
+    expires_at: datetime | None
+    conversation_id: UUID | None
+    group_name: str | None
+    linked_at: datetime | None
+    released_at: datetime | None
+    created_at: datetime
+    updated_at: datetime
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> IMessageGroupConnection:
+        return cls(
+            id=UUID(d["id"]),
+            agent_identity_id=UUID(d["agent_identity_id"]),
+            organization_id=d["organization_id"],
+            number=d["number"],
+            origin=d["origin"],
+            code=d.get("code"),
+            status=d["status"],
+            release_reason=d.get("release_reason"),
+            expires_at=_dt(d.get("expires_at")),
+            conversation_id=UUID(d["conversation_id"])
+            if d.get("conversation_id")
+            else None,
+            group_name=d.get("group_name"),
+            linked_at=_dt(d.get("linked_at")),
+            released_at=_dt(d.get("released_at")),
+            created_at=datetime.fromisoformat(d["created_at"]),
+            updated_at=datetime.fromisoformat(d["updated_at"]),
+        )
+
+
+@dataclass
 class IMessageTriageNumber:
     """The active triage number and how recipients start a connection."""
 

@@ -785,7 +785,9 @@ export class WhatsAppResource {
    * group. Nothing is sent. Add the returned `number` to the group and send the
    * returned 6-digit `code` there as a text message before `expiresAt` (10 minutes). Anyone
    * in the group can send it. That links the group, which gets a one-time notice
-   * (`@handle is now in this group.`, a blank line and `Powered by Inkbox.`); the notice is not in the
+   * naming the agent by its display name, or by `@handle` if it has none
+   * (`My Agent is now in this group.`). On Inkbox's shared numbers a blank line and
+   * `Powered by Inkbox.` follow; on your organization's own shared numbers they do not. The notice is not in the
    * agent's conversation or events. Poll `getGroupConnection` until `status` is `active`; the agent can
    * send in the group as soon as it is linked. An agent has
    * one open request at a time: asking again while it is pending returns the same

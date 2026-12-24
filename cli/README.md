@@ -73,7 +73,7 @@ address. Ordinary-phase events have no activation authority.
 Notices keep the normal stderr behavior; `--json --with-response-metadata`
 opts into one stdout envelope. HTTP errors remain nonzero exits with no partial
 stdout. Reply readiness remains separate from read access, including existing
-SMS consent and dedicated-line group iMessage requirements. MMS chats with the
+SMS consent and the dedicated-line requirement for Companion in iMessage groups. MMS chats with the
 same participants represent one logical conversation.
 
 ## Authentication
@@ -624,9 +624,8 @@ inkbox text mark-conversation-read <conversation-key> -i <handle>  # Mark conver
 
 ### imessage
 
-iMessage over shared service or a dedicated line. Shared-service recipients
-connect first; dedicated identities may initiate one-to-one or group
-conversations.
+On standard shared iMessage service, recipients connect first. An agent
+with a dedicated line can also initiate one-to-one conversations.
 
 Dedicated lines can also receive one-to-one messages from non-phone sender
 addresses, such as `sender@example.com`. Read responses and `imessage.received`
@@ -685,18 +684,70 @@ inkbox imessage contact-rule list-all        # Org-wide rule list (admin key)
   --agent-identity-id <id>                   #   Narrow to one identity
 ```
 
+**Link an existing group** (CLI **0.7.64+**, **admin API key**). Choose an
+iMessage-enabled agent without a personal line in an organization with
+shared iMessage lines of its own. These commands manage group connections,
+not one-to-one assignments:
+
+```bash
+inkbox imessage group-connect -i my-agent
+inkbox imessage group-connections                 # all pending and active
+inkbox --json imessage group-connections -i my-agent
+inkbox imessage get-group-connection <connection-id>
+inkbox imessage change-group-number <connection-id>      # pending only
+inkbox imessage delete-group-connection <connection-id>  # alias: group-disconnect
+```
+
+`group-connect` sends nothing. For an unexpired offer it prints the number,
+one-time code, deadline and connection ID. Use `--json` for the full object.
+Have a member add the number to the group and post the code there as plain
+text from their phone number before `expiresAt`. Preserve leading zeros.
+Inkbox must be able to verify when the code was sent. If the request is
+still pending before the deadline, ask the member to post it again.
+
+Repeating `group-connect` returns the same pending offer only if the agent
+still has iMessage enabled and no dedicated line. The same conditions apply
+to number changes, which keep the code and ID but reset the deadline.
+During the two-minute grace period after expiry, the CLI shows the expiry
+time instead of the number and code. Poll with `get-group-connection <id>`
+until `active` or `released`. An active link does not expire on its own.
+Deleting cancels or disconnects without removing the number from the chat.
+
+**Start a group** with an agent or admin key. Send to 2–20 distinct E.164
+numbers separated by commas. An exact match reuses the group. New groups use
+the agent's personal line or, without one, a shared line belonging to the
+organization. Standard shared lines remain one-to-one. A new shared-line
+group appears with `origin: "direct"`, no code and no expiry. For either
+flow, reply with `--conversation-id`, not the connection ID. Include
+`--include-groups` when listing conversations.
+
 The same 13 expressive styles work on group creation and conversation-id
 replies, including sends with `--media-url`:
 
 ```bash
-inkbox imessage send -i <handle> --to +15551234567,+15557654321 --text "Hello group" --media-url https://example.com/group-photo.jpg --send-style confetti
+inkbox imessage send -i <handle> --to +12025550101,+12025550102 --text "Hello group" --media-url https://example.com/group-photo.jpg --send-style confetti
 inkbox imessage send -i <handle> --conversation-id <group-conversation-id> --text "Follow-up" --media-url https://example.com/follow-up.jpg --send-style lasers
 ```
 
 Group conversation rows expose `groupCreationStatus` as `creating`,
-`not_created`, or `ready`. A rejected initial creation stays on the same local
-conversation; send again with its conversation id to retry. Successful retry
-changes the status to `ready`.
+`not_created`, or `ready`. An active connection is not proof of delivery.
+After a definite rejection, retry by conversation ID on a personal line.
+If a shared-line connection was released with `creation_failed`, start fresh
+with the recipient list. Don't retry `group_identity_conflict` blindly:
+the message may already have been delivered.
+When a group connection ends, queued messages that haven't been sent
+fail with `imessage_group_connection_released`.
+
+Shared-line group limits use rolling 24-hour windows (10 each by default).
+An agent can make 10 group connection requests
+(`429 imessage_group_connection_rate_limited`) and start 10 new groups by
+sending (`429 imessage_new_group_quota_exceeded`). Each organization shared
+line starts at most 10 new groups across all of its agents; code links do
+not count. Inkbox picks the least-loaded line still under its limit, and a
+send fails with `429 imessage_line_new_group_quota_exceeded` only when
+every line is full. Existing groups and code links keep working, and there
+is no cap on how many groups an agent holds. Honor `Retry-After` on these
+errors.
 
 ### a2a
 
@@ -1731,11 +1782,13 @@ there as a text message. That links the group, and the group gets a one-time
 notice:
 
 ```text
-@my-agent is now in this group.
+My Agent is now in this group.
 
 Powered by Inkbox.
 ```
 
+The notice names the agent by its display name, or by `@handle` if it has none.
+On your organization's own shared numbers it has no `Powered by Inkbox.` line.
 The notice is not a message in the agent's conversation and produces no events.
 Poll the connection until `status` is `active`; its
 `conversationId` and `groupName` are then set and the group

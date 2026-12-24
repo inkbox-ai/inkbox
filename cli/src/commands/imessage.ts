@@ -68,6 +68,10 @@ const IMESSAGE_GROUP_CONVERSATION_COLUMNS = [
   "latestMessageAt",
 ];
 
+const GROUP_CONNECTION_COLUMNS = [
+  "id", "agentIdentityId", "number", "origin", "code", "status", "groupName", "expiresAt",
+];
+
 const CONTACT_RULE_COLUMNS = [
   "direction",
   "id",
@@ -276,7 +280,7 @@ function registerContactRuleCommands(parent: Command): void {
 export function registerIMessageCommands(program: Command): void {
   const imessage = program
     .command("imessage")
-    .description("iMessage operations (identity-scoped)");
+    .description("Send and manage iMessages and group connections");
 
   imessage
     .command("triage-number")
@@ -297,6 +301,70 @@ export function registerIMessageCommands(program: Command): void {
     );
 
   imessage
+    .command("group-connect")
+    .description("Request a shared number and a one-time code for an existing iMessage group; sends nothing (admin API key only)")
+    .requiredOption("-i, --identity <handle>", "Agent identity handle")
+    .action(withErrorHandler(async function (this: Command, opts: { identity: string }) {
+      const global = getGlobalOpts(this);
+      const client = createClient(global);
+      const identity = await client.getIdentity(opts.identity);
+      const connection = await client.imessages.createGroupConnection({ agentIdentityId: identity.id });
+      if (global.json) {
+        output(connection, { json: true });
+        return;
+      }
+      if (connection.expiresAt && Date.now() > connection.expiresAt.getTime()) {
+        console.log(`The code expired at ${connection.expiresAt.toISOString()}.`);
+        console.log(`If you sent it in time, poll with: inkbox imessage get-group-connection ${connection.id}`);
+      } else {
+        console.log(`Number: ${connection.number}`);
+        console.log(`Code: ${connection.code ?? "-"}`);
+        if (connection.expiresAt) {
+          console.log(`Add the number to the iMessage group, then post the code there as plain text before ${connection.expiresAt.toISOString()}.`);
+        }
+      }
+      console.log(`Connection: ${connection.id} (${connection.status})`);
+    }));
+
+  imessage
+    .command("group-connections")
+    .description("List pending and active group connections on shared numbers (admin API key only)")
+    .option("-i, --identity <handle>", "Only this agent identity")
+    .action(withErrorHandler(async function (this: Command, opts: { identity?: string }) {
+      const global = getGlobalOpts(this);
+      const client = createClient(global);
+      const identity = opts.identity ? await client.getIdentity(opts.identity) : null;
+      const rows = await client.imessages.listGroupConnections(identity ? { agentIdentityId: identity.id } : {});
+      output(rows, { json: !!global.json, columns: GROUP_CONNECTION_COLUMNS });
+    }));
+
+  imessage
+    .command("get-group-connection <connection-id>")
+    .description("Read a group connection; poll until active or released (admin API key only)")
+    .action(withErrorHandler(async function (this: Command, connectionId: string) {
+      const global = getGlobalOpts(this);
+      output(await createClient(global).imessages.getGroupConnection(connectionId), { json: !!global.json });
+    }));
+
+  imessage
+    .command("change-group-number <connection-id>")
+    .description("Offer a different shared number for a pending group connection with a fresh deadline (admin API key only)")
+    .action(withErrorHandler(async function (this: Command, connectionId: string) {
+      const global = getGlobalOpts(this);
+      output(await createClient(global).imessages.changeGroupConnectionNumber(connectionId), { json: !!global.json });
+    }));
+
+  imessage
+    .command("delete-group-connection <connection-id>")
+    .alias("group-disconnect")
+    .description("Disconnect the agent from a group or cancel a pending request; fails with HTTP 404 once the connection has ended (admin API key only)")
+    .action(withErrorHandler(async function (this: Command, connectionId: string) {
+      const global = getGlobalOpts(this);
+      await createClient(global).imessages.deleteGroupConnection(connectionId);
+      output({ released: true }, { json: !!global.json });
+    }));
+
+  imessage
     .command("get <message-id>")
     .description("Read an iMessage and its current delivery status")
     .requiredOption("-i, --identity <handle>", "Agent identity handle")
@@ -309,7 +377,7 @@ export function registerIMessageCommands(program: Command): void {
 
   imessage
     .command("send")
-    .description("Send an iMessage or reply to an existing conversation")
+    .description("Send an iMessage or reply to an existing conversation. New groups use the agent's own line or an organization-owned shared line.")
     .option("--idempotency-key <key>", "Reuse this key when retrying the same message")
     .requiredOption("-i, --identity <handle>", "Agent identity handle")
     .option("--to <numbers>", "One E.164 recipient or a comma-separated group")

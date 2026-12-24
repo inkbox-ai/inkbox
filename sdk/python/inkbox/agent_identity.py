@@ -1561,13 +1561,14 @@ class AgentIdentity:
     ) -> IMessage:
         """Send an outbound iMessage as this identity.
 
-        Shared service requires the recipient to connect first. A dedicated
-        iMessage line may start a conversation, subject to server-side policy
-        checks.
+        Standard shared service requires a recipient to connect first.
+        An agent can start a group on its dedicated line or, without one,
+        on a shared line belonging to its organization. A dedicated line
+        can also start one-to-one conversations, subject to policy checks.
 
         Args:
             to: One E.164 recipient or 1–20 distinct recipients. Two or more
-                recipients select or create a dedicated-line group.
+                recipients select or create a group.
                 Mutually exclusive with ``conversation_id``.
             conversation_id: Existing conversation UUID to reply into.
             reply_to_message_id: Message to reply to in that conversation.

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { execFile } from "node:child_process";
 import { createServer } from "node:http";
+import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { Command } from "commander";
@@ -294,4 +295,151 @@ test("react prints the resolved target and part instead of assuming the requeste
   assert.equal(reaction.targetMessageId, primaryId);
   assert.equal(reaction.partIndex, 2);
   assert.deepEqual(bodies, [{ message_id: messageId, reaction: "like", part_index: 0 }]);
+});
+
+test("bundled iMessage skills distinguish admin linking from sending to a group", () => {
+  for (const [name, create, send] of [
+    ["inkbox-cli", "imessage group-connect", "imessage send"],
+    ["inkbox-python", "imessages.create_group_connection", "send_imessage(to=["],
+    ["inkbox-ts", "imessages.createGroupConnection", "sendIMessage({ to: ["],
+    ["inkbox-all", "imessages().create_group_connection", "send_imessage_group"],
+  ]) {
+    const document = readFileSync(new URL(`../../skills/${name}/SKILL.md`, import.meta.url), "utf8");
+    const heading = name === "inkbox-all" ? "## iMessage groups\n" : "## iMessage\n";
+    const section = document.split(heading)[1]?.split("\n## ")[0];
+    assert.ok(section?.includes(create), name);
+    assert.ok(section.includes(send), name);
+    assert.match(section, /admin API key/);
+    assert.match(section, /[Ss]tandard shared (?:service|lines)/);
+  }
+});
+
+test("group connection commands create, read, list, change number, and disconnect through the real SDK", async (t) => {
+  const group = JSON.parse(readFileSync(new URL("../../tests/fixtures/imessage-group-connections.json", import.meta.url), "utf8"));
+  const id = group.pending.id, calls = [];
+  const open = new Set([id, group.direct.id]);
+  let created = false;
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    calls.push({ path: url.pathname, query: Object.fromEntries(url.searchParams), method: req.method,
+      body: raw && req.headers["content-type"]?.includes("json") ? JSON.parse(raw) : null, key: req.headers["idempotency-key"] });
+    res.setHeader("content-type", "application/json");
+    if (req.method === "DELETE" && url.pathname.startsWith("/api/v1/imessage/group-connections/")) {
+      if (open.delete(url.pathname.split("/").at(-1))) { res.writeHead(204).end(); return; }
+      res.writeHead(404).end(JSON.stringify({ detail: "Group connection not found" })); return;
+    }
+    if (req.method === "POST" && url.pathname === "/api/v1/imessage/group-connections") {
+      res.statusCode = created ? 200 : 201;
+      created = true;
+    }
+    if (req.method === "POST" && url.pathname === `/api/v1/imessage/group-connections/${group.direct.id}/change-number`) {
+      res.writeHead(409).end(JSON.stringify({ detail: {
+        error: "imessage_group_connection_not_pending",
+        message: "Only a group connection that is still waiting for its code can change number.",
+      } }));
+      return;
+    }
+    const routes = {
+      "/api/v1/imessage/messages": { message: { id: messageId, conversation_id: group.direct.conversation_id,
+        direction: "outbound", message_type: "message", service: "imessage", is_group: true,
+        assignment_id: null, is_read: false, created_at: group.direct.created_at, updated_at: group.direct.updated_at } },
+      "/api/v1/identities/agent": { id: group.identity_id, organization_id: "org_example", agent_handle: "agent", imessage_enabled: true, imessage_number: null,
+        created_at: group.pending.created_at, updated_at: group.pending.created_at },
+      "/api/v1/imessage/group-connections": req.method === "POST" ? group.pending : [group.pending, group.direct],
+      [`/api/v1/imessage/group-connections/${group.direct.id}`]: group.direct,
+      [`/api/v1/imessage/group-connections/${id}/change-number`]: {
+        ...group.changed, updated_at: "2026-10-01T12:11:00Z", expires_at: "2026-10-01T12:21:00Z",
+      },
+    };
+    if (!(url.pathname in routes)) { res.writeHead(404).end(); return; }
+    res.end(JSON.stringify(routes[url.pathname]));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); });
+  const base = [cli, "--api-key", "test-only", "--base-url", `http://127.0.0.1:${server.address().port}`];
+  const options = { env: { ...process.env, NODE_USE_ENV_PROXY: "0" }, timeout: 10000 };
+  const run = async (...args) => JSON.parse((await exec(process.execPath, [...base, "--json", "imessage", ...args], options)).stdout);
+  const pending = await run("group-connect", "--identity", "agent");
+  assert.equal(pending.number, group.pending.number);
+  assert.equal(pending.code, group.code);
+  assert.equal(pending.status, "pending");
+  assert.equal(pending.expiresAt, "2026-10-01T12:10:00.000Z");
+  assert.equal(calls.at(-1).method, "POST");
+  assert.equal(calls.at(-1).path, "/api/v1/imessage/group-connections");
+  assert.deepEqual(calls.at(-1).body, { agent_identity_id: group.identity_id });
+  assert.equal(calls.at(-1).key, undefined);
+  const connectAt = async (now) => (await exec(process.execPath, [
+    "--import", `data:text/javascript,Date.now=()=>${Date.parse(now)}`,
+    ...base, "imessage", "group-connect", "-i", "agent",
+  ], options)).stdout;
+  const text = await connectAt("2026-10-01T12:09:00Z");
+  assert.match(text, /^Number: \+12025550190$/m);
+  assert.match(text, /^Code: 082913$/m);
+  assert.match(text, /post the code there as plain text before 2026-10-01T12:10:00\.000Z/);
+  assert.deepEqual(calls.at(-1).body, { agent_identity_id: group.identity_id });
+  const grace = await connectAt("2026-10-01T12:11:00Z");
+  assert.match(grace, /expired at 2026-10-01T12:10:00\.000Z/);
+  assert.ok(grace.includes(`inkbox imessage get-group-connection ${id}`));
+  assert.doesNotMatch(grace, /post the code|082913|\+12025550190/);
+  const active = await run("get-group-connection", group.direct.id);
+  assert.equal(active.status, "active");
+  assert.equal(active.code, null);
+  assert.equal(active.groupName, null);
+  assert.equal(active.conversationId, group.direct.conversation_id);
+  assert.equal(calls.at(-1).method, "GET");
+  assert.equal(calls.at(-1).path, `/api/v1/imessage/group-connections/${group.direct.id}`);
+  await assert.rejects(() => run("change-group-number", active.id), (error) => {
+    assert.equal(error.code, 1);
+    const failure = JSON.parse(error.stderr).error;
+    assert.equal(failure.statusCode, 409);
+    assert.equal(failure.detail.error, "imessage_group_connection_not_pending");
+    return true;
+  });
+  assert.deepEqual((await run("group-connections", "--identity", "agent")).map((row) => row.status), ["pending", "active"]);
+  assert.deepEqual(calls.at(-1).query, { agent_identity_id: group.identity_id });
+  const [, direct] = await run("group-connections");
+  assert.equal(direct.origin, "direct");
+  assert.equal(direct.code, null);
+  assert.equal(direct.expiresAt, null);
+  assert.equal(calls.at(-1).path, "/api/v1/imessage/group-connections");
+  assert.deepEqual(calls.at(-1).query, {});
+  const table = (await exec(process.execPath, [...base, "imessage", "group-connections"], options)).stdout;
+  assert.match(table.split("\n")[0], /^id\s+agentIdentityId\s+number\s+origin\s+code\s+status\s+groupName\s+expiresAt\s*$/);
+  const changed = await run("change-group-number", id);
+  assert.equal(changed.number, group.changed.number);
+  assert.equal(changed.code, group.code);
+  assert.equal(changed.expiresAt, "2026-10-01T12:21:00.000Z");
+  assert.equal(calls.at(-1).method, "POST");
+  assert.equal(calls.at(-1).path, `/api/v1/imessage/group-connections/${id}/change-number`);
+  assert.equal(calls.at(-1).body, null);
+  const to = ["+12025550101", "+12025550102"];
+  const sent = await run("send", "-i", "agent", "--to", to.join(","), "--text", "Hello");
+  assert.equal(sent.conversationId, group.direct.conversation_id);
+  assert.deepEqual(calls.at(-1).body, { to, text: "Hello" });
+  assert.deepEqual(calls.at(-1).query, { agent_identity_id: group.identity_id });
+  for (const [command, connectionId] of [["delete-group-connection", id], ["group-disconnect", group.direct.id]]) {
+    assert.deepEqual(await run(command, connectionId), { released: true });
+    assert.equal(calls.at(-1).method, "DELETE");
+    assert.equal(calls.at(-1).path, `/api/v1/imessage/group-connections/${connectionId}`);
+    await assert.rejects(() => run(command, connectionId), (error) => {
+      assert.equal(error.code, 1);
+      assert.match(error.stderr, /"statusCode":\s*404/);
+      assert.match(error.stderr, /Group connection not found/);
+      assert.equal(error.stdout, "");
+      return true;
+    });
+    assert.equal(calls.at(-1).method, "DELETE");
+  }
+  const before = calls.length;
+  await assert.rejects(() => run("group-connect"));
+  await assert.rejects(() => run("group-connect", "--identity", "agent", "--contact-id", group.identity_id));
+  assert.equal(calls.length, before);
+  const help = async (...args) => (await exec(process.execPath, [cli, "imessage", ...args, "--help"], options)).stdout.replace(/\s+/g, " ");
+  const commands = await help();
+  for (const command of ["group-connect", "group-connections", "get-group-connection", "change-group-number", "delete-group-connection"]) {
+    assert.match(commands, new RegExp(` ${command}[ |]`), command);
+    assert.ok((await help(command)).includes("(admin API key only)"), command);
+  }
 });

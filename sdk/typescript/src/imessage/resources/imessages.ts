@@ -18,6 +18,8 @@ import {
   IMessageAssignment,
   IMessageConversation,
   IMessageConversationSummary,
+  IMessageGroupConnection,
+  IMessageGroupConnectionOptions,
   IMessageNumber,
   IMessageMarkReadResult,
   IMessageMediaUpload,
@@ -31,6 +33,7 @@ import {
   RawIMessageAssignment,
   RawIMessageConversation,
   RawIMessageConversationSummary,
+  RawIMessageGroupConnection,
   RawIMessageNumber,
   RawIMessageReaction,
   RawIMessageTriageNumber,
@@ -38,6 +41,7 @@ import {
   parseIMessageAssignment,
   parseIMessageConversation,
   parseIMessageConversationSummary,
+  parseIMessageGroupConnection,
   parseIMessageNumber,
   parseIMessageReaction,
   parseIMessageTriageNumber,
@@ -148,17 +152,18 @@ export class IMessagesResource {
   }
 
   /**
-   * Send an outbound iMessage through an existing assignment.
+   * Send an outbound iMessage.
    *
-   * Shared service requires the recipient to connect first. An identity
-   * attached to a dedicated line may initiate a conversation, subject to
-   * server-side consent and rate limits.
+   * Standard shared service requires a recipient to connect first.
+   * An agent can start a group on its dedicated line or, without one,
+   * on a shared line belonging to its organization. A dedicated line
+   * can also start one-to-one conversations, subject to consent and rate limits.
    * Inbound replies and reactions arrive via identity-owned webhook
    * subscriptions (`inkbox.webhooks.subscriptions.create({
    * agentIdentityId, url, eventTypes: ["imessage.received", ...] })`).
    *
    * @param options.to - One E.164 recipient or 1–20 distinct recipients. Two
-   *   or more recipients select or create a dedicated-line group.
+   *   or more recipients select or create a group.
    *   Mutually exclusive with `conversationId`.
    * @param options.conversationId - Existing conversation UUID to reply into.
    * @param options.replyToMessageId - Message to reply to in that conversation. Requires
@@ -355,6 +360,58 @@ export class IMessagesResource {
    */
   async releaseAssignment(assignmentId: string): Promise<void> {
     await this.http.delete(`/assignments/${assignmentId}`);
+  }
+
+  /**
+   * Request a number and code for an existing group. Requires an admin API key.
+   * Have a member add the number and post the code as plain text in the group
+   * before `expiresAt`. Poll `getGroupConnection` until active or released.
+   * Inkbox must be able to verify when the code was sent.
+   * Repeating the request returns the same pending offer only if the
+   * agent still has iMessage enabled and no dedicated line.
+   */
+  async createGroupConnection({ agentIdentityId }: IMessageGroupConnectionOptions): Promise<IMessageGroupConnection> {
+    if (typeof agentIdentityId !== "string" || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(agentIdentityId)) {
+      throw new Error("agentIdentityId must be a UUID");
+    }
+    const data = await this.http.post<RawIMessageGroupConnection>("/group-connections", {
+      agent_identity_id: agentIdentityId,
+    });
+    return parseIMessageGroupConnection(data);
+  }
+
+  /** Read a group connection in any state. Requires an admin API key. */
+  async getGroupConnection(id: string): Promise<IMessageGroupConnection> {
+    const data = await this.http.get<RawIMessageGroupConnection>(`/group-connections/${encodeURIComponent(id)}`);
+    return parseIMessageGroupConnection(data);
+  }
+
+  /** List pending and active connections of both origins, newest first. Requires an admin API key. */
+  async listGroupConnections(options: { agentIdentityId?: string } = {}): Promise<IMessageGroupConnection[]> {
+    const params: Record<string, string> = {};
+    if (options.agentIdentityId !== undefined) params.agent_identity_id = options.agentIdentityId;
+    const data = await this.http.get<RawIMessageGroupConnection[]>("/group-connections", params);
+    return data.map(parseIMessageGroupConnection);
+  }
+
+  /**
+   * Get a different number and fresh deadline for a pending connection.
+   * The agent must still have iMessage enabled and no dedicated line.
+   * The ID and code stay the same. Requires an admin API key.
+   */
+  async changeGroupConnectionNumber(id: string): Promise<IMessageGroupConnection> {
+    const data = await this.http.post<RawIMessageGroupConnection>(
+      `/group-connections/${encodeURIComponent(id)}/change-number`,
+    );
+    return parseIMessageGroupConnection(data);
+  }
+
+  /**
+   * Cancel a request or disconnect a group. Requires an admin API key.
+   * The number stays in the group and the agent keeps its history.
+   */
+  async deleteGroupConnection(id: string): Promise<void> {
+    await this.http.delete(`/group-connections/${encodeURIComponent(id)}`);
   }
 
   /**
