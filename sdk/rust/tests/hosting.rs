@@ -45,6 +45,7 @@ fn provider_capabilities_and_keys_preserve_provider_and_retry_identity() {
         catalog.items[0].harness,
         ComputerHarness::ClaudeCode
     ));
+    assert!(!catalog.items[0].scoped_model_operations);
     assert!(!catalog.items[1].available);
     assert!(client
         .computers()
@@ -601,6 +602,7 @@ fn discover_existing_agent_and_manage_mixed_provider_keys() {
     assert_eq!(result.catalog_revision.as_deref(), Some("catalog-example"));
     assert_eq!(result.execution_mode, Some(ExecutionMode::Ephemeral));
     let item = &result.items[0];
+    assert!(item.scoped_model_operations);
     assert_eq!(item.default_model.as_deref(), Some("claude-sonnet-5-6"));
     let router = &item.providers[3];
     assert!(matches!(router.id, ModelProvider::Openrouter));

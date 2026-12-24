@@ -6,6 +6,7 @@
     {
       "harness": "deepseek",
       "available": true,
+      "scoped_model_operations": true,
       "shape_ids": ["v1-cpu2-ram4gb"],
       "image": "example-image",
       "default_model": "claude-sonnet-5-6",

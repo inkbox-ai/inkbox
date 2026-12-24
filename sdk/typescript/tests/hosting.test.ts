@@ -228,7 +228,9 @@ it("discovers the applied catalog and reads mixed providers without widening key
   const keys = JSON.parse(readFileSync(new URL("../../../contracts/model-keys-v2.json", import.meta.url), "utf8"));
   const http = { get: vi.fn().mockResolvedValue(wire), post: vi.fn(), put: vi.fn() };
   const resource = new ComputersResource(http as unknown as HttpTransport);
-  expect(await resource.hostingCapabilities({executionMode: "ephemeral", identityId: "agent"})).toEqual(wire);
+  const catalog = await resource.hostingCapabilities({executionMode: "ephemeral", identityId: "agent"});
+  expect(catalog).toEqual(wire);
+  expect(catalog.items[0]?.scoped_model_operations).toBe(true);
   expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/hosting/capabilities", {
     include_pi: "true", version: "2", execution_mode: "ephemeral", identity_id: "agent",
   });

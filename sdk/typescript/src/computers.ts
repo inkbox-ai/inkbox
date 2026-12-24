@@ -25,6 +25,8 @@ export interface HostingCapability {
   harness: HostingHarness;
   available: boolean;
   shape_ids: string[];
+  /** Only true permits cross-provider Chat overrides with credits. */
+  scoped_model_operations?: boolean;
   providers: HostingProviderCapability[];
   image?: string | null;
   /** Default with Inkbox credits. */

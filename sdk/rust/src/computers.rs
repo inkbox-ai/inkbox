@@ -61,6 +61,9 @@ pub struct HostingCapability {
     pub harness: ComputerHarness,
     pub available: bool,
     pub shape_ids: Vec<String>,
+    /// Only true permits cross-provider Chat overrides with credits.
+    #[serde(default)]
+    pub scoped_model_operations: bool,
     pub providers: Vec<HostingProviderCapability>,
     pub image: Option<String>,
     /// Default with Inkbox credits.

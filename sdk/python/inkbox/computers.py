@@ -34,6 +34,7 @@ class HostingCapability(TypedDict):
     harness: HostingHarness
     available: bool
     shape_ids: list[str]
+    scoped_model_operations: NotRequired[bool]  # Absent on older images. Treat as false.
     providers: list[HostingProviderCapability]
     image: NotRequired[str | None]
     default_model: NotRequired[HostingModel | None]  # Inkbox credits
