@@ -357,6 +357,8 @@ export type {
   IMessageContactRule,
   IMessageConversation,
   IMessageConversationSummary,
+  IMessageGroupConnection,
+  IMessageGroupConnectionOptions,
   IMessageNumber,
   IdentityIMessageNumber,
   IMessageMarkReadResult,

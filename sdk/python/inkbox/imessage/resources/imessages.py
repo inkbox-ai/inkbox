@@ -6,8 +6,8 @@ receipts, typing indicators, media upload.
 
 iMessage messaging operations are identity-scoped, so they key off
 ``conversation_id`` / ``agent_identity_id`` rather than a local number ID.
-One-to-one conversations may carry assignment state; groups require a dedicated
-line. This resource also lists and claims dedicated lines.
+One-to-one conversations may carry assignment state; groups use an agent's own
+line or a shared line belonging to its organization.
 """
 
 from __future__ import annotations
@@ -24,6 +24,7 @@ from inkbox.imessage.types import (
     IMessageAssignment,
     IMessageConversation,
     IMessageConversationSummary,
+    IMessageGroupConnection,
     IMessageNumber,
     IMessageMarkReadResult,
     IMessageMediaUpload,
@@ -163,13 +164,14 @@ class IMessagesResource:
     ) -> IMessage:
         """Send an outbound iMessage.
 
-        Shared service requires an existing assignment. An identity attached to
-        a dedicated line may start a new conversation, subject to server-side
-        policy checks.
+        Standard shared service requires a recipient to connect first.
+        An agent can start a group on its dedicated line or, without one,
+        on a shared line belonging to its organization. A dedicated line
+        can also start one-to-one conversations, subject to policy checks.
 
         Args:
             to: One E.164 recipient or 1–20 distinct recipients. Two or more
-                recipients select or create a dedicated-line group.
+                recipients select or create a group.
                 Mutually exclusive with ``conversation_id``.
             conversation_id: Existing conversation UUID to reply into.
             reply_to_message_id: Message to reply to in that conversation.
@@ -209,7 +211,10 @@ class IMessagesResource:
                 existing conversation is inactive or a recipient-first line
                 has not received a message yet, with setup-appropriate next
                 steps in the detail; 429 when the identity's rolling 24-hour
-                send cap is reached.
+                send cap is reached, or when a new group would exceed the
+                agent's (``imessage_new_group_quota_exceeded``) or every
+                shared line's (``imessage_line_new_group_quota_exceeded``)
+                rolling 24-hour group-start limit.
             RecipientBlockedError: 403 when the recipient is blocked by a
                 contact rule.
         """
@@ -347,6 +352,109 @@ class IMessagesResource:
             assignment_id: UUID of the connection, from ``list_assignments``.
         """
         self._http.delete(f"/assignments/{assignment_id}")
+
+    def create_group_connection(
+        self, *, agent_identity_id: UUID | str
+    ) -> IMessageGroupConnection:
+        """Request a number and code to link an existing group. Requires an admin API key.
+
+        Have a member add the number and post the code as plain text in the
+        group before ``expires_at``. Poll :meth:`get_group_connection` until
+        active or released.
+        Inkbox must be able to verify when the code was sent.
+        Repeating the request returns the same pending offer only if the
+        agent still has iMessage enabled and no dedicated line.
+
+        Args:
+            agent_identity_id: iMessage-enabled agent without its own line.
+
+        Returns:
+            The pending connection on one of the organization's shared lines.
+
+        Raises:
+            InkboxAPIError: 400 if iMessage is disabled; 403 without admin access;
+                404 for an unknown agent; 409 if the agent has a dedicated
+                line (``imessage_identity_has_dedicated_line``) or if
+                no line is available.
+                For 409 ``imessage_connection_busy``, wait one second before retrying.
+                For 429 (too many number offers), honor ``Retry-After`` if present.
+        """
+        body = {"agent_identity_id": str(UUID(str(agent_identity_id)))}
+        return IMessageGroupConnection._from_dict(
+            self._http.post("/group-connections", json=body)
+        )
+
+    def get_group_connection(
+        self, connection_id: UUID | str
+    ) -> IMessageGroupConnection:
+        """Read a group connection. Requires an admin API key.
+
+        Args:
+            connection_id: Connection UUID, not the conversation UUID.
+
+        Returns:
+            The pending, active or released connection.
+        """
+        return IMessageGroupConnection._from_dict(
+            self._http.get(f"/group-connections/{UUID(str(connection_id))}")
+        )
+
+    def list_group_connections(
+        self, *, agent_identity_id: UUID | str | None = None
+    ) -> list[IMessageGroupConnection]:
+        """List group connections. Requires an admin API key.
+
+        Args:
+            agent_identity_id: Optionally narrow the list to one agent.
+
+        Returns:
+            Pending and active connections of both origins, newest first.
+        """
+        params = {}
+        if agent_identity_id is not None:
+            params["agent_identity_id"] = str(agent_identity_id)
+        data = self._http.get("/group-connections", params=params)
+        return [IMessageGroupConnection._from_dict(row) for row in data]
+
+    def change_group_connection_number(
+        self, connection_id: UUID | str
+    ) -> IMessageGroupConnection:
+        """Request another number for a pending connection. Requires an admin API key.
+
+        The agent must still have iMessage enabled and no dedicated line.
+
+        Args:
+            connection_id: Pending connection UUID.
+
+        Returns:
+            The same connection and code with a different number and new deadline.
+
+        Raises:
+            InkboxAPIError: 400 if iMessage is disabled; 403 without admin access;
+                404 for an unknown agent or connection; 409 if the agent has a dedicated
+                line (``imessage_identity_has_dedicated_line``), or if
+                no other line is available or the request is no longer pending.
+                For 409 ``imessage_connection_busy``, wait one second before retrying.
+                For 429 (too many number offers), honor ``Retry-After`` if present.
+        """
+        return IMessageGroupConnection._from_dict(
+            self._http.post(
+                f"/group-connections/{UUID(str(connection_id))}/change-number"
+            )
+        )
+
+    def delete_group_connection(self, connection_id: UUID | str) -> None:
+        """Cancel a request or disconnect an active group. Requires an admin API key.
+
+        The number stays in the group and the agent keeps its conversation history.
+
+        Args:
+            connection_id: Connection UUID, not the conversation UUID.
+
+        Raises:
+            InkboxAPIError: 404 for an unknown or already released connection.
+        """
+        self._http.delete(f"/group-connections/{UUID(str(connection_id))}")
 
     def list_conversations(
         self,

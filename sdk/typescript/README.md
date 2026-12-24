@@ -906,10 +906,80 @@ await inkbox.smsOptIns.optOut("+15551234567");
 
 ## iMessage
 
-Chat with humans over the shared Inkbox router or a personal iMessage line.
-iMessage is **opt-in per identity** (`imessageEnabled`). On shared service, the
-human texts first. Personal lines may initiate conversations, subject to
-consent and rate limits.
+iMessage is **opt-in per identity** (`imessageEnabled`). On standard shared
+service a human connects first. Personal lines may initiate conversations,
+subject to consent and rate limits.
+
+### iMessage groups
+
+**Start a group** with an agent or admin API key. The agent uses its
+personal line or, without one, a shared line belonging to its organization.
+Standard shared lines remain one-to-one. Pass 2–20 distinct E.164 numbers
+and the first message. An exact match reuses the group; if several match,
+choose the conversation ID explicitly.
+
+```ts
+const identity = await client.getIdentity("my-agent");
+const first = await identity.sendIMessage({ to: ["+12025550101", "+12025550102"], text: "Hello" });
+await identity.sendIMessage({ conversationId: first.conversationId, text: "Are you free Friday?" });
+```
+
+**Link an existing group** (SDK **0.7.64+**). Use an **admin API key** for
+all five management methods, including reads. Choose an iMessage-enabled
+agent without a personal line in an organization with its own shared lines.
+A member adds the returned number to the group and posts the six-digit code
+there as plain text from their phone number before the deadline. Preserve
+leading zeros. Inkbox must be able to verify when the code was sent. If the
+request is still pending before the deadline, ask the member to post it again.
+
+Requesting again returns the same pending offer only if the agent still has
+iMessage enabled and no dedicated line. The same conditions apply to number
+changes. If the agent now has its own line, both requests return
+`409 imessage_identity_has_dedicated_line`.
+
+```ts
+const identity = await client.getIdentity("my-agent");
+const offer = await client.imessages.createGroupConnection({ agentIdentityId: identity.id });
+// Show offer.number, offer.code and offer.expiresAt to the member.
+const link = await client.imessages.getGroupConnection(offer.id);
+if (link.status === "active" && link.conversationId) {
+  await identity.sendIMessage({ conversationId: link.conversationId, text: "Hello everyone!" });
+}
+const links = await client.imessages.listGroupConnections({ agentIdentityId: identity.id });
+```
+
+While pending, `await client.imessages.changeGroupConnectionNumber(offer.id)`
+returns a different number and a fresh deadline with the same ID and code.
+`await client.imessages.deleteGroupConnection(offer.id)` cancels or disconnects.
+
+Poll by connection ID for a bounded time until `active` or `released`.
+Once active, a link does not expire on its own. Disconnecting keeps the
+history and leaves the number in the chat. The list returns pending and
+active `IMessageGroupConnection` objects. Their `origin` is `code` for groups
+linked by code or `direct` for groups started by sending on a shared line.
+Direct connections have no code or expiry. The group name can be null.
+
+Check the conversation's `groupCreationStatus` (`creating`, `not_created`
+or `ready`) separately from connection status. If the first message is
+definitely rejected, retry by conversation ID on a personal line. If the
+shared-line connection was released with `creation_failed`, start fresh
+with the recipient list. Don't retry `group_identity_conflict` blindly:
+the message may already have been delivered.
+When a group connection ends, queued messages that haven't been sent
+fail with `imessage_group_connection_released`.
+
+Shared-line group limits use rolling 24-hour windows (10 each by default).
+An agent can make 10 group connection requests
+(`429 imessage_group_connection_rate_limited`) and start 10 new groups by
+sending (`429 imessage_new_group_quota_exceeded`). Each organization shared
+line starts at most 10 new groups across all of its agents; code links do
+not count. Inkbox picks the least-loaded line still under its limit, and a
+send fails with `429 imessage_line_new_group_quota_exceeded` only when
+every line is full. Existing groups and code links keep working, and there
+is no cap on how many groups an agent holds. Honor `Retry-After` on these
+errors.
+
+### One-to-one messages and personal lines
 
 Personal lines can also receive one-to-one messages from non-phone sender
 addresses, such as `sender@example.com`. Read responses and `imessage.received`
@@ -1033,11 +1103,8 @@ await dedicatedIdentity.sendIMessage({
 const groupConvos = await dedicatedIdentity.listIMessageConversations({ includeGroups: true });
 const groupMessages = await dedicatedIdentity.listIMessages({ includeGroups: true });
 console.log(group.isGroup, group.participants, group.recipients);
-// groupCreationStatus is "creating", "not_created", or "ready". A rejected
-// initial creation leaves this same local conversation at "not_created"; send
-// again with its conversationId to retry. Success binds the remote thread and
-// changes the status to "ready".
-console.log(groupConvos[0].groupCreationStatus);
+const current = await dedicatedIdentity.getIMessageConversation(group.conversationId);
+console.log(current.groupCreationStatus);
 // Groups accept the same 13 IMessageSendStyle values as one-to-one sends on
 // both creation and conversationId replies, with or without the media URL.
 
@@ -2154,7 +2221,7 @@ turning off and on requires a fresh qualifying message.
 Continued access depends on the actual trigger sender's permissions and membership,
 without transferring to another eligible participant. Blocks, SMS consent, and
 other sending requirements remain in force. Conversation `replyReady` is
-independent of history access. Group iMessage requires a dedicated line;
+independent of history access. Companion in an iMessage group requires a dedicated line;
 identical-participant MMS chats are one conversation.
 
 For an authenticated initialization/live webhook, load its activation before
@@ -2701,11 +2768,13 @@ there as a text message. That links the group, and the group gets a one-time
 notice:
 
 ```text
-@my-agent is now in this group.
+My Agent is now in this group.
 
 Powered by Inkbox.
 ```
 
+The notice names the agent by its display name, or by `@handle` if it has none.
+On your organization's own shared numbers it has no `Powered by Inkbox.` line.
 The notice is not a message in the agent's conversation and produces no events.
 Poll the connection until `status` is `active`; its
 `conversationId` and `groupName` are then set and the group

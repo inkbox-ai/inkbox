@@ -162,7 +162,7 @@ pub enum IMessageAssignmentStatus {
 pub enum IMessageGroupCreationStatus {
     /// The initial remote group thread is still being created.
     Creating,
-    /// No remote group thread is bound; the next send retries creation.
+    /// No remote group thread is bound. A released connection cannot be reused.
     NotCreated,
     /// The remote group thread is bound and ready for sends.
     Ready,
@@ -505,6 +505,35 @@ pub struct IMessageAssignment {
     pub updated_at: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub released_at: Option<String>,
+}
+
+/// A group on one of the organization's shared iMessage lines. Only pending
+/// connections have a code. Direct connections start active without an expiry;
+/// check the conversation's `group_creation_status` for readiness.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct IMessageGroupConnection {
+    pub id: Uuid,
+    pub agent_identity_id: Uuid,
+    pub organization_id: String,
+    pub number: String,
+    pub origin: String,
+    #[serde(default)]
+    pub code: Option<String>,
+    pub status: String,
+    #[serde(default)]
+    pub release_reason: Option<String>,
+    #[serde(default)]
+    pub expires_at: Option<String>,
+    #[serde(default)]
+    pub conversation_id: Option<Uuid>,
+    #[serde(default)]
+    pub group_name: Option<String>,
+    #[serde(default)]
+    pub linked_at: Option<String>,
+    #[serde(default)]
+    pub released_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
 }
 
 /// The active triage line and how recipients start a connection.

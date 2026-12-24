@@ -82,10 +82,17 @@ describe("TypeScript SDK lifecycle", { timeout: 300_000 }, () => {
     expect((await inkbox.identities.getDomainAffiliation(alphaHandle)).affiliation).toBeNull();
 
     logStep(config, `create identity ${bravoHandle}`);
-    const bravo = await inkbox.createIdentity(bravoHandle);
+    const bravo = await inkbox.createIdentity(bravoHandle, { imessageEnabled: true });
     expect(bravo.agentHandle).toBe(bravoHandle);
     expect(bravo.mailbox).not.toBeNull();
     expect(bravo.tunnel).not.toBeNull();
+
+    logStep(config, "check iMessage groups without organization-owned shared lines");
+    expect(await inkbox.imessages.listGroupConnections()).toEqual([]);
+    expect(await inkbox.imessages.listGroupConnections({ agentIdentityId: bravo.id })).toEqual([]);
+    await expect(inkbox.imessages.createGroupConnection({ agentIdentityId: bravo.id })).rejects.toMatchObject({
+      statusCode: 409, detail: { error: "imessage_pool_unavailable" },
+    });
 
     logStep(config, "import one EML through the TypeScript SDK");
     const importedSubject = `typescript-import-${runSuffix}`;

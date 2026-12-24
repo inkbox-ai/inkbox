@@ -1,5 +1,8 @@
 // sdk/typescript/tests/imessage.test.ts
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
+import { AgentIdentity } from "../src/agent_identity.js";
+import { parseAgentIdentityData } from "../src/identities/types.js";
+import { RAW_IDENTITY_DETAIL } from "./sampleData.js";
 import { HttpTransport } from "../src/_http.js";
 import { IMessagesResource } from "../src/imessage/resources/imessages.js";
 import { IMessageContactRulesResource } from "../src/imessage/resources/contactRules.js";
@@ -330,6 +333,23 @@ describe("IMessagesResource", () => {
     });
   });
 
+  it("lets an identity without a personal line start a group and reply by conversation ID", async () => {
+    vi.mocked(fetch).mockResolvedValue(ok({ message: GROUP_IMESSAGE_DICT }));
+    const client = new InkboxExports.Inkbox({ apiKey: "test-only" });
+    const identity = new AgentIdentity(parseAgentIdentityData({
+      ...RAW_IDENTITY_DETAIL, imessage_enabled: true, imessage_number: null,
+    }), client);
+    expect(identity.imessageNumber).toBeNull();
+    const to = [REMOTE, GROUP_REMOTE];
+    const message = await identity.sendIMessage({ to, text: "Hello" });
+    expect(message.isGroup).toBe(true);
+    expect(message.assignmentId).toBeNull();
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ to, text: "Hello" });
+    expect(new URL(lastCall().url).searchParams.get("agent_identity_id")).toBe(identity.id);
+    await identity.sendIMessage({ conversationId: message.conversationId, text: "Follow-up" });
+    expect(JSON.parse(String(lastCall().init.body))).toEqual({ conversation_id: CONVO_ID, text: "Follow-up" });
+  });
+
   it("send serializes group recipients with style and media", async () => {
     vi.mocked(fetch).mockResolvedValue(ok({
       message: { ...GROUP_IMESSAGE_DICT, send_style: "confetti" },
@@ -408,6 +428,14 @@ describe("IMessagesResource", () => {
     expect(convos[0].totalCount).toBe(5);
     expect(convos[0].latestMessageAt).toBeInstanceOf(Date);
     expect(convos[0].groupCreationStatus).toBeNull();
+  });
+
+  it("lists a linked group before its first message", async () => {
+    vi.mocked(fetch).mockResolvedValue(ok([{ ...GROUP_CONVERSATION_DICT, group_creation_status: "ready" }]));
+    const resource = new IMessagesResource(new HttpTransport("k", BASE));
+    const [group] = await resource.listConversations({ includeGroups: true });
+    expect(group).toMatchObject({ isGroup: true, totalCount: 0, latestMessageAt: null,
+      assignmentId: null, groupCreationStatus: IMessageGroupCreationStatus.READY });
   });
 
   it("listConversations parses group summaries with nullable assignments", async () => {

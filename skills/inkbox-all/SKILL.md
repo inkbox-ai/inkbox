@@ -253,6 +253,56 @@ There are no Slack-specific filters. Context applies only to received mail, text
 and iMessage events; Slack historical delivery replay is unsupported. The runtime owns attention rules,
 watched threads, and its own memory. Webhook delivery order is not guaranteed.
 
+## iMessage groups
+
+An iMessage-enabled agent can start a group on its own line. Without a
+personal line it can start or join groups if its **organization has shared
+iMessage lines of its own**. Standard shared service and the router remain
+one-to-one.
+
+**Join an existing group** (SDK/CLI **0.7.64+**, **admin API key**). Request a
+connection for the agent without a personal line. A member adds the returned
+`number` to the group and posts the six-digit `code` as plain text from a
+phone number before the deadline. Keep leading zeros. Share the code only
+with the person doing the setup. Inkbox must be able to verify when the code
+was sent. Check the connection ID until `active` or `released`. If it's still
+pending before the deadline, ask the member to post the code again. Repeating
+the request or changing the number requires an agent that still has iMessage
+enabled and no dedicated line. Inkbox doesn't import earlier group history.
+
+**Start a group** (agent or admin API key). Send the first message to 2–20
+distinct E.164 numbers. The send reuses an exact match if there is one. If
+several groups match, select the intended conversation by ID instead.
+
+| Client | Request a code for an existing group | Start or reuse a group |
+|---|---|---|
+| Python | `client.imessages.create_group_connection(agent_identity_id=identity.id)` | `identity.send_imessage(to=["+12025550101", "+12025550102"], text="Hello")` |
+| TypeScript | `await client.imessages.createGroupConnection({ agentIdentityId: identity.id })` | `await identity.sendIMessage({ to: ["+12025550101", "+12025550102"], text: "Hello" })` |
+| Rust | `client.imessages().create_group_connection(&identity.id())?` | `identity.send_imessage_group(&recipients, Some("Hello"), None, None)?` |
+| CLI | `inkbox imessage group-connect -i my-agent` | `inkbox imessage send -i my-agent --to +12025550101,+12025550102 --text "Hello"` |
+
+Use the **conversation ID**, not the connection ID, for follow-ups. Opt into
+groups when listing conversations (`include_groups`, `includeGroups` or
+`--include-groups`). A shared-line connection has `origin` set to `code` or
+`direct`. Direct connections have no code or deadline; `active` does not
+guarantee the first message was delivered. Active links do not expire on
+their own. Disconnecting stops routing but does not remove the number from
+the chat. After `group_identity_conflict`, verify delivery before trying
+again: the message may have reached another chat.
+When a group connection ends, queued messages that haven't been sent
+fail with `imessage_group_connection_released`.
+
+Shared-line group limits use rolling 24-hour windows (10 each by default).
+An agent can make 10 group connection requests
+(`429 imessage_group_connection_rate_limited`) and start 10 new groups by
+sending (`429 imessage_new_group_quota_exceeded`). Each organization shared
+line starts at most 10 new groups across all of its agents; code links do
+not count. Inkbox picks the least-loaded line still under its limit, and a
+send fails with `429 imessage_line_new_group_quota_exceeded` only when
+every line is full. Existing groups and code links keep working, and there
+is no cap on how many groups an agent holds. Honor `Retry-After` on these
+errors.
+
 ## iMessage sender addresses
 
 Dedicated lines can also receive one-to-one messages from non-phone sender
@@ -378,7 +428,9 @@ takes only the agent, sends nothing, and returns a shared `number`, a one-time
 number to the group and sends the code there as a text message; anyone in the
 group can send it, so treat the code like a one-time secret and give it only to
 the person linking the group. That links the group, which gets a one-time notice:
-`@handle is now in this group.`, a blank line and `Powered by Inkbox.` The notice
+`My Agent is now in this group.`, using the agent's display name, or `@handle`
+if it has none. On Inkbox's shared numbers a blank line and `Powered by Inkbox.`
+follow; on your organization's own shared numbers they do not. The notice
 is not a message in the agent's conversation and produces no events. Poll
 `get_group_connection` / `getGroupConnection` / `inkbox whatsapp get-group-connection`
 until `status` is `active`, then use its conversation ID like any other group;

@@ -134,5 +134,17 @@ describe("TypeScript SDK signup", { timeout: 300_000 }, () => {
     const identity = await inkbox.getIdentity(agentHandle);
     expect(identity.agentHandle).toBe(agentHandle);
     expect(identity.emailAddress).toBe(signup.emailAddress);
+
+    logStep(config, "verify agent keys cannot manage iMessage group connections");
+    const connectionId = randomUUID();
+    for (const request of [
+      () => inkbox.imessages.createGroupConnection({ agentIdentityId: identity.id }),
+      () => inkbox.imessages.listGroupConnections(),
+      () => inkbox.imessages.getGroupConnection(connectionId),
+      () => inkbox.imessages.changeGroupConnectionNumber(connectionId),
+      () => inkbox.imessages.deleteGroupConnection(connectionId),
+    ]) {
+      await expect(request()).rejects.toMatchObject({ statusCode: 403 });
+    }
   });
 });

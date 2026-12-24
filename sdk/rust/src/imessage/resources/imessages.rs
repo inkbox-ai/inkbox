@@ -2,8 +2,9 @@
 //! receipts, typing indicators, media upload.
 //!
 //! Messages and conversations are identity-scoped. One-to-one conversations may
-//! carry assignment state; groups require a dedicated line. Dedicated
-//! number ownership is managed through [`IMessagesResource::list_numbers`] and
+//! carry assignment state; groups use the agent's own line or a shared line
+//! belonging to its organization. Manage dedicated lines through
+//! [`IMessagesResource::list_numbers`] and
 //! [`IMessagesResource::claim_number`].
 
 use std::sync::Arc;
@@ -16,9 +17,9 @@ use crate::filters::DateRangeFilter;
 use crate::http::{validate_idempotency_key, HttpTransport};
 use crate::imessage::types::{
     IMessage, IMessageAssignment, IMessageConversation, IMessageConversationSummary,
-    IMessageMarkReadResult, IMessageMediaUpload, IMessageNumber, IMessageReaction,
-    IMessageReactionType, IMessageSendStyle, IMessageThread, IMessageThreadListOptions,
-    IMessageTriageNumber, ThreadedIMessage,
+    IMessageGroupConnection, IMessageMarkReadResult, IMessageMediaUpload, IMessageNumber,
+    IMessageReaction, IMessageReactionType, IMessageSendStyle, IMessageThread,
+    IMessageThreadListOptions, IMessageTriageNumber, ThreadedIMessage,
 };
 
 /// The `to` argument of [`IMessagesResource::send_voice_note`]: one E.164
@@ -28,7 +29,7 @@ use crate::imessage::types::{
 pub enum IMessageRecipients<'a> {
     /// A single E.164 recipient.
     One(&'a str),
-    /// 2–20 distinct E.164 recipients (group send from a dedicated line).
+    /// 2–20 distinct E.164 recipients (group send).
     Group(&'a [String]),
 }
 
@@ -294,11 +295,10 @@ impl IMessagesResource {
         Ok(serde_json::from_value(data)?)
     }
 
-    /// Send an outbound iMessage through an existing assignment.
+    /// Send an outbound iMessage or reply by conversation ID.
     ///
-    /// Shared service requires the recipient to connect first. An identity
-    /// attached to a dedicated line may initiate a conversation, subject to
-    /// server-side consent and rate limits.
+    /// On standard shared lines, a one-to-one recipient must connect first.
+    /// A dedicated line can initiate a conversation, subject to consent and rate limits.
     ///
     /// # Arguments
     /// * `to` - E.164 recipient number. Mutually exclusive with
@@ -382,7 +382,8 @@ impl IMessagesResource {
         self.post_send(body, agent_identity_id, idempotency_key)
     }
 
-    /// Send to 2–20 distinct recipients from a dedicated iMessage line.
+    /// Send to 2–20 distinct recipients. New groups use the agent's own
+    /// iMessage line or, without one, a shared line belonging to its organization.
     ///
     /// The server selects or creates a group from the exact best-known
     /// participant set. Use [`Self::send`] with `conversation_id` for later
@@ -596,6 +597,64 @@ impl IMessagesResource {
     /// * `assignment_id` - UUID of the connection, from `list_assignments`.
     pub fn release_assignment(&self, assignment_id: &Uuid) -> Result<()> {
         self.http.delete(&format!("/assignments/{assignment_id}"))
+    }
+
+    /// Request a number and code for an existing group. Requires an admin API key.
+    /// Have a member add the number and post the code as plain text in the group
+    /// before `expires_at`. Poll [`Self::get_group_connection`] until active or
+    /// released.
+    /// Inkbox must be able to verify when the code was sent.
+    /// Repeating the request returns the same pending offer only if the
+    /// agent still has iMessage enabled and no dedicated line.
+    pub fn create_group_connection(
+        &self,
+        agent_identity_id: &Uuid,
+    ) -> Result<IMessageGroupConnection> {
+        let body = json!({"agent_identity_id": agent_identity_id});
+        Ok(serde_json::from_value(self.http.post(
+            "/group-connections",
+            Some(&body),
+            crate::http::NO_QUERY,
+        )?)?)
+    }
+
+    /// Read a group connection in any state; requires an admin-scoped API key.
+    pub fn get_group_connection(&self, id: &Uuid) -> Result<IMessageGroupConnection> {
+        Ok(serde_json::from_value(self.http.get(
+            &format!("/group-connections/{id}"),
+            crate::http::NO_QUERY,
+        )?)?)
+    }
+
+    /// List pending and active connections of both origins, newest first.
+    /// Requires an admin API key.
+    pub fn list_group_connections(
+        &self,
+        agent_identity_id: Option<&Uuid>,
+    ) -> Result<Vec<IMessageGroupConnection>> {
+        let mut params = Vec::new();
+        if let Some(id) = agent_identity_id {
+            params.push(("agent_identity_id", id.to_string()));
+        }
+        let data = self.http.get("/group-connections", &params)?;
+        Ok(serde_json::from_value(data)?)
+    }
+
+    /// Request a different number and fresh deadline for a pending connection.
+    /// The agent must still have iMessage enabled and no dedicated line.
+    /// The ID and code stay the same. Requires an admin API key.
+    pub fn change_group_connection_number(&self, id: &Uuid) -> Result<IMessageGroupConnection> {
+        Ok(serde_json::from_value(self.http.post(
+            &format!("/group-connections/{id}/change-number"),
+            None::<&serde_json::Value>,
+            crate::http::NO_QUERY,
+        )?)?)
+    }
+
+    /// Cancel a request or disconnect a group. Requires an admin API key.
+    /// The number stays in the group and the agent keeps its history.
+    pub fn delete_group_connection(&self, id: &Uuid) -> Result<()> {
+        self.http.delete(&format!("/group-connections/{id}"))
     }
 
     /// List iMessage conversations with latest-message preview.
@@ -1385,6 +1444,8 @@ mod tests {
 
         mock.assert();
         assert!(conversations[0].is_group);
+        assert_eq!(conversations[0].total_count, 0);
+        assert!(conversations[0].latest_message_at.is_none());
         assert_eq!(conversations[0].assignment_id, None);
         assert_eq!(conversations[0].assignment_status, None);
         assert_eq!(conversations[0].remote_number, None);

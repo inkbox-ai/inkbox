@@ -1562,9 +1562,8 @@ impl AgentIdentity {
 
     /// Send an outbound iMessage as this identity.
     ///
-    /// Shared service requires the recipient to connect first. A dedicated
-    /// iMessage line may initiate a conversation, subject to server-side consent
-    /// and rate limits.
+    /// On standard shared lines, a one-to-one recipient must connect first.
+    /// A dedicated line can initiate a conversation, subject to consent and rate limits.
     ///
     /// # Arguments
     /// * `to` - E.164 recipient number. Mutually exclusive with `conversation_id`.
@@ -1636,7 +1635,8 @@ impl AgentIdentity {
         )
     }
 
-    /// Send to 2–20 distinct recipients as a dedicated iMessage group.
+    /// Send to 2–20 distinct recipients. New groups use the agent's own
+    /// iMessage line or, without one, a shared line belonging to its organization.
     ///
     /// `send_style` accepts the same [`IMessageSendStyle`] values as one-to-one
     /// sends and may be combined with the single supported media URL.
@@ -2666,6 +2666,33 @@ mod tests {
         let identity = identity_at(base_url, false);
         identity.data.borrow_mut().summary.imessage_enabled = true;
         identity
+    }
+
+    #[test]
+    fn imessage_group_send_without_a_personal_line() {
+        let server = MockServer::start();
+        let identity = imessage_identity_at(&server.base_url());
+        assert!(identity.imessage_number().is_none());
+        let to = vec!["+12025550101".to_string(), "+12025550102".to_string()];
+        let send = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/imessage/messages")
+                .query_param("agent_identity_id", IDENTITY_ID)
+                .json_body(json!({"to": to, "text": "Hello"}));
+            then.status(200).json_body(json!({"message": {
+                "id": Uuid::new_v4(), "conversation_id": Uuid::new_v4(), "direction": "outbound",
+                "message_type": "message", "service": "imessage", "is_read": false,
+                "is_group": true, "assignment_id": null, "participants": to,
+                "created_at": "2026-10-01T12:00:00Z", "updated_at": "2026-10-01T12:00:00Z"
+            }}));
+        });
+        let message = identity
+            .send_imessage_group(&to, Some("Hello"), None, None)
+            .unwrap();
+        send.assert();
+        assert!(message.is_group);
+        assert!(message.assignment_id.is_none());
+        assert_eq!(message.participants, Some(to));
     }
 
     #[test]

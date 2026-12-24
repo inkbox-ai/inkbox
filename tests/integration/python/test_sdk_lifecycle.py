@@ -10,7 +10,13 @@ from uuid import uuid4
 from tempfile import NamedTemporaryFile
 
 import pytest
-from inkbox import DraftRecipients, Inkbox, MailImportFormat, MailImportJobStatus
+from inkbox import (
+    DraftRecipients,
+    Inkbox,
+    InkboxAPIError,
+    MailImportFormat,
+    MailImportJobStatus,
+)
 from conftest import SdkIntegrationContext, log_step, poll_until
 
 
@@ -66,10 +72,18 @@ def test_python_sdk_lifecycle(sdk_context: SdkIntegrationContext) -> None:
         assert inkbox.identities.get_domain_affiliation(alpha_handle).affiliation is None
 
         log_step(ctx, f"create identity {bravo_handle}")
-        bravo = inkbox.create_identity(bravo_handle)
+        bravo = inkbox.create_identity(bravo_handle, imessage_enabled=True)
         assert bravo.agent_handle == bravo_handle
         assert bravo.mailbox is not None
         assert bravo.tunnel is not None
+
+        log_step(ctx, "check iMessage groups without organization-owned shared lines")
+        assert inkbox.imessages.list_group_connections() == []
+        assert inkbox.imessages.list_group_connections(agent_identity_id=bravo.id) == []
+        with pytest.raises(InkboxAPIError) as unavailable:
+            inkbox.imessages.create_group_connection(agent_identity_id=bravo.id)
+        assert unavailable.value.status_code == 409
+        assert unavailable.value.detail["error"] == "imessage_pool_unavailable"
 
         log_step(ctx, "import one EML through the Python SDK")
         imported_subject = f"python-import-{run_suffix}"
