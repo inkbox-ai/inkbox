@@ -18,7 +18,7 @@ from inkbox.exceptions import InkboxAPIError
 from inkbox.execution import validate_ids
 from inkbox.identities.hosting import (
     HostingConfiguration, HostingDelivery, HostingExecution, HostingExecutionPage,
-    HostingPorts, HostingPortsUpdate, HostingUpdate,
+    HostingPorts, HostingPortsUpdate, HostingUpdate, validate_hosting_model,
 )
 from inkbox.identities.exceptions import map_identity_conflict_error
 from inkbox.tunnels.types import Tunnel
@@ -66,6 +66,8 @@ class IdentitiesResource:
 
     def update_hosting(self, agent_handle: str, options: HostingUpdate) -> HostingConfiguration:
         """Enable, edit or remove hosting using the last read generation."""
+        if "default_model" in options:
+            validate_hosting_model(options["default_model"])
         generation = options.get("expected_generation")
         if type(generation) is not int or generation < 0:
             raise ValueError("Expected a nonnegative generation")

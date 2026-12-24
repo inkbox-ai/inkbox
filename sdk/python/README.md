@@ -142,6 +142,10 @@ with Inkbox() as inkbox:
     print(hosting.state)
 ```
 
+Omit `default_model` during setup to use the current default. Read the result in `hosting.default_model`. On edits, omission keeps the saved model. For choices on this agent, call `inkbox.computers.hosting_capabilities(identity_id=hosting.identity_id, execution_mode=hosting.execution_mode)`. Pass the returned `catalog_revision` with your selected route ID.
+
+Use `inkbox.computers.model_keys()` to find a matching saved key. OpenRouter models can use Inkbox credits or a matching saved key when the model lists that funding option. Existing GPT 6 and GPT 6.1 defaults and schedule pins keep working. Use the current catalog for new selections. [Saving or rotating one](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) requires `verify_inference=True` in the input to authorize a test request that may incur a charge.
+
 To set a three-minute idle timeout on the owner's computer and inspect recent executions, read the current generation first.
 
 ```python
@@ -163,6 +167,8 @@ Use an admin API key to list executions. Pass `before=page.next_before` if a cur
 The first page reports temporary compute usage over the last 24 hours in `temporary_vcpu_seconds_24h` (vCPU-seconds). An execution includes `mail_message_id` when you have access to its incoming email.
 
 Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+
+For scheduled runs, use `workspace = inkbox.identities.workspace("my-agent")` and `workspace.schedule_history(schedule_id, limit=20)`. Pass a nonempty `next_cursor` as `after` to read older runs. With conversation access, use `workspace.messages(conversation_id, turn_id=turn_id)` or pass `message_id` from an available output reference with its conversation ID. Keep the same filter when paging through messages. Only assistant messages are agent output.
 
 For hosted integrations, import `prepare_conversation` from `inkbox.conversation`. Use only a verified delivery whose event, activation, identity and execution match the current turn. Pass its `hosted_delivery["conversation"]` with `known_ids=[(message_id, revision)]` from the active session and the remaining history `budget`. Supply `history` in order as prior correspondence, use `temporary` only for this request and submit the live event once. Keep temporary notes out of logs, transcripts and summaries. The helper counts compact JSON bytes as a conservative token bound, up to 8,000 bytes and 30 prior messages.
 

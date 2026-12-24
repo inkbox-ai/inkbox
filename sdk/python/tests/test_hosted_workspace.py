@@ -75,6 +75,28 @@ def test_versioned_response_and_cursor_are_forwarded_without_replay():
     }
 
 
+def test_page_through_schedule_runs_and_query_their_output():
+    requests = []
+
+    def respond(request):
+        requests.append(request)
+        return httpx.Response(200, json={"items": [{"turn_id": "turn"}], "next_cursor": "older"})
+
+    with HttpTransport("synthetic-key", "https://example.test") as transport:
+        transport._client.close()
+        transport._client = httpx.Client(base_url="https://example.test", transport=httpx.MockTransport(respond))
+        workspace = HostedWorkspace(transport, "example")
+        first = workspace.schedule_history("schedule/id")
+        workspace.schedule_history("schedule/id", after=first["next_cursor"], limit=20)
+        workspace.messages("conversation", turn_id=first["items"][0]["turn_id"], after="page", snapshot="snap")
+        workspace.messages("conversation", message_id="msg")
+
+    assert requests[1].url.raw_path.split(b"?")[0].endswith(b"/schedules/schedule%2Fid/occurrences")
+    assert dict(requests[1].url.params) == {"after": "older", "limit": "20"}
+    assert dict(requests[2].url.params) == {"turn_id": "turn", "after": "page", "snapshot": "snap", "limit": "50"}
+    assert dict(requests[3].url.params) == {"message_id": "msg", "limit": "50"}
+
+
 def test_shared_events_stream_and_close():
     events = json.loads((FIXTURES / "events-v1.json").read_text())
     body = ": heartbeat\r\n\r\n" + "".join(

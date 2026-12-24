@@ -613,7 +613,7 @@ export type { HostingExecution, HostingExecutionPage, ExecutionMode, HostingConf
 
 export { ComputersResource } from "./computers.js";
 export type { ComputerShape, ComputerShapes, Computer, ComputerPortSetting, ComputerPort, ComputerCreated, ComputerOperationStarted, ComputerOperation, ComputerUpdated, ComputerExecResult, ComputerSnapshot, ComputerSnapshotStarted, ComputerActivationStarted, ComputerFork, ComputerCreateOptions, ComputerUpdateOptions, ComputerExecOptions } from "./computers.js";
-export type { HostingAdmission, HostingCapabilities, HostingCapability, HostingProviderCapability, ModelProvider, ModelKey, ModelKeyInput, ModelKeyChange } from "./computers.js";
+export type { HostingAdmission, HostingCapabilities, HostingCapabilitiesOptions, HostingCapability, HostingProviderCapability, HostingRoute, HostingFunding, ModelProvider, ModelKey, ModelKeyInput, ModelKeyChange } from "./computers.js";
 export type { ComputerSoftware, ComputerTemplate, ComputerTemplates, ComputerMetricSummary, ComputerUsageHistory, ComputerConversation, ComputerConversationList, ComputerConversationHistory, ComputerSessionRun } from "./computers.js";
 
 export * from "./hosted-workspace.js";

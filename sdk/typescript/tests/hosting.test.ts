@@ -10,10 +10,10 @@ it("retains qualified provider choices and the selected admission key", async ()
   const http = {get: vi.fn().mockResolvedValue(wire), post: vi.fn().mockResolvedValue({allowed: true})};
   const resource = new ComputersResource(http as unknown as HttpTransport);
   expect(await resource.hostingCapabilities()).toEqual(wire);
-  expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/hosting/capabilities", {include_pi: "true"});
+  expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/hosting/capabilities", {include_pi: "true", version: "2", execution_mode: "persistent"});
   expect(await resource.hostingAdmission({harness:"claude_code", shapeId:"v1-cpu2-ram8gb", credentialBindingId:"key", defaultModel:"claude-sonnet-5-5"})).toBe(true);
   expect(http.post).toHaveBeenCalledExactlyOnceWith("/computers/hosting/admission", {
-    harness:"claude_code",tier:undefined,shape_id:"v1-cpu2-ram8gb",credential_binding_id:"key",default_model:"claude-sonnet-5-5",
+    harness:"claude_code",tier:undefined,shape_id:"v1-cpu2-ram8gb",credential_binding_id:"key",default_model:"claude-sonnet-5-5",catalog_revision:undefined,
   });
 });
 
@@ -221,4 +221,59 @@ it("refreshes only the selected hosted event or caller message and propagates re
   expect(post).toHaveBeenCalledTimes(2);
   post.mockRejectedValueOnce(new Error("unavailable"));
   await expect(agent.refreshHostedConversation(event)).rejects.toThrow("unavailable");
+});
+
+it("discovers the applied catalog and reads mixed providers without widening key writes", async () => {
+  const wire = JSON.parse(readFileSync(new URL("../../../contracts/hosting-capabilities-v2.json", import.meta.url), "utf8"));
+  const keys = JSON.parse(readFileSync(new URL("../../../contracts/model-keys-v2.json", import.meta.url), "utf8"));
+  const http = { get: vi.fn().mockResolvedValue(wire), post: vi.fn(), put: vi.fn() };
+  const resource = new ComputersResource(http as unknown as HttpTransport);
+  const catalog = await resource.hostingCapabilities({executionMode: "ephemeral", identityId: "agent"});
+  expect(catalog).toEqual(wire);
+  expect(catalog.items[0]?.scoped_model_operations).toBe(true);
+  expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/hosting/capabilities", {
+    include_pi: "true", version: "2", execution_mode: "ephemeral", identity_id: "agent",
+  });
+  await resource.hostingCapabilities({machineId: "machine"});
+  expect(http.get).toHaveBeenLastCalledWith("/computers/hosting/capabilities", {
+    include_pi: "true", version: "2", execution_mode: "persistent", machine_id: "machine",
+  });
+  expect(() => resource.hostingCapabilities({machineId: "m", identityId: "i"})).toThrow();
+  http.get.mockResolvedValueOnce(keys).mockResolvedValueOnce(keys.items[0]);
+  expect(await resource.modelKeys()).toEqual(keys.items);
+  expect(http.get).toHaveBeenLastCalledWith("/computers/secret-bindings", {version: "2"});
+  expect((await resource.modelKey("key/path")).provider).toBe("openrouter");
+  expect(http.get).toHaveBeenLastCalledWith("/computers/secret-bindings/key%2Fpath", {version: "2"});
+  const input = {provider: "openrouter" as const, name: "Router", apiKey: "synthetic", verifyInference: true};
+  const body = {provider: "openrouter", name: "Router", api_key: "synthetic", verify_inference: true};
+  await resource.createModelKey(input, "once");
+  await resource.rotateModelKey("router", input, 1);
+  expect(() => resource.createModelKey({...input, provider: keys.items[2].provider}, "twice")).toThrow();
+  expect(() => resource.rotateModelKey("router", {...input, provider: keys.items[2].provider}, 2)).toThrow();
+  expect(http.post).toHaveBeenCalledExactlyOnceWith("/computers/secret-bindings", body, {headers: {"Idempotency-Key": "once"}});
+  expect(http.put).toHaveBeenCalledExactlyOnceWith("/computers/secret-bindings/router", {...body, expected_version: 1});
+});
+
+it("passes through model IDs and preserves omission on admission and creation", async () => {
+  const http = {post: vi.fn().mockResolvedValue({allowed: true}), put: vi.fn()};
+  const computers = new ComputersResource(http as unknown as HttpTransport);
+  const identities = new IdentitiesResource(http as unknown as HttpTransport);
+  for (const defaultModel of [undefined, "gpt-6.1-terra", "claude-sonnet-5-5", "or-anthropic-claude-sonnet-5.6", "A_." + "a".repeat(61)]) {
+    const credentialBindingId = defaultModel === "or-anthropic-claude-sonnet-5.6" ? "router" : undefined;
+    const options = {harness: "hermes" as const, defaultModel, credentialBindingId, catalogRevision: "catalog-example"};
+    const selection = {harness: "hermes", catalog_revision: "catalog-example", ...(defaultModel ? {default_model: defaultModel} : {}),
+      ...(credentialBindingId ? {credential_binding_id: credentialBindingId} : {})};
+    expect(await computers.hostingAdmission(options)).toBe(true);
+    expect(JSON.parse(JSON.stringify(http.post.mock.lastCall![1]))).toEqual(selection);
+    http.put.mockResolvedValueOnce({mode: "inkbox", identity_id: "agent", default_model: defaultModel ?? "claude-sonnet-5-6"});
+    const result = await identities.updateHosting("agent", {...options, expectedGeneration: 0});
+    expect(result.defaultModel).toBe(defaultModel ?? "claude-sonnet-5-6");
+    expect(JSON.parse(JSON.stringify(http.put.mock.lastCall![1]))).toEqual({
+      ...selection, expected_generation: 0,
+    });
+  }
+  for (const defaultModel of ["", "provider/model", "é", "x".repeat(65), "id\n"]) {
+    await expect(computers.hostingAdmission({harness: "hermes", defaultModel})).rejects.toThrow("model ID");
+    await expect(identities.updateHosting("agent", {expectedGeneration: 0, defaultModel})).rejects.toThrow("model ID");
+  }
 });

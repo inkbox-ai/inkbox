@@ -1,0 +1,8 @@
+{
+  "items": [
+    {"id": "router", "provider": "openrouter", "name": "Router", "display_suffix": "1234", "version": 1, "revoked": false},
+    {"id": "retired", "provider": "openrouter", "name": "Retired", "display_suffix": null, "version": 2, "revoked": true},
+    {"id": "future", "provider": "future", "name": "New", "display_suffix": "4321", "version": 1, "revoked": false},
+    {"id": "direct", "provider": "anthropic", "name": "Direct", "display_suffix": "2345", "version": 3, "revoked": false}
+  ]
+}

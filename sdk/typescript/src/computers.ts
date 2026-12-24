@@ -1,23 +1,78 @@
 import type { HttpTransport } from "./_http.js";
-import type { HostingHarness, HostingModel } from "./identities/hosting.js";
+import { validateHostingModel, type ExecutionMode, type HostingHarness, type HostingModel } from "./identities/hosting.js";
 import { InkboxError, validateIdempotencyKey } from "./_http.js";
 
-export type ModelProvider = "openai" | "anthropic" | "deepseek";
-export interface HostingProviderCapability { id: ModelProvider; models: string[]; funding: ("organization_key" | "inkbox_credits")[] }
-export interface HostingCapability { harness: HostingHarness; available: boolean; shape_ids: string[]; providers: HostingProviderCapability[] }
-export interface HostingCapabilities { version: number; items: HostingCapability[] }
+const modelProviders = ["openai", "anthropic", "deepseek", "openrouter"] as const;
+export type ModelProvider = typeof modelProviders[number];
+export type HostingFunding = "organization_key" | "inkbox_credits";
+export interface HostingRoute {
+  id: HostingModel;
+  label: string;
+  protocol: string;
+  funding: HostingFunding[];
+  context_tokens: number;
+  output_tokens: number;
+}
+export interface HostingProviderCapability {
+  id: string;
+  models: HostingModel[];
+  funding: HostingFunding[];
+  /** Default with this provider's organization key. */
+  default_model?: HostingModel | null;
+  routes?: HostingRoute[];
+}
+export interface HostingCapability {
+  harness: HostingHarness;
+  available: boolean;
+  shape_ids: string[];
+  /** Only true permits cross-provider Chat overrides with credits. */
+  scoped_model_operations?: boolean;
+  providers: HostingProviderCapability[];
+  image?: string | null;
+  /** Default with Inkbox credits. */
+  default_model?: HostingModel | null;
+}
+export interface HostingCapabilities {
+  version: number;
+  items: HostingCapability[];
+  catalog_revision?: string;
+  execution_mode?: ExecutionMode;
+}
+export interface HostingCapabilitiesOptions {
+  executionMode?: ExecutionMode;
+  machineId?: string;
+  identityId?: string;
+}
 export interface HostingAdmission {
   harness: HostingHarness;
   tier?: string;
   shapeId?: string;
   credentialBindingId?: string | null;
   defaultModel?: HostingModel;
+  catalogRevision?: string;
 }
 export interface ModelKey {
-  id: string; name: string; provider: ModelProvider; display_suffix: string | null;
+  id: string; name: string; provider: string; display_suffix: string | null;
   version: number; revoked: boolean; created_at?: string; updated_at?: string;
 }
-export interface ModelKeyInput { provider: ModelProvider; name: string; apiKey: string }
+export interface ModelKeyInput {
+  provider: ModelProvider;
+  name: string;
+  apiKey: string;
+  /** Allow a potentially chargeable OpenRouter test request. */
+  verifyInference?: boolean;
+}
+
+function modelKeyBody(input: ModelKeyInput) {
+  if (!modelProviders.includes(input.provider)) throw new TypeError("Unsupported model key provider");
+  if (input.verifyInference !== undefined && typeof input.verifyInference !== "boolean")
+    throw new TypeError("Expected a boolean for verifyInference");
+  return {
+    provider: input.provider, name: input.name, api_key: input.apiKey,
+    ...(input.verifyInference === undefined ? {} : {verify_inference: input.verifyInference}),
+  };
+}
+
 export interface ModelKeyChange { id: string; version: number; revoked: boolean }
 
 export interface ComputerSoftware {
@@ -177,28 +232,41 @@ export class ComputersResource {
   shapes(): Promise<ComputerShapes> {
     return this.http.get("/computers/shapes");
   }
-  hostingCapabilities(): Promise<HostingCapabilities> {
-    return this.http.get("/computers/hosting/capabilities", {include_pi: "true"});
+  /** Discover creation defaults or the choices for one existing agent. */
+  hostingCapabilities(options: HostingCapabilitiesOptions = {}): Promise<HostingCapabilities> {
+    const {executionMode = "persistent", machineId, identityId} = options;
+    if (machineId !== undefined && identityId !== undefined)
+      throw new TypeError("Specify only one of machineId and identityId");
+    return this.http.get("/computers/hosting/capabilities", {
+      include_pi: "true", version: "2", execution_mode: executionMode,
+      ...(machineId === undefined ? {} : {machine_id: machineId}),
+      ...(identityId === undefined ? {} : {identity_id: identityId}),
+    });
   }
   /** Check current eligibility without reserving capacity. */
   async hostingAdmission(options: HostingAdmission): Promise<boolean> {
+    if (options.defaultModel !== undefined) validateHostingModel(options.defaultModel);
     const result = await this.http.post<{allowed: boolean}>("/computers/hosting/admission", {
       harness: options.harness, tier: options.tier, shape_id: options.shapeId,
       credential_binding_id: options.credentialBindingId, default_model: options.defaultModel,
+      catalog_revision: options.catalogRevision,
     });
     return result.allowed;
   }
   async modelKeys(): Promise<ModelKey[]> {
-    return (await this.http.get<{items: ModelKey[]}>("/computers/secret-bindings")).items;
+    return (await this.http.get<{items: ModelKey[]}>("/computers/secret-bindings", {version: "2"})).items;
+  }
+  modelKey(id: string): Promise<ModelKey> {
+    return this.http.get(`/computers/secret-bindings/${encodeURIComponent(id)}`, {version: "2"});
   }
   createModelKey(input: ModelKeyInput, idempotencyKey: string): Promise<ModelKey> {
     validateIdempotencyKey(idempotencyKey);
-    return this.http.post("/computers/secret-bindings", {provider: input.provider, name: input.name, api_key: input.apiKey},
+    return this.http.post("/computers/secret-bindings", modelKeyBody(input),
       {headers: {"Idempotency-Key": idempotencyKey}});
   }
   rotateModelKey(id: string, input: ModelKeyInput, expectedVersion: number): Promise<ModelKeyChange> {
     return this.http.put(`/computers/secret-bindings/${encodeURIComponent(id)}`,
-      {provider: input.provider, name: input.name, api_key: input.apiKey, expected_version: expectedVersion});
+      {...modelKeyBody(input), expected_version: expectedVersion});
   }
   revokeModelKey(id: string): Promise<ModelKeyChange> {
     return this.http.deleteWithResponse(`/computers/secret-bindings/${encodeURIComponent(id)}`);

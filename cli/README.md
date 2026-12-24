@@ -97,6 +97,17 @@ inkbox identity hosting configure my-agent --expected-generation 0 --harness cod
 inkbox identity hosting get my-agent
 ```
 
+Omit `--default-model` during setup to use the current default. On edits, omission keeps the saved model. Run `inkbox computers capabilities --execution-mode persistent` before setup. For an existing agent, add `--identity-id "$IDENTITY_ID"` and use its execution mode. Pass the selected route ID with `--default-model` and the returned `catalog_revision` with `--catalog-revision`.
+
+Use `--credits` for routes offering `inkbox_credits` or `--model-key "$KEY_ID"` for a matching saved key. OpenRouter models can use Inkbox credits or a matching saved key when the model lists that funding option. Existing GPT 6 and GPT 6.1 defaults and schedule pins keep working. Use the current catalog for new selections. Use `inkbox computers model-keys list` or `inkbox computers model-keys get "$KEY_ID"` to inspect keys.
+
+The following [OpenRouter key setup](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) reads a provider key from a protected file on standard input. Use `--verify-inference` only if you authorize a test request that may incur a charge. Save a unique idempotency key and reuse it for retries of this creation.
+
+```bash
+inkbox computers model-keys create --provider openrouter --name "Agent models" \
+  --key-stdin --verify-inference --idempotency-key "$KEY_CREATION_ID" < "$KEY_FILE"
+```
+
 Set `GENERATION` to the value from `hosting get`. The owner's computer defaults to a 60-second idle timeout. To select three minutes and read recent executions, run
 
 ```bash
@@ -109,6 +120,8 @@ Use an admin API key to list executions. Pass `--before` with the returned `next
 The first page reports temporary compute usage over the last 24 hours in `temporaryVcpuSeconds24h` (vCPU-seconds). An execution includes `mailMessageId` when you have access to its incoming email.
 
 Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
+
+Use `inkbox --json identity hosting workspace schedule-history my-agent "$SCHEDULE_ID" --limit 20` for scheduled runs. Pass a nonempty `next_cursor` to `--after` to read older runs. With conversation access, use `inkbox --json identity hosting chat messages my-agent "$CONVERSATION_ID" --turn-id "$TURN_ID"` or use `--message-id` with the message and conversation IDs from an available output reference. Keep the same filter when paging through messages. Only assistant messages are agent output.
 
 To run a command on a separate [sandbox](https://inkbox.ai/docs/capabilities/computers), set `SANDBOX_ID` to the ID of a running sandbox from `inkbox computer list`:
 

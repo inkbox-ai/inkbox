@@ -90,14 +90,19 @@ export function registerWorkspaceCommands(hosting: Command): void {
     .command("messages <handle> <conversation>")
     .option("--after <cursor>")
     .option("--snapshot <token>")
+    .option("--limit <count>", "Page size (1–100)", pageSize, 50)
+    .option("--message-id <id>", "Read a specific message from a run's output references")
+    .option("--turn-id <id>", "Read messages from a specific turn")
     .action(
       withErrorHandler(async function (
         this: Command,
         h: string,
         c: string,
-        o: { after?: string; snapshot?: string },
+        o: { after?: string; snapshot?: string; limit: number; messageId?: string; turnId?: string },
       ) {
-        show(this, await resource(this, h).messages(c, o.after, o.snapshot));
+        show(this, await resource(this, h).messages(c, o.after, o.snapshot, o.limit, {
+          message_id: o.messageId, turn_id: o.turnId,
+        }));
       }),
     );
   chat
@@ -451,9 +456,11 @@ export function registerWorkspaceCommands(hosting: Command): void {
         );
       }),
     );
-  workspace.command("schedule-history <handle> <id>").action(
-    withErrorHandler(async function (this: Command, h: string, id: string) {
-      show(this, await resource(this, h).scheduleHistory(id));
-    }),
-  );
+  workspace.command("schedule-history <handle> <id>")
+    .description("List retained runs newest first. Pass next_cursor to --after for older runs.")
+    .option("--after <cursor>", "Continue from next_cursor")
+    .option("--limit <count>", "Page size (1–100)", pageSize, 100)
+    .action(withErrorHandler(async function (this: Command, h: string, id: string, o: { after?: string; limit: number }) {
+      show(this, await resource(this, h).scheduleHistory(id, o.after, o.limit));
+    }));
 }

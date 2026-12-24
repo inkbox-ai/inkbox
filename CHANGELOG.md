@@ -1,6 +1,17 @@
 # Changelog
 
-## 0.7.64 (unreleased)
+## 0.7.65 (unreleased)
+
+### Added
+
+- Page through scheduled runs and read individual runs' output in the Python, TypeScript and Rust SDKs and CLI. Use `identity hosting workspace schedule-history` with `--after` and `--limit`, then `identity hosting chat messages` with `--turn-id` or `--message-id`.
+- The Python, TypeScript and Rust SDKs and the CLI can list available hosted models, their funding options and defaults, manage model keys including OpenRouter, and select a model for a single chat turn. Hosting updates can include the catalog revision used to choose the model.
+
+### Fixed
+
+- Python `ManagedInbox` settles SMS replies rejected for missing or withdrawn consent without hiding other agent failures or blocking the next message.
+
+## 0.7.64
 
 ### Added
 
@@ -17,7 +28,7 @@
 
 - Existing send and reply signatures are unchanged. Standard shared lines remain one-to-one. Group connection management requires an admin API key; sending does not. Groups started by sending on an organization's shared line have `origin: "direct"` and no code or expiry.
 
-## 0.7.63 (unreleased)
+## 0.7.63
 
 ### Added
 

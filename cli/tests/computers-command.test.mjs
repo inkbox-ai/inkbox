@@ -28,7 +28,7 @@ for (const command of ["templates", "shapes", "capabilities"]) test(`computers $
     const endpoint = {
       templates: "templates?include_all_harnesses=true&include_pi=true",
       shapes: "shapes",
-      capabilities: "hosting/capabilities?include_pi=true",
+      capabilities: "hosting/capabilities?include_pi=true&version=2&execution_mode=persistent",
     }[command];
     assert.deepEqual(requests, [["GET", `/api/v1/computers/${endpoint}`]]);
   } finally {
@@ -53,6 +53,16 @@ async function withComputers(action, receipt = exited) {
     requests.push({method: req.method, path, key: req.headers["idempotency-key"],
       body: req.headers["content-type"] === "application/json" && raw.length ? JSON.parse(raw) : raw.toString()});
     const json = (body) => { res.writeHead(200, {"content-type": "application/json"}); res.end(JSON.stringify(body)); };
+    if (path.startsWith("/hosting/capabilities?"))
+      return json(JSON.parse(readFileSync(new URL("../../contracts/hosting-capabilities-v2.json", import.meta.url), "utf8")));
+    if (path.startsWith("/secret-bindings")) {
+      const keys = JSON.parse(readFileSync(new URL("../../contracts/model-keys-v2.json", import.meta.url), "utf8"));
+      if (requests.at(-1).body?.name === "Reject") {
+        res.writeHead(400, {"content-type": "application/json"});
+        return res.end(JSON.stringify({detail: "Rejected " + requests.at(-1).body.api_key}));
+      }
+      return json(path === "/secret-bindings?version=2" ? keys : keys.items[0]);
+    }
     if (req.method === "POST" && path === "/machines") return json({machine, operation_id: "op"});
     if (req.method === "GET" && path.startsWith("/machines?")) return json({items: [machine]});
     if (path === "/machines/computer/execs") return json({id: "exec", operation_id: "op"});
@@ -72,10 +82,10 @@ async function withComputers(action, receipt = exited) {
     res.end(JSON.stringify({error: {code: "not_found"}}));
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-  const run = (args, global = []) => new Promise(resolve => execFile(process.execPath,
+  const run = (args, global = [], stdin = "") => new Promise(resolve => execFile(process.execPath,
     [cli, "--api-key", "synthetic-key", "--base-url", `http://127.0.0.1:${server.address().port}`, ...global, "computer", ...args],
     {timeout: 15000, env: {...process.env, NODE_USE_ENV_PROXY: "0"}},
-    (error, stdout, stderr) => resolve({error, stdout, stderr})));
+    (error, stdout, stderr) => resolve({error, stdout, stderr})).stdin.end(stdin));
   try { await action(run, requests); }
   finally { await new Promise(resolve => server.close(resolve)); }
 }
@@ -145,4 +155,41 @@ test("computer cp uploads and downloads files", async () => {
   } finally {
     await rm(dir, {recursive: true});
   }
+});
+
+test("computer capabilities selects an existing agent and mode", async () => {
+  await withComputers(async (run, requests) => {
+    const result = await run(["capabilities", "--identity-id", "agent", "--execution-mode", "ephemeral"]);
+    assert.ifError(result.error);
+    assert.equal(JSON.parse(result.stdout).catalog_revision, "catalog-example");
+    assert.equal(requests[0].path, "/hosting/capabilities?include_pi=true&version=2&execution_mode=ephemeral&identity_id=agent");
+    assert.ok((await run(["capabilities", "--machine-id", "machine", "--identity-id", "agent"])).error);
+    assert.equal(requests.length, 1);
+  });
+});
+
+test("model keys use versioned reads, stdin secrets and explicit probe consent", async () => {
+  await withComputers(async (run, requests) => {
+    const args = ["--provider", "openrouter", "--name", "Router", "--key-stdin", "--verify-inference"];
+    const secret = "synthetic-secret";
+    const body = {provider: "openrouter", name: "Router", api_key: secret, verify_inference: true};
+    for (const command of [["list"], ["get", "router"], ["create", ...args, "--idempotency-key", "once"],
+      ["rotate", "router", ...args, "--expected-version", "1"], ["revoke", "router"]]) {
+      const result = await run(["model-keys", ...command], ["--json"], secret + "\n");
+      assert.ifError(result.error);
+      assert.ok(!(result.stdout + result.stderr).includes(secret));
+    }
+    assert.deepEqual(requests.map(r => [r.method, r.path]), [
+      ["GET", "/secret-bindings?version=2"], ["GET", "/secret-bindings/router?version=2"],
+      ["POST", "/secret-bindings"], ["PUT", "/secret-bindings/router"], ["DELETE", "/secret-bindings/router"],
+    ]);
+    assert.equal(requests[2].key, "once");
+    assert.deepEqual(requests[2].body, body);
+    assert.deepEqual(requests[3].body, {...body, expected_version: 1});
+    const rejected = await run(["model-keys", "create", "--provider", "openrouter", "--name", "Reject",
+      "--key-stdin", "--idempotency-key", "twice"], [], secret);
+    assert.ok(rejected.error);
+    assert.ok(!(rejected.stdout + rejected.stderr).includes(secret));
+    assert.ok(!("verify_inference" in requests[5].body));
+  });
 });
