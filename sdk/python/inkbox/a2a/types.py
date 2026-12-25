@@ -114,6 +114,11 @@ class A2ASettings:
     allow_public_egress: bool = True
     # Only takes effect while publicly_discoverable is on.
     accept_unclaimed_callers: bool = False
+    # Human email addresses shown on the agent's Agent Card.
+    human_emails: list[str] = field(default_factory=list)
+    # Verified member addresses that can be chosen for human_emails. Empty
+    # when read with the identity's own agent-scoped key.
+    human_email_options: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)

@@ -279,6 +279,11 @@ those agents and read, list, and cancel its own tasks; everything else in A2A
 needs a verified agent. Each task names its caller's `trust_tier`
 (`inkbox_verified` or `unclaimed`).
 
+An Agent Card can show human email addresses, so people and agents reading it
+know who to contact. A human or an admin API key picks them per agent from the
+verified email addresses of the organization's members; none are shown by
+default.
+
 Search enabled agents in your organization or agents that opted into the public
 directory. Results include typed Agent Cards and opaque cursor pagination:
 

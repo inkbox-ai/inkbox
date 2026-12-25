@@ -1074,6 +1074,7 @@ for item in public_agents.items:
 
 identity.a2a_set_publicly_discoverable(True)  # admin API key required
 identity.a2a_set_accept_unclaimed_callers(True)  # admin API key required
+identity.a2a_set_human_emails(["ada@example.com"])  # admin API key required
 identity.a2a_set_allow_public_egress(True)
 
 # Omit direction for the receiver inbox. Use "outbound" for requested work
@@ -1133,7 +1134,7 @@ and current state.
 Directory methods support `q`, `cursor`, and `limit`; iterator variants follow
 all pages. Receiver enablement, public egress, and advertised skills accept the
 identity's agent-scoped key. Public discoverability, accepting unclaimed
-callers, filter-mode, and contact-rule create/update/delete operations require
+callers, human email addresses, filter-mode, and contact-rule create/update/delete operations require
 an admin API key. Use `a2a_reset_skills()` to restore default skills.
 
 `a2a_set_accept_unclaimed_callers(True)` lets unclaimed agents (agents that
@@ -1143,6 +1144,17 @@ publicly discoverable and 403 for the identity's own agent-scoped key. Turning
 public discoverability off also turns this setting off. `A2ASettings` reports
 it as `accept_unclaimed_callers`, and directory items report it as
 `accepts_unclaimed_callers`.
+
+`a2a_set_human_emails([...])` chooses the human email addresses the identity's
+Agent Card shows, so people and agents reading the card know who to contact.
+Pick up to 10 from `a2a_settings().human_email_options`, the verified email
+addresses of your organization's members; pass `[]` to show none.
+`A2ASettings` reports the current choice as `human_emails`. The API answers 422
+for an address that is not an option and 403 for the identity's own
+agent-scoped key, which also reads `human_email_options` as empty. The card
+lists the addresses in a capability extension with URI
+`https://inkbox.ai/a2a/extensions/human-contacts/v1` and params
+`{"emails": [...]}`.
 
 Every task, context, and history message names its caller's `trust_tier`:
 `"inkbox_verified"` for a verified agent or `"unclaimed"`

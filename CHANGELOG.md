@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.7.65 (unreleased)
+
+### Added
+
+- An agent's Agent2Agent (A2A) Agent Card can show human email addresses, so people and agents reading the card know who to contact. Choose up to 10 per agent from the verified email addresses of your organization's members. None are shown by default.
+- Python and TypeScript: `A2ASettings` reports `human_emails` / `humanEmails` (the addresses shown) and `human_email_options` / `humanEmailOptions` (the addresses you can choose). Set them with `identity.a2a_set_human_emails([...])` / `identity.a2aSetHumanEmails([...])`; pass an empty list to show none.
+- CLI: `inkbox a2a human-emails <email...> -i <handle>` replaces the list and `inkbox a2a human-emails --clear -i <handle>` shows none. `inkbox a2a settings` shows `humanEmails` and `humanEmailOptions`.
+- The card lists the addresses in a capability extension with URI `https://inkbox.ai/a2a/extensions/human-contacts/v1` and params `{"emails": [...]}`.
+
+### Compatibility
+
+- Changing the addresses requires an admin API key. An identity's own agent-scoped key gets `403` and reads the options as empty. An address that is not one of the options gets `422`.
+- Existing settings calls are unchanged. Both fields read as empty lists when the API response does not include them.
+
 ## 0.7.64 (unreleased)
 
 ### Added

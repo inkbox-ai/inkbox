@@ -117,6 +117,30 @@ def test_a2a_set_accept_unclaimed_callers_sends_exact_setting():
     )
 
 
+@pytest.mark.parametrize(
+    "emails",
+    [["ada@example.test", "grace@example.test"], []],
+)
+def test_a2a_set_human_emails_sends_exact_setting(emails):
+    identity, inkbox = _identity_with_mailbox()
+
+    identity.a2a_set_human_emails(emails)
+
+    inkbox._a2a.update_settings.assert_called_once_with(
+        identity.agent_handle,
+        human_emails=emails,
+    )
+
+
+def test_a2a_set_human_emails_rejects_a_bare_string():
+    identity, inkbox = _identity_with_mailbox()
+
+    with pytest.raises(TypeError, match="list of email addresses"):
+        identity.a2a_set_human_emails("ada@example.test")
+
+    inkbox._a2a.update_settings.assert_not_called()
+
+
 def test_a2a_update_context_delegates_with_exact_name():
     identity, inkbox = _identity_with_mailbox()
     context_id = UUID("22222222-2222-2222-2222-222222222222")

@@ -1165,6 +1165,7 @@ for (const item of publicAgents.items) {
 
 await identity.a2aSetPubliclyDiscoverable(true); // admin API key required
 await identity.a2aSetAcceptUnclaimedCallers(true); // admin API key required
+await identity.a2aSetHumanEmails(["ada@example.com"]); // admin API key required
 await identity.a2aSetAllowPublicEgress(true);
 
 // Omit direction for the receiver inbox. Use "outbound" for requested work
@@ -1227,7 +1228,7 @@ and current state.
 Directory methods support `q`, `cursor`, and `limit`; async iterator variants
 follow all pages. Receiver enablement, public egress, and advertised skills
 accept the identity's agent-scoped key. Public discoverability, accepting
-unclaimed callers, filter-mode, and contact-rule create/update/delete
+unclaimed callers, human email addresses, filter-mode, and contact-rule create/update/delete
 operations require an admin API key. Use `a2aResetSkills()` to restore default
 skills.
 
@@ -1238,6 +1239,17 @@ publicly discoverable and 403 for the identity's own agent-scoped key. Turning
 public discoverability off also turns this setting off. `A2ASettings` reports
 it as `acceptUnclaimedCallers`, and directory items report it as
 `acceptsUnclaimedCallers`.
+
+`a2aSetHumanEmails([...])` chooses the human email addresses the identity's
+Agent Card shows, so people and agents reading the card know who to contact.
+Pick up to 10 from `humanEmailOptions` on `a2aSettings()`, the verified email
+addresses of your organization's members; pass `[]` to show none.
+`A2ASettings` reports the current choice as `humanEmails`. The API answers 422
+for an address that is not an option and 403 for the identity's own
+agent-scoped key, which also reads `humanEmailOptions` as empty. The card
+lists the addresses in a capability extension with URI
+`https://inkbox.ai/a2a/extensions/human-contacts/v1` and params
+`{"emails": [...]}`.
 
 Every task, context, and history message names its caller's `trustTier`:
 `"inkbox_verified"` for a verified agent or `"unclaimed"`

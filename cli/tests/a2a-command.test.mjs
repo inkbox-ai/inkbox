@@ -31,6 +31,7 @@ test("A2A exposes receiver inbox and caller sent-history commands", () => {
   assert.match(text, /settings/);
   assert.match(text, /publicly-discoverable/);
   assert.match(text, /accept-unclaimed-callers/);
+  assert.match(text, /human-emails/);
   assert.match(text, /public-egress/);
 });
 
@@ -113,6 +114,8 @@ test("A2A admission controls expose complete admin operations", () => {
   assert.match(help("a2a", "settings"), /--identity <handle>/);
   assert.match(help("a2a", "publicly-discoverable"), /--identity <handle>/);
   assert.match(help("a2a", "accept-unclaimed-callers"), /--identity <handle>/);
+  assert.match(help("a2a", "human-emails"), /--identity <handle>/);
+  assert.match(help("a2a", "human-emails"), /--clear/);
   assert.match(help("a2a", "public-egress"), /--identity <handle>/);
 });
 
@@ -507,6 +510,85 @@ test("A2A accept-unclaimed-callers sends the exact setting", async (t) => {
     run("a2a", "accept-unclaimed-callers", "yes", "-i", "researcher"),
     /state must be 'true' or 'false'/,
   );
+});
+
+test("A2A human-emails sets and clears the exact setting", async (t) => {
+  const settings = {
+    enabled: true,
+    publicly_discoverable: false,
+    allow_public_egress: true,
+    accept_unclaimed_callers: false,
+    human_emails: [],
+    human_email_options: ["ada@example.test", "grace@example.test"],
+    filter_mode: "blacklist",
+    skills: null,
+    card_url: "https://example.test/a2a/researcher/card",
+    inbound_task_count: 0,
+    outbound_task_count: 0,
+    updated_at: null,
+  };
+  const { requests, run } = await startServer(t, (request, response, body) => {
+    if (request.url === "/api/v1/identities/researcher") {
+      response.end(JSON.stringify({
+        id: "33333333-3333-3333-3333-333333333333",
+        organization_id: "org-b",
+        agent_handle: "researcher",
+        display_name: "Researcher",
+        description: null,
+        email_address: "researcher@example.test",
+        imessage_enabled: false,
+        created_at: "2026-08-01T00:00:00Z",
+        updated_at: "2026-08-01T00:00:00Z",
+        mailbox: null,
+        phone_number: null,
+        imessage_number: null,
+        tunnel: null,
+      }));
+      return;
+    }
+    if (request.method === "PUT") {
+      settings.human_emails = JSON.parse(body).human_emails;
+    }
+    response.end(JSON.stringify(settings));
+  });
+
+  const updated = await run(
+    "--json", "a2a", "human-emails",
+    "ada@example.test", "grace@example.test", "-i", "researcher",
+  );
+  const shown = await run("--json", "a2a", "settings", "-i", "researcher");
+
+  assert.deepEqual(
+    JSON.parse(updated.stdout).humanEmails,
+    ["ada@example.test", "grace@example.test"],
+  );
+  assert.deepEqual(
+    JSON.parse(shown.stdout).humanEmailOptions,
+    ["ada@example.test", "grace@example.test"],
+  );
+
+  const cleared = await run(
+    "--json", "a2a", "human-emails", "--clear", "-i", "researcher",
+  );
+  assert.deepEqual(JSON.parse(cleared.stdout).humanEmails, []);
+
+  const puts = requests.filter(({ method }) => method === "PUT");
+  assert.equal(puts.length, 2);
+  assert.equal(puts[0].url, "/api/v1/identities/researcher/a2a/settings");
+  assert.deepEqual(JSON.parse(puts[0].body), {
+    human_emails: ["ada@example.test", "grace@example.test"],
+  });
+  assert.deepEqual(JSON.parse(puts[1].body), { human_emails: [] });
+
+  await assert.rejects(
+    run("a2a", "human-emails", "-i", "researcher"),
+    /pass at least one email address, or --clear/,
+  );
+  await assert.rejects(
+    run("a2a", "human-emails", "ada@example.test", "--clear", "-i", "researcher"),
+    /pass email addresses or --clear, not both/,
+  );
+  assert.equal(requests.filter(({ method }) => method === "PUT").length, 2);
 });
 
 test("A2A directory shows which agents accept unclaimed callers", async (t) => {
