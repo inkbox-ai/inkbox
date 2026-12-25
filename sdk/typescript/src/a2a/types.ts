@@ -55,6 +55,13 @@ export interface A2ASettings {
   allowPublicEgress: boolean;
   /** Only takes effect while `publiclyDiscoverable` is on. */
   acceptUnclaimedCallers: boolean;
+  /** Human email addresses shown on the agent's Agent Card. */
+  humanEmails: string[];
+  /**
+   * Verified member addresses that can be chosen for `humanEmails`. Empty
+   * when read with the identity's own agent-scoped key.
+   */
+  humanEmailOptions: string[];
   filterMode: string;
   skills: A2ASkill[] | null;
   cardUrl: string;

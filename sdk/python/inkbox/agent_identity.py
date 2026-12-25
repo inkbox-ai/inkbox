@@ -1996,6 +1996,20 @@ class AgentIdentity:
             accept_unclaimed_callers=enabled,
         )
 
+    def a2a_set_human_emails(self, emails: list[str]) -> A2ASettings:
+        """Set the human email addresses shown on the Agent Card (admin-only).
+
+        Each address must be one of ``a2a_settings().human_email_options``,
+        the verified email addresses of the organization's members. At most
+        10. Pass an empty list to show none.
+        """
+        if isinstance(emails, str):
+            raise TypeError("emails must be a list of email addresses")
+        return self._inkbox._a2a.update_settings(
+            self.agent_handle,
+            human_emails=list(emails),
+        )
+
     def a2a_set_allow_public_egress(self, enabled: bool) -> A2ASettings:
         """Allow or deny A2A calls to publicly discoverable agents."""
         return self._inkbox._a2a.update_settings(

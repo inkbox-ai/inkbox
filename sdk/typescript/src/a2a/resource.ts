@@ -58,6 +58,8 @@ function parseSettings(raw: Raw): A2ASettings {
     publiclyDiscoverable: raw.publicly_discoverable ?? false,
     allowPublicEgress: raw.allow_public_egress ?? true,
     acceptUnclaimedCallers: raw.accept_unclaimed_callers ?? false,
+    humanEmails: raw.human_emails ?? [],
+    humanEmailOptions: raw.human_email_options ?? [],
     filterMode: raw.filter_mode,
     skills: raw.skills ?? null,
     cardUrl: raw.card_url,
@@ -109,6 +111,7 @@ export class A2AResource {
       publicly_discoverable?: boolean;
       allow_public_egress?: boolean;
       accept_unclaimed_callers?: boolean;
+      human_emails?: string[];
       filter_mode?: FilterMode;
       skills?: A2ASkill[] | null;
     },

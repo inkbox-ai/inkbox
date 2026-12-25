@@ -335,6 +335,29 @@ export function registerA2ACommands(program: Command): void {
       output(result, { json: !!getGlobalOpts(this).json });
     }));
 
+  a2a.command("human-emails [emails...]")
+    .description(
+      "Set the human email addresses shown on the Agent Card (admin API key required)",
+    )
+    .requiredOption("-i, --identity <handle>", "Agent identity handle")
+    .option("--clear", "Show no human email addresses")
+    .action(withErrorHandler(async function (
+      this: Command,
+      emails: string[],
+      options: { identity: string; clear?: boolean },
+    ) {
+      if (options.clear && emails.length > 0) {
+        throw new TypeError("pass email addresses or --clear, not both");
+      }
+      if (!options.clear && emails.length === 0) {
+        throw new TypeError("pass at least one email address, or --clear");
+      }
+      const result = await (
+        await identityFor(this, options.identity)
+      ).a2aSetHumanEmails(options.clear ? [] : emails);
+      output(result, { json: !!getGlobalOpts(this).json });
+    }));
+
   a2a.command("public-egress <state>")
     .description("Allow or deny calls to publicly discoverable agents")
     .requiredOption("-i, --identity <handle>", "Agent identity handle")

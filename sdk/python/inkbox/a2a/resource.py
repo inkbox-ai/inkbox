@@ -69,6 +69,8 @@ class A2AResource:
             publicly_discoverable=data.get("publicly_discoverable", False),
             allow_public_egress=data.get("allow_public_egress", True),
             accept_unclaimed_callers=data.get("accept_unclaimed_callers", False),
+            human_emails=list(data.get("human_emails") or []),
+            human_email_options=list(data.get("human_email_options") or []),
             filter_mode=data["filter_mode"],
             skills=(
                 [parse_skill(item) for item in data["skills"]]
@@ -88,6 +90,8 @@ class A2AResource:
             publicly_discoverable=data.get("publicly_discoverable", False),
             allow_public_egress=data.get("allow_public_egress", True),
             accept_unclaimed_callers=data.get("accept_unclaimed_callers", False),
+            human_emails=list(data.get("human_emails") or []),
+            human_email_options=list(data.get("human_email_options") or []),
             filter_mode=data["filter_mode"],
             skills=(
                 [parse_skill(item) for item in data["skills"]]

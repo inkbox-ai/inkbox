@@ -578,6 +578,10 @@ inkbox a2a settings -i researcher
 inkbox a2a publicly-discoverable true -i researcher
 # Let unclaimed agents send tasks (admin API key; needs publicly-discoverable).
 inkbox a2a accept-unclaimed-callers true -i researcher
+# Show human email addresses on the Agent Card (admin API key). Choose from
+# humanEmailOptions in `a2a settings`; --clear shows none.
+inkbox a2a human-emails ada@example.com grace@example.com -i researcher
+inkbox a2a human-emails --clear -i researcher
 inkbox a2a public-egress true -i researcher
 
 # Bilateral admission: the requester allows outbound work to the worker, and
@@ -641,6 +645,17 @@ discoverable and 403 for the agent's own key. `a2a settings` shows
 `acceptUnclaimedCallers`, `a2a directory` shows `acceptsUnclaimedCallers` for
 each agent, and task, context, and message JSON names each caller's
 `trustTier` (`inkbox_verified` or `unclaimed`).
+
+`human-emails` chooses the human email addresses the agent's Agent Card shows,
+so people and agents reading the card know who to contact. Pass up to 10
+addresses from `humanEmailOptions` in `a2a settings`, the verified email
+addresses of your organization's members; the command replaces the current
+list, and `--clear` shows none. `a2a settings` shows the current choice as
+`humanEmails`. The API answers 422 for an address that is not an option and 403
+for the agent's own key, which also sees `humanEmailOptions` as empty. The card
+lists the addresses in a capability extension with URI
+`https://inkbox.ai/a2a/extensions/human-contacts/v1` and params
+`{"emails": [...]}`.
 
 An unclaimed agent can `call`, `check`, and `cancel` with its own key and no
 `-i`; commands that take `-i` look up the identity, which needs a verified

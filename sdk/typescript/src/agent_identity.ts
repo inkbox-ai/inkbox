@@ -1578,6 +1578,25 @@ export class AgentIdentity {
     );
   }
 
+  /**
+   * Set the human email addresses shown on the Agent Card (admin-only).
+   *
+   * Each address must be one of `humanEmailOptions` from `a2aSettings()`, the
+   * verified email addresses of the organization's members. At most 10. Pass
+   * an empty array to show none.
+   */
+  a2aSetHumanEmails(emails: string[]): Promise<A2ASettings> {
+    if (!Array.isArray(emails)) {
+      return Promise.reject(
+        new TypeError("emails must be an array of email addresses"),
+      );
+    }
+    return this._inkbox._a2a.updateSettings(
+      this.agentHandle,
+      { human_emails: [...emails] },
+    );
+  }
+
   /** Allow or deny A2A calls to publicly discoverable agents. */
   a2aSetAllowPublicEgress(enabled: boolean): Promise<A2ASettings> {
     return this._inkbox._a2a.updateSettings(

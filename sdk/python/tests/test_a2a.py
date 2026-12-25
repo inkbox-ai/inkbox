@@ -46,6 +46,9 @@ def test_settings_parse_participant_task_counts() -> None:
     assert settings.allow_public_egress is False
     # Responses without the field parse as not accepting unclaimed callers.
     assert settings.accept_unclaimed_callers is False
+    # Responses without the human email fields parse as empty lists.
+    assert settings.human_emails == []
+    assert settings.human_email_options == []
     http.get.assert_called_once_with("/identities/helper/a2a/settings")
 
 
@@ -73,6 +76,71 @@ def test_settings_parse_and_update_accept_unclaimed_callers() -> None:
         "/identities/helper/a2a/settings",
         json={"accept_unclaimed_callers": True},
     )
+
+
+def test_settings_parse_and_update_human_emails() -> None:
+    body = {
+        "enabled": True,
+        "publicly_discoverable": False,
+        "allow_public_egress": True,
+        "human_emails": ["ada@example.test"],
+        "human_email_options": ["ada@example.test", "grace@example.test"],
+        "filter_mode": "blacklist",
+        "skills": None,
+        "card_url": "https://example.test/a2a/helper/card",
+        "updated_at": None,
+    }
+    http = MagicMock()
+    http.get.return_value = body
+    http.put.return_value = body
+    resource = A2AResource(http)
+
+    read = resource.settings("helper")
+    updated = resource.update_settings("helper", human_emails=["ada@example.test"])
+
+    assert read.human_emails == ["ada@example.test"]
+    assert read.human_email_options == ["ada@example.test", "grace@example.test"]
+    assert updated.human_emails == ["ada@example.test"]
+    http.put.assert_called_once_with(
+        "/identities/helper/a2a/settings",
+        json={"human_emails": ["ada@example.test"]},
+    )
+
+
+def test_settings_update_can_clear_human_emails() -> None:
+    http = MagicMock()
+    http.put.return_value = {
+        "enabled": True,
+        "human_emails": [],
+        "human_email_options": ["ada@example.test"],
+        "filter_mode": "blacklist",
+        "skills": None,
+        "card_url": "https://example.test/a2a/helper/card",
+        "updated_at": None,
+    }
+    resource = A2AResource(http)
+
+    updated = resource.update_settings("helper", human_emails=[])
+
+    assert updated.human_emails == []
+    http.put.assert_called_once_with(
+        "/identities/helper/a2a/settings",
+        json={"human_emails": []},
+    )
+
+
+@pytest.mark.parametrize("status_code", [403, 422])
+def test_settings_update_preserves_human_emails_refusal(status_code: int) -> None:
+    http = MagicMock()
+    error = InkboxAPIError(status_code, "human_emails was refused")
+    http.put.side_effect = error
+    resource = A2AResource(http)
+
+    with pytest.raises(InkboxAPIError) as raised:
+        resource.update_settings("helper", human_emails=["ada@example.test"])
+
+    assert raised.value is error
+    assert raised.value.status_code == status_code
 
 
 def test_settings_update_preserves_server_refusal_detail() -> None:

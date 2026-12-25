@@ -205,6 +205,32 @@ describe("AgentIdentity A2A settings", () => {
       { accept_unclaimed_callers: true },
     );
   });
+
+  it.each([
+    [["ada@example.test", "grace@example.test"]],
+    [[]],
+  ])("sends human_emails %j with the exact wire name", async (emails) => {
+    const ink = mockInkbox();
+    vi.mocked(ink._a2a.updateSettings).mockResolvedValue(undefined as never);
+    const identity = new AgentIdentity(makeData(), ink);
+
+    await identity.a2aSetHumanEmails(emails);
+
+    expect(ink._a2a.updateSettings).toHaveBeenCalledWith(
+      "sales-agent",
+      { human_emails: emails },
+    );
+  });
+
+  it("rejects human emails that are not an array", async () => {
+    const ink = mockInkbox();
+    const identity = new AgentIdentity(makeData(), ink);
+
+    await expect(
+      identity.a2aSetHumanEmails("ada@example.test" as unknown as string[]),
+    ).rejects.toThrow("array of email addresses");
+    expect(ink._a2a.updateSettings).not.toHaveBeenCalled();
+  });
 });
 
 describe("AgentIdentity A2A contexts", () => {

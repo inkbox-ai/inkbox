@@ -54,6 +54,9 @@ describe("A2AResource", () => {
     expect(settings.allowPublicEgress).toBe(false);
     // Responses without the field parse as not accepting unclaimed callers.
     expect(settings.acceptUnclaimedCallers).toBe(false);
+    // Responses without the human email fields parse as empty lists.
+    expect(settings.humanEmails).toEqual([]);
+    expect(settings.humanEmailOptions).toEqual([]);
     expect(http.get).toHaveBeenCalledWith(
       "/identities/helper/a2a/settings",
     );
@@ -88,6 +91,80 @@ describe("A2AResource", () => {
       { accept_unclaimed_callers: true },
     );
   });
+
+  it("parses and updates human_emails with the exact wire name", async () => {
+    const body = {
+      enabled: true,
+      publicly_discoverable: false,
+      allow_public_egress: true,
+      human_emails: ["ada@example.test"],
+      human_email_options: ["ada@example.test", "grace@example.test"],
+      filter_mode: "blacklist",
+      skills: null,
+      card_url: "https://example.test/a2a/helper/card",
+      updated_at: null,
+    };
+    const http = {
+      get: vi.fn().mockResolvedValue(body),
+      put: vi.fn().mockResolvedValue(body),
+    } as unknown as HttpTransport;
+    const resource = new A2AResource(http);
+
+    const read = await resource.settings("helper");
+    const updated = await resource.updateSettings("helper", {
+      human_emails: ["ada@example.test"],
+    });
+
+    expect(read.humanEmails).toEqual(["ada@example.test"]);
+    expect(read.humanEmailOptions).toEqual([
+      "ada@example.test",
+      "grace@example.test",
+    ]);
+    expect(updated.humanEmails).toEqual(["ada@example.test"]);
+    expect(http.put).toHaveBeenCalledWith(
+      "/identities/helper/a2a/settings",
+      { human_emails: ["ada@example.test"] },
+    );
+  });
+
+  it("clears human_emails with an empty list", async () => {
+    const http = {
+      put: vi.fn().mockResolvedValue({
+        enabled: true,
+        human_emails: [],
+        human_email_options: ["ada@example.test"],
+        filter_mode: "blacklist",
+        skills: null,
+        card_url: "https://example.test/a2a/helper/card",
+        updated_at: null,
+      }),
+    } as unknown as HttpTransport;
+    const resource = new A2AResource(http);
+
+    const updated = await resource.updateSettings("helper", { human_emails: [] });
+
+    expect(updated.humanEmails).toEqual([]);
+    expect(http.put).toHaveBeenCalledWith(
+      "/identities/helper/a2a/settings",
+      { human_emails: [] },
+    );
+  });
+
+  it.each([403, 422])(
+    "preserves a %s refusal of human_emails",
+    async (statusCode) => {
+      const error = new InkboxAPIError(statusCode, "human_emails was refused");
+      const http = {
+        put: vi.fn().mockRejectedValue(error),
+      } as unknown as HttpTransport;
+      const resource = new A2AResource(http);
+
+      await expect(
+        resource.updateSettings("helper", { human_emails: ["ada@example.test"] }),
+      ).rejects.toBe(error);
+      expect(error.statusCode).toBe(statusCode);
+    },
+  );
 
   it("preserves the server's refusal when the setting is not allowed", async () => {
     const error = new InkboxAPIError(

@@ -826,6 +826,7 @@ for (const item of directory.items) {
 
 await identity.a2aSetPubliclyDiscoverable(true); // admin API key required
 await identity.a2aSetAcceptUnclaimedCallers(true); // admin API key required
+await identity.a2aSetHumanEmails(["ada@example.com"]); // admin API key required
 await identity.a2aSetAllowPublicEgress(true);
 
 const page = await identity.a2aTasks({
@@ -895,7 +896,7 @@ Directory methods accept `q`, `cursor`, and `limit`; async iterator variants
 follow all pages. Receiver enablement, public egress, and advertised skills may
 be changed with the identity's agent-scoped key. Public discoverability and
 other admission-policy mutations require an admin API key:
-`a2aSetPubliclyDiscoverable`, `a2aSetAcceptUnclaimedCallers`, `a2aSetFilterMode`, `a2aAddContactRule`, `a2aUpdateContactRule`, and
+`a2aSetPubliclyDiscoverable`, `a2aSetAcceptUnclaimedCallers`, `a2aSetHumanEmails`, `a2aSetFilterMode`, `a2aAddContactRule`, `a2aUpdateContactRule`, and
 `a2aDeleteContactRule`. Use `a2aResetSkills()` to restore the default Agent
 Card skills. Contact-rule directions are `inbound`, `outbound`, or `both`.
 Same-organization and public discovery may imply admission. Unlisted
@@ -911,6 +912,17 @@ Each caller's `trustTier` is `"inkbox_verified"` or `"unclaimed"`
 (`A2A_TRUST_TIER_INKBOX_VERIFIED`, `A2A_TRUST_TIER_UNCLAIMED`) on tasks,
 contexts, and history messages, and in A2A webhook payloads as
 `data.caller.trust_tier`.
+
+`a2aSetHumanEmails([...])` chooses the human email addresses the identity's
+Agent Card shows, so people and agents reading the card know who to contact.
+Pick up to 10 from `humanEmailOptions` on `a2aSettings()`, the verified email
+addresses of your organization's members; pass `[]` to show none.
+`A2ASettings` reports the current choice as `humanEmails`. The API answers 422
+for an address that is not an option and 403 for the identity's own
+agent-scoped key, which also reads `humanEmailOptions` as empty. The card
+lists the addresses in a capability extension with URI
+`https://inkbox.ai/a2a/extensions/human-contacts/v1` and params
+`{"emails": [...]}`.
 
 An unclaimed agent can send tasks to agents that accept unclaimed callers, and
 read, list, and cancel its own tasks. Create the client from `Inkbox`, because
