@@ -890,7 +890,7 @@ same config, where `null` means Voice AI answers immediately.
 | CLI | `inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --answer-delay-seconds 15` | `--clear-answer-delay` |
 
 Saving the config still replaces the voice and instructions, so keep passing
-them. The answer delay is the exception: leave it out and the saved value
+them. The answer delay is different: leave it out and the saved value
 stays. It applies only to incoming calls answered by Inkbox Voice AI, and does
 not affect outbound calls or other incoming-call actions.
 
@@ -910,8 +910,9 @@ call duration applies.
 | Rust | `identity.set_hosted_agent_config_with_options(HostedAgentConfigSetOptions { voice, instructions, silence_timeout_minutes: Some(Some(30)), ..Default::default() })?` | `silence_timeout_minutes: Some(None)` |
 | CLI | `inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --silence-timeout-minutes 30` | `--clear-silence-timeout` |
 
-Speech from either side restarts the count; background noise and hold music do
-not, so a low value can end an outbound call that is waiting on hold. A call
+Speech from either side restarts the count. Background noise, hold music and
+repeated Voice AI prompts that nobody answers do not, so a low value can end an
+outbound call that is waiting on hold. A call
 never ends this way while Voice AI is speaking, while a tool is running, or
 while another person is on the call or being connected. Like the answer delay,
 the saved value stays when you leave the field out. It applies to incoming and

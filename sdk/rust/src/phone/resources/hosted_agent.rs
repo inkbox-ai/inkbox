@@ -236,7 +236,7 @@ impl HostedAgentConfigResource {
     /// Set the Inkbox Voice AI config.
     ///
     /// Every call replaces voice and instructions and keeps the saved answer
-    /// delay and default caller ID; change those with
+    /// delay, silence timeout and default caller ID; change those with
     /// [`Self::set_config_with_options`]. The deprecated `model` argument
     /// remains accepted but is ignored.
     ///

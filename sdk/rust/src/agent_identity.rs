@@ -1139,8 +1139,8 @@ impl AgentIdentity {
     /// Set this identity's Inkbox Voice AI config.
     ///
     /// Voice and instructions left `None` reset to their defaults; the saved
-    /// answer delay and default caller ID are kept. The model argument
-    /// remains accepted for compatibility but is ignored.
+    /// answer delay, silence timeout and default caller ID are kept. The model
+    /// argument remains accepted for compatibility but is ignored.
     pub fn set_hosted_agent_config(
         &self,
         voice: Option<&str>,

@@ -4,7 +4,7 @@
 
 ### Added
 
-- Voice AI calls end after a set time without speech from either side. The hosted agent config has a new `silence_timeout_minutes`: a whole number, at least 1, or null to turn it off. It is 10 for every agent that has not changed it, on incoming and outbound calls. Speech from either side restarts the count; background noise and hold music do not. A call never ends this way while Voice AI is speaking, while a tool is running, or while another person is on the call or being connected.
+- Voice AI calls end after a set time without speech from either side. The hosted agent config has a new `silence_timeout_minutes`: a whole number, at least 1, or null to turn it off. It is 10 for every agent that has not changed it, on incoming and outbound calls. Speech from either side restarts the count; background noise, hold music and repeated Voice AI prompts that nobody answers do not. A call never ends this way while Voice AI is speaking, while a tool is running, or while another person is on the call or being connected.
 - Python: `HostedAgentConfig.silence_timeout_minutes`, and `silence_timeout_minutes=` on `identity.set_hosted_agent_config(...)` and `inkbox.hosted_agent.set_config(...)`. Pass a number to set it, `None` to turn it off, or leave it out to keep the saved value.
 - TypeScript: `HostedAgentConfig.silenceTimeoutMinutes`, and `silenceTimeoutMinutes` on `identity.setHostedAgentConfig(...)` and `inkbox.hostedAgent.setConfig(...)`. Pass a number to set it, `null` to turn it off, or leave it out to keep the saved value. `NaN` and infinite values throw `RangeError` before sending.
 - Rust: `HostedAgentConfig::silence_timeout_minutes` and `HostedAgentConfigSetOptions::silence_timeout_minutes`. `Some(Some(30))` sets it, `Some(None)` turns it off and `None` keeps the saved value.
@@ -13,14 +13,16 @@
 
 ### Fixed
 
-- The Python and TypeScript `HangupReasonWire` webhook types also list `failed`, `no_answer`, `missed`, `busy` and `dropped`, which calls could already carry.
+- The `HangupReasonWire` webhook types in Python, TypeScript and Rust also list `failed`, `no_answer`, `missed`, `busy` and `dropped`, which calls could already carry. Earlier Rust versions fail to parse a call webhook with one of these reasons.
+- Rust: `HangupReasonWire::Unknown` covers reasons added after a release, so a new one no longer fails the whole webhook.
 
 ### Compatibility
 
 - Voice AI calls that are silent for more than 10 minutes, such as an outbound call waiting on hold, now end unless you raise the timeout or turn it off. The organization's maximum call duration still applies either way.
 - Saving the hosted agent config still replaces the voice and instructions but keeps the silence timeout unless you pass a new value or turn it off, so existing code and earlier versions do not reset it.
 - A response without this field reads as 10, never as turned off.
-- TypeScript code that builds `HostedAgentConfig` object literals must add `silenceTimeoutMinutes`, and exhaustive switches over `HangupReasonWire` must handle the new values.
+- TypeScript code that builds `HostedAgentConfig` object literals must add `silenceTimeoutMinutes`, and exhaustive switches over `HangupReasonWire` must handle the new values. The same goes for exhaustive checks in Python.
+- Rust: upgrade before parsing call webhooks with this SDK's types. Earlier versions do not know `silence_timeout` and fail to parse a `call.ended` event that carries it. Exhaustive matches over `HangupReasonWire` must handle the new variants.
 - Rust: struct literals and exhaustive patterns for `HostedAgentConfig` must include `silence_timeout_minutes`. `HostedAgentConfigSetOptions` literals that do not use `..Default::default()` must add it too.
 
 ## 0.7.64 (unreleased)
