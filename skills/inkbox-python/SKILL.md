@@ -411,6 +411,16 @@ cfg = identity.set_hosted_agent_config(
 )
 print(cfg.answer_delay_seconds)
 
+# End a Voice AI call after this many whole minutes without speech from either
+# side: 10 unless changed, at least 1. Kept when omitted; None turns it off.
+# Hold music is not speech, so avoid a low value for an agent that waits on hold.
+cfg = identity.set_hosted_agent_config(
+    voice=cfg.voice,
+    instructions=cfg.instructions,
+    silence_timeout_minutes=30,
+)
+print(cfg.silence_timeout_minutes)  # calls ended this way: hangup_reason "silence_timeout"
+
 # Inbound-call handling: auto_accept | auto_reject | webhook | hosted_agent | forward.
 # hosted_agent needs no URL; forward needs exactly one phone or SIP target.
 identity.set_incoming_call_action(incoming_call_action="hosted_agent")

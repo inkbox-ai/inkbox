@@ -134,6 +134,25 @@ class TestHostedAgentGetConfig:
 
         assert HostedAgentConfig._from_dict(legacy).answer_delay_seconds is None
 
+    @pytest.mark.parametrize("minutes", [1, 45, None])
+    def test_get_parses_silence_timeout(self, client, transport, minutes):
+        transport.get.return_value = {
+            **HOSTED_AGENT_CONFIG_DICT,
+            "silence_timeout_minutes": minutes,
+        }
+
+        assert client._hosted_agent.get_config().silence_timeout_minutes == minutes
+
+    def test_missing_silence_timeout_parses_as_the_default(self):
+        """None means turned off, so a missing key must not read as None."""
+        legacy = {
+            k: v
+            for k, v in HOSTED_AGENT_CONFIG_DICT.items()
+            if k != "silence_timeout_minutes"
+        }
+
+        assert HostedAgentConfig._from_dict(legacy).silence_timeout_minutes == 10
+
     def test_get_parses_default_caller_id(self, client, transport):
         transport.get.return_value = {
             **HOSTED_AGENT_CONFIG_DICT,
@@ -281,6 +300,22 @@ class TestHostedAgentSetConfig:
         )
         assert cfg.answer_delay_seconds is None
 
+    @pytest.mark.parametrize(
+        "given",
+        [{"silence_timeout_minutes": 30}, {"silence_timeout_minutes": None}, {}],
+    )
+    def test_set_sends_the_silence_timeout_only_when_given(self, client, transport, given):
+        """Omitted keeps the saved value; an explicit None turns it off."""
+        transport.put.return_value = {**HOSTED_AGENT_CONFIG_DICT, **given}
+
+        cfg = client._hosted_agent.set_config(voice="warm-voice", **given)
+
+        transport.put.assert_called_once_with(
+            "/hosted-agent-config",
+            json={"voice": "warm-voice", **given},
+        )
+        assert cfg.silence_timeout_minutes == given.get("silence_timeout_minutes", 10)
+
     def test_set_default_caller_id_sends_exact_body(self, client, transport):
         transport.put.return_value = {
             **HOSTED_AGENT_CONFIG_DICT,
@@ -415,6 +450,23 @@ class TestAgentIdentityHostedAgentDelegation:
             instructions=None,
             agent_identity_id=identity.id,
             answer_delay_seconds=seconds,
+        )
+
+    @pytest.mark.parametrize("minutes", [30, None])
+    def test_set_hosted_agent_config_forwards_silence_timeout(self, minutes):
+        identity, inkbox = _identity()
+
+        identity.set_hosted_agent_config(
+            voice="warm-voice",
+            silence_timeout_minutes=minutes,
+        )
+
+        inkbox._hosted_agent.set_config.assert_called_once_with(
+            voice="warm-voice",
+            model=None,
+            instructions=None,
+            agent_identity_id=identity.id,
+            silence_timeout_minutes=minutes,
         )
 
     @pytest.mark.parametrize("number", ["+14155550102", None])

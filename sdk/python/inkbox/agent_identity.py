@@ -1216,13 +1216,14 @@ class AgentIdentity:
         model: str | None = None,
         instructions: str | None = None,
         answer_delay_seconds: Any = _UNSET,
+        silence_timeout_minutes: Any = _UNSET,
         default_caller_id: Any = _UNSET,
     ) -> HostedAgentConfig:
         """Set this identity's Inkbox Voice AI config.
 
         Voice and instructions left at ``None`` reset to their defaults. The
-        answer delay and the default caller ID are each kept unless you pass
-        a new value or ``None``. The deprecated ``model`` argument remains
+        answer delay, the silence timeout and the default caller ID are each
+        kept unless you pass a new value or ``None``. The deprecated ``model`` argument remains
         accepted but is ignored.
 
         Args:
@@ -1233,6 +1234,9 @@ class AgentIdentity:
                 before Voice AI answers, so a person can pick up first.
                 Pass ``None`` to answer immediately or omit to keep the
                 saved value.
+            silence_timeout_minutes: Whole minutes, at least 1, without
+                speech from either side before a Voice AI call ends. Pass
+                ``None`` to turn it off or omit to keep the saved value.
             default_caller_id: E.164 verified caller ID that this identity's
                 outbound Voice AI calls present unless the call names its
                 own. Pass ``None`` to present the line's own number or omit
@@ -1246,6 +1250,8 @@ class AgentIdentity:
         }
         if answer_delay_seconds is not _UNSET:
             kwargs["answer_delay_seconds"] = answer_delay_seconds
+        if silence_timeout_minutes is not _UNSET:
+            kwargs["silence_timeout_minutes"] = silence_timeout_minutes
         if default_caller_id is not _UNSET:
             kwargs["default_caller_id"] = default_caller_id
         return self._inkbox._hosted_agent.set_config(**kwargs)

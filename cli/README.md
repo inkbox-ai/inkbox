@@ -464,6 +464,9 @@ inkbox phone hosted-agent set -i <handle>    # Set it — an omitted --voice or 
   --answer-delay-seconds <seconds>           #   Let an incoming call ring 1–20 seconds before
                                              #   Voice AI answers; omit to keep the saved value
   --clear-answer-delay                       #   Answer incoming calls immediately
+  --silence-timeout-minutes <minutes>        #   End a Voice AI call after this many minutes
+                                             #   without speech (default 10); omit to keep it
+  --clear-silence-timeout                    #   Never end a Voice AI call for silence
   --default-caller-id <number>               #   Verified caller ID (E.164) outbound Voice AI
                                              #   calls present; omit to keep the saved value
   --clear-default-caller-id                  #   Present the line's own number again
@@ -492,6 +495,12 @@ voice and instructions, the saved delay is kept when you leave the flag out;
 `--clear-answer-delay` goes back to answering immediately. `hosted-agent get`
 and `set` print it as `answerDelaySeconds` (`null` when unset). It applies only
 to incoming calls answered by Inkbox Voice AI.
+
+`--silence-timeout-minutes` ends an incoming or outbound Voice AI call once
+neither side has spoken for that many whole minutes, at least 1. It is 10 unless
+you change it. Hold music is not speech, so a low value can end a call that is
+waiting on hold. The saved value is kept when you leave the flag out;
+`--clear-silence-timeout` turns it off, shown as `silenceTimeoutMinutes: null`.
 
 #### Verified caller IDs
 

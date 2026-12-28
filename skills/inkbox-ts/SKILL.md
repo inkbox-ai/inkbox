@@ -420,6 +420,16 @@ const delayed = await identity.setHostedAgentConfig({
 });
 console.log(delayed.answerDelaySeconds);
 
+// End a Voice AI call after this many whole minutes without speech from either
+// side: 10 unless changed, at least 1. Kept when omitted; null turns it off.
+// Hold music is not speech, so avoid a low value for an agent that waits on hold.
+const quiet = await identity.setHostedAgentConfig({
+  voice: saved.voice ?? undefined,
+  instructions: saved.instructions ?? undefined,
+  silenceTimeoutMinutes: 30,
+});
+console.log(quiet.silenceTimeoutMinutes); // calls ended this way: hangupReason "silence_timeout"
+
 // Inbound-call handling: auto_accept | auto_reject | webhook | hosted_agent | forward.
 // hosted_agent needs no URL; forward needs exactly one phone or SIP target.
 await identity.setIncomingCallAction({

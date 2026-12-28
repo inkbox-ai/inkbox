@@ -193,6 +193,8 @@ test("phone help exposes authority controls", () => {
   );
   assert.match(help("phone", "hosted-agent", "set"), /--answer-delay-seconds <seconds>/);
   assert.match(help("phone", "hosted-agent", "set"), /--clear-answer-delay\s+Answer incoming calls immediately/);
+  assert.match(help("phone", "hosted-agent", "set"), /--silence-timeout-minutes <minutes>/);
+  assert.match(help("phone", "hosted-agent", "set"), /--clear-silence-timeout\s+Never end a Voice AI call for silence/);
   assert.match(help("phone", "hosted-agent", "set"), /--default-caller-id <number>/);
   assert.match(help("phone", "hosted-agent", "set"), /--clear-default-caller-id\s+Present the line's own number/);
   assert.match(help("phone", "call"), /--caller-id <number>/);
@@ -1152,6 +1154,61 @@ test("hosted-agent answer delay rejects invalid values and conflicting flags", (
   assert.match(buildHostedAgentSetOptions({ answerDelaySeconds: "5", clearAnswerDelay: true }).error,
     /mutually exclusive/);
 });
+
+test("hosted-agent silence timeout accepts any whole number of minutes from 1", () => {
+  for (const value of ["1", "10", "100000"]) {
+    const result = buildHostedAgentSetOptions({ silenceTimeoutMinutes: value });
+    assert.equal(result.configOptions.silenceTimeoutMinutes, Number(value));
+  }
+  const omitted = buildHostedAgentSetOptions({ voice: "warm-voice" });
+  assert.equal(Object.hasOwn(omitted.configOptions, "silenceTimeoutMinutes"), false);
+  const cleared = buildHostedAgentSetOptions({ clearSilenceTimeout: true });
+  assert.equal(cleared.configOptions.silenceTimeoutMinutes, null);
+  assert.equal(Object.hasOwn(cleared.configOptions, "answerDelaySeconds"), false);
+  for (const value of ["0", "1.5", "-1", "NaN", "Infinity", "", " ", "1e1", "0x0A", "+5", "010", "9".repeat(20)]) {
+    assert.match(buildHostedAgentSetOptions({ silenceTimeoutMinutes: value }).error, /at least 1/);
+  }
+  assert.match(buildHostedAgentSetOptions({ silenceTimeoutMinutes: "5", clearSilenceTimeout: true }).error,
+    /mutually exclusive/);
+});
+
+for (const [name, flags, sent, saved] of [
+  ["sets", ["--silence-timeout-minutes", "30"], { silence_timeout_minutes: 30 }, 30],
+  ["turns off", ["--clear-silence-timeout"], { silence_timeout_minutes: null }, null],
+  ["keeps", [], {}, 45],
+]) {
+  test(`hosted-agent set ${name} the silence timeout and prints the saved config`, async () => {
+    let put;
+    const mock = await listen(async (req, res) => {
+      let body = "";
+      for await (const chunk of req) body += chunk;
+      res.writeHead(200, { "Content-Type": "application/json" });
+      if (req.url === "/api/v1/identities/support-bot") {
+        res.end(JSON.stringify(IDENTITY));
+        return;
+      }
+      put = JSON.parse(body);
+      res.end(JSON.stringify({
+        agent_identity_id: IDENTITY.id,
+        effective_voice: "warm-voice",
+        effective_model: "model-default",
+        silence_timeout_minutes: saved,
+      }));
+    });
+    try {
+      const result = await runCli([
+        "--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+        "--json", "phone", "hosted-agent", "set", "-i", "support-bot",
+        "--voice", "warm-voice", ...flags,
+      ]);
+      assert.ifError(result.error);
+      assert.deepEqual(put, { agent_identity_id: IDENTITY.id, voice: "warm-voice", ...sent });
+      assert.equal(JSON.parse(result.stdout).silenceTimeoutMinutes, saved);
+    } finally {
+      mock.server.close();
+    }
+  });
+}
 
 for (const [name, flags, sent, saved] of [
   ["sets", ["--answer-delay-seconds", "15"], { answer_delay_seconds: 15 }, 15],

@@ -149,6 +149,8 @@ interface HostedAgentSetCommandOptions {
   instructions?: string;
   answerDelaySeconds?: string;
   clearAnswerDelay?: boolean;
+  silenceTimeoutMinutes?: string;
+  clearSilenceTimeout?: boolean;
   defaultCallerId?: string;
   clearDefaultCallerId?: boolean;
 }
@@ -158,6 +160,7 @@ interface HostedAgentSetOptions {
   model?: string;
   instructions?: string;
   answerDelaySeconds?: number | null;
+  silenceTimeoutMinutes?: number | null;
   defaultCallerId?: string | null;
 }
 
@@ -173,6 +176,14 @@ export function buildHostedAgentSetOptions(
   if (raw !== undefined && delay !== undefined
       && (!/^\d{1,2}$/.test(raw) || delay < 1 || delay > 20)) {
     return { error: "--answer-delay-seconds must be a whole number from 1 to 20." };
+  }
+  if (cmdOpts.silenceTimeoutMinutes !== undefined && cmdOpts.clearSilenceTimeout) {
+    return { error: "--silence-timeout-minutes and --clear-silence-timeout are mutually exclusive." };
+  }
+  const rawTimeout = cmdOpts.silenceTimeoutMinutes;
+  const timeout = rawTimeout === undefined ? undefined : Number(rawTimeout);
+  if (rawTimeout !== undefined && (!/^[1-9]\d*$/.test(rawTimeout) || !Number.isSafeInteger(timeout))) {
+    return { error: "--silence-timeout-minutes must be a whole number, at least 1." };
   }
   if (cmdOpts.defaultCallerId !== undefined && cmdOpts.clearDefaultCallerId) {
     return { error: "--default-caller-id and --clear-default-caller-id are mutually exclusive." };
@@ -190,6 +201,12 @@ export function buildHostedAgentSetOptions(
     configOptions.answerDelaySeconds = delay;
   } else if (cmdOpts.clearAnswerDelay) {
     configOptions.answerDelaySeconds = null;
+  }
+  // Same rule: left off when neither flag is given, so the saved timeout is kept.
+  if (timeout !== undefined) {
+    configOptions.silenceTimeoutMinutes = timeout;
+  } else if (cmdOpts.clearSilenceTimeout) {
+    configOptions.silenceTimeoutMinutes = null;
   }
   // Same rule: left off when neither flag is given, so the saved default
   // caller ID is kept.
@@ -656,6 +673,7 @@ export function registerPhoneCommands(program: Command): void {
             instructions: config.instructions,
             authorityMode: config.authorityMode,
             answerDelaySeconds: config.answerDelaySeconds,
+            silenceTimeoutMinutes: config.silenceTimeoutMinutes,
             defaultCallerId: config.defaultCallerId,
           },
           { json: !!opts.json },
@@ -668,8 +686,8 @@ export function registerPhoneCommands(program: Command): void {
     .description(
       "Set this identity's Inkbox Voice AI config. An omitted --voice or " +
         "--instructions resets that field to the server default; the " +
-        "answer delay and the default caller ID are each kept unless you " +
-        "set or clear them",
+        "answer delay, the silence timeout and the default caller ID are " +
+        "each kept unless you set or clear them",
     )
     .requiredOption("-i, --identity <handle>", "Agent identity handle")
     .option("--voice <voice>", "Voice override")
@@ -680,6 +698,11 @@ export function registerPhoneCommands(program: Command): void {
       "Let an incoming call ring 1–20 seconds before Voice AI answers; omit to keep the saved value",
     )
     .option("--clear-answer-delay", "Answer incoming calls immediately")
+    .option(
+      "--silence-timeout-minutes <minutes>",
+      "End a Voice AI call after this many minutes without speech (whole number, at least 1); omit to keep the saved value",
+    )
+    .option("--clear-silence-timeout", "Never end a Voice AI call for silence")
     .option(
       "--default-caller-id <number>",
       "Verified caller ID (E.164) that outbound Voice AI calls present; omit to keep the saved value",
@@ -709,6 +732,7 @@ export function registerPhoneCommands(program: Command): void {
             instructions: config.instructions,
             authorityMode: config.authorityMode,
             answerDelaySeconds: config.answerDelaySeconds,
+            silenceTimeoutMinutes: config.silenceTimeoutMinutes,
             defaultCallerId: config.defaultCallerId,
           },
           { json: !!opts.json },

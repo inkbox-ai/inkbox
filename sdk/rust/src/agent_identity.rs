@@ -1155,14 +1155,14 @@ impl AgentIdentity {
         )
     }
 
-    /// Set this identity's Inkbox Voice AI config, including the answer delay
-    /// and the default caller ID.
+    /// Set this identity's Inkbox Voice AI config, including the answer delay,
+    /// the silence timeout and the default caller ID.
     ///
     /// `options.agent_identity_id` is overwritten with this identity. Voice and
     /// instructions are replaced; see
     /// [`HostedAgentConfigSetOptions`](crate::phone::HostedAgentConfigSetOptions)
-    /// for how `answer_delay_seconds` and `default_caller_id` each keep, set,
-    /// or clear the saved value.
+    /// for how `answer_delay_seconds`, `silence_timeout_minutes` and
+    /// `default_caller_id` each keep, set, or clear the saved value.
     pub fn set_hosted_agent_config_with_options(
         &self,
         mut options: crate::phone::HostedAgentConfigSetOptions,

@@ -588,6 +588,15 @@ identity.set_hosted_agent_config(
     answer_delay_seconds=15,
 )
 
+# End a Voice AI call after 30 minutes without speech from either side. It is 10
+# unless changed and kept when omitted; pass silence_timeout_minutes=None to turn
+# it off. Hold music is not speech, so a low value can end a call on hold.
+identity.set_hosted_agent_config(
+    voice=config.voice,
+    instructions=config.instructions,
+    silence_timeout_minutes=30,
+)
+
 # Hosted-agent calls leave a voicemail by default (on_voicemail=leave_message);
 # pass voicemail_message to control what is said, or hang_up / ignore to
 # end the call at the beep or skip detection entirely.

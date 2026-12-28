@@ -21,6 +21,11 @@ pub struct HostedAgentConfigSetOptions {
     /// Seconds (1-20) an incoming call rings before Voice AI answers. Outer
     /// `None` keeps the saved value; `Some(None)` answers immediately.
     pub answer_delay_seconds: Option<Option<u32>>,
+    /// Whole minutes, at least 1, without speech from either side before a
+    /// Voice AI call ends. Outer `None` keeps the saved value; `Some(None)`
+    /// turns it off. Hold music is not speech, so a low value can end a call
+    /// that is waiting on hold.
+    pub silence_timeout_minutes: Option<Option<u32>>,
     /// E.164 verified caller ID that outbound Voice AI calls present unless
     /// the call names its own. Outer `None` keeps the saved value;
     /// `Some(None)` presents the line's own number.
@@ -258,14 +263,19 @@ impl HostedAgentConfigResource {
         })
     }
 
-    /// Set the Inkbox Voice AI config, including the answer delay and the
-    /// default caller ID.
+    /// Set the Inkbox Voice AI config, including the answer delay, the silence
+    /// timeout and the default caller ID.
     ///
     /// Every call replaces voice and instructions. In
     /// `options.answer_delay_seconds`, outer `None` omits the field and keeps
     /// its saved value, `Some(Some(n))` lets an incoming call ring `n` seconds
     /// before Voice AI answers so a person can pick up first, and `Some(None)`
     /// sends JSON `null` to answer immediately.
+    ///
+    /// `options.silence_timeout_minutes` follows the same pattern: outer
+    /// `None` keeps the saved value, `Some(Some(n))` ends a call after `n`
+    /// minutes without speech, and `Some(None)` sends JSON `null` to turn the
+    /// timeout off.
     ///
     /// `options.default_caller_id` follows the same pattern: outer `None`
     /// keeps the saved value, `Some(Some(number))` makes outbound Voice AI
@@ -290,6 +300,12 @@ impl HostedAgentConfigResource {
         if let Some(value) = options.answer_delay_seconds {
             body.insert(
                 "answer_delay_seconds".into(),
+                value.map(Value::from).unwrap_or(Value::Null),
+            );
+        }
+        if let Some(value) = options.silence_timeout_minutes {
+            body.insert(
+                "silence_timeout_minutes".into(),
                 value.map(Value::from).unwrap_or(Value::Null),
             );
         }
@@ -719,6 +735,60 @@ mod tests {
             .unwrap();
         mock.assert();
         assert_eq!(config.answer_delay_seconds, None);
+    }
+
+    #[test]
+    fn get_config_separates_a_missing_silence_timeout_from_one_turned_off() {
+        for (wire, expected) in [
+            (Some(json!(45)), Some(45)),
+            (Some(json!(null)), None),
+            (None, Some(10)),
+        ] {
+            let server = MockServer::start();
+            let mock = server.mock(|when, then| {
+                when.method(GET).path("/api/v1/phone/hosted-agent-config");
+                let mut body = config_json();
+                if let Some(value) = wire {
+                    body["silence_timeout_minutes"] = value;
+                }
+                then.status(200).json_body(body);
+            });
+            let config = client(&server).hosted_agent().get_config(None).unwrap();
+            mock.assert();
+            assert_eq!(config.silence_timeout_minutes, expected);
+        }
+    }
+
+    #[test]
+    fn set_config_with_options_sets_keeps_and_turns_off_the_silence_timeout() {
+        for (option, sent) in [
+            (
+                Some(Some(600)),
+                json!({"voice": "warm-voice", "silence_timeout_minutes": 600}),
+            ),
+            (
+                Some(None),
+                json!({"voice": "warm-voice", "silence_timeout_minutes": null}),
+            ),
+            (None, json!({"voice": "warm-voice"})),
+        ] {
+            let server = MockServer::start();
+            let mock = server.mock(|when, then| {
+                when.method(PUT)
+                    .path("/api/v1/phone/hosted-agent-config")
+                    .json_body(sent);
+                then.status(200).json_body(config_json());
+            });
+            client(&server)
+                .hosted_agent()
+                .set_config_with_options(HostedAgentConfigSetOptions {
+                    voice: Some("warm-voice".into()),
+                    silence_timeout_minutes: option,
+                    ..Default::default()
+                })
+                .unwrap();
+            mock.assert();
+        }
     }
 
     #[test]

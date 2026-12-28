@@ -302,6 +302,7 @@ inkbox phone hosted-agent voices --json                     # { voices, defaultV
 inkbox phone hosted-agent get -i <handle>
 inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text>
 inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --answer-delay-seconds 15
+inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --silence-timeout-minutes 30
 inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --default-caller-id +14155550102
 inkbox phone caller-id add +14155550102                     # texts a one-time code; rerun to resend
 inkbox phone caller-id verify <caller-id-id> --code 123456
@@ -361,6 +362,13 @@ first. Accepts whole numbers from 1 to 20. The saved delay is kept when the
 flag is omitted; `--clear-answer-delay` goes back to answering immediately.
 `hosted-agent get` and `set` print it as `answerDelaySeconds`. It applies only
 to incoming calls answered by Inkbox Voice AI.
+
+`--silence-timeout-minutes 30` ends an incoming or outbound Voice AI call after
+30 minutes without speech from either side. Accepts whole numbers from 1; it is
+10 unless changed. The saved value is kept when the flag is omitted;
+`--clear-silence-timeout` turns it off (`silenceTimeoutMinutes: null`). Hold
+music is not speech, so do not set a low value for an agent that waits on hold.
+Calls ended this way have the hangup reason `silence_timeout`.
 
 **Verified caller IDs.** An outbound call can present a phone number the
 organization controls that is not an Inkbox line (a founder's mobile, an office

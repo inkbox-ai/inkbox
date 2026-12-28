@@ -311,6 +311,12 @@ Unlike voice and instructions, the delay is kept when `answer_delay_seconds` is
 `set_config` and `set_hosted_agent_config` never change it. It applies only to
 incoming calls answered by Inkbox Voice AI.
 
+`silence_timeout_minutes` works the same way. It ends an incoming or outbound
+Voice AI call once neither side has spoken for that many whole minutes, at least
+1, and is 10 unless you change it. `Some(Some(30))` sets it, `Some(None)` turns
+it off and `None` keeps the saved value. Hold music is not speech, so a low value
+can end a call that is waiting on hold.
+
 ### Verified caller IDs
 
 An outbound call can present a phone number you control that is not an Inkbox

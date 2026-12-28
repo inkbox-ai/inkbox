@@ -670,6 +670,15 @@ await identity.setHostedAgentConfig({
   answerDelaySeconds: 15,
 });
 
+// End a Voice AI call after 30 minutes without speech from either side. It is 10
+// unless changed and kept when omitted; pass silenceTimeoutMinutes: null to turn
+// it off. Hold music is not speech, so a low value can end a call on hold.
+await identity.setHostedAgentConfig({
+  voice: saved.voice ?? undefined,
+  instructions: saved.instructions ?? undefined,
+  silenceTimeoutMinutes: 30,
+});
+
 // List calls (paginated)
 const calls = await identity.listCalls({ limit: 10, offset: 0 });
 for (const c of calls) {
