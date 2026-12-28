@@ -910,13 +910,14 @@ call duration applies.
 | Rust | `identity.set_hosted_agent_config_with_options(HostedAgentConfigSetOptions { voice, instructions, silence_timeout_minutes: Some(Some(30)), ..Default::default() })?` | `silence_timeout_minutes: Some(None)` |
 | CLI | `inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --silence-timeout-minutes 30` | `--clear-silence-timeout` |
 
-Speech from either side restarts the count. Background noise, hold music and
-repeated Voice AI prompts that nobody answers do not, so a low value can end an
-outbound call that is waiting on hold. A call
-never ends this way while Voice AI is speaking, while a tool is running, or
-while another person is on the call or being connected. Like the answer delay,
-the saved value stays when you leave the field out. It applies to incoming and
-outbound Voice AI calls, not to calls your own client handles.
+Speech from the other party restarts the count, and Voice AI speech only pauses
+it, so repeated prompts that nobody answers do not keep a call open. Background
+noise and hold music do not count as speech, so a low value can end an outbound
+call that is waiting on hold. A call never ends this way while Voice AI is
+speaking, while a tool is running, or while another person is on the call or
+being connected. Like the answer delay, the saved value stays when you leave
+the field out. It applies to incoming and outbound Voice AI calls, not to calls
+your own client handles.
 
 ### Verified caller IDs
 
