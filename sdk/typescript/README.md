@@ -195,7 +195,7 @@ console.log(hosting.state);
 
 Omit `defaultModel` during setup to use the current default. Read the result in `hosting.defaultModel`. On edits, omission keeps the saved model. For choices on this agent, call `await inkbox.computers.hostingCapabilities({ identityId: hosting.identityId, executionMode: hosting.executionMode })`. Pass the returned `catalog_revision` as `catalogRevision` with your selected route ID.
 
-Use `await inkbox.computers.modelKeys()` to find a matching saved key. OpenRouter models can use Inkbox credits or a matching saved key when the model lists that funding option. Existing GPT 6 and GPT 6.1 defaults and schedule pins keep working. Use the current catalog for new selections. [Saving or rotating one](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) requires `verifyInference: true` in the input to authorize a test request that may incur a charge.
+Use `await inkbox.computers.modelKeys()` to find a matching saved key. OpenRouter models can use Inkbox credits or a matching saved key when the model lists that funding option. Existing GPT 6 and GPT 6.1 defaults keep working. Use the current catalog for new selections. [Saving or rotating one](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) requires `verifyInference: true` in the input to authorize a test request that may incur a charge.
 
 Set a three-minute idle timeout on the owner's computer and inspect recent executions with the current generation.
 
@@ -214,6 +214,8 @@ for (const run of page.items) console.log(run.state, run.durationMs);
 Use an admin API key to list executions. Pass `{ before: page.nextBefore }` if a cursor is present. The default `executionMode` is `"persistent"`. Review availability with the owner and compare selected events with `ephemeralTriggerEvents` before switching to ephemeral execution. API key reads always return `false` for `ephemeralAvailable` and hide selected connections. Set `ephemeralMcpServerIds: []` to clear selected connections. Third-party tools may grant additional access outside Inkbox.
 
 The first page reports temporary compute usage over the last 24 hours in `temporaryVcpuSeconds24h` (vCPU-seconds). An execution includes `mailMessageId` when you have access to its incoming email.
+
+When a scheduled run starts, it uses the agent's saved default model. Choosing a model for one chat message leaves that default unchanged.
 
 Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
 

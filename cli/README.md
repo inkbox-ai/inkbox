@@ -99,7 +99,7 @@ inkbox identity hosting get my-agent
 
 Omit `--default-model` during setup to use the current default. On edits, omission keeps the saved model. Run `inkbox computers capabilities --execution-mode persistent` before setup. For an existing agent, add `--identity-id "$IDENTITY_ID"` and use its execution mode. Pass the selected route ID with `--default-model` and the returned `catalog_revision` with `--catalog-revision`.
 
-Use `--credits` for routes offering `inkbox_credits` or `--model-key "$KEY_ID"` for a matching saved key. OpenRouter models can use Inkbox credits or a matching saved key when the model lists that funding option. Existing GPT 6 and GPT 6.1 defaults and schedule pins keep working. Use the current catalog for new selections. Use `inkbox computers model-keys list` or `inkbox computers model-keys get "$KEY_ID"` to inspect keys.
+Use `--credits` for routes offering `inkbox_credits` or `--model-key "$KEY_ID"` for a matching saved key. OpenRouter models can use Inkbox credits or a matching saved key when the model lists that funding option. Existing GPT 6 and GPT 6.1 defaults keep working. Use the current catalog for new selections. Use `inkbox computers model-keys list` or `inkbox computers model-keys get "$KEY_ID"` to inspect keys.
 
 The following [OpenRouter key setup](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) reads a provider key from a protected file on standard input. Use `--verify-inference` only if you authorize a test request that may incur a charge. Save a unique idempotency key and reuse it for retries of this creation.
 
@@ -118,6 +118,8 @@ inkbox identity hosting executions my-agent --limit 20
 Use an admin API key to list executions. Pass `--before` with the returned `nextBefore` value for older executions. The default execution mode is `persistent`. Review availability with the owner and compare selected events with `ephemeralTriggerEvents` before switching to ephemeral execution. API key reads always return `false` for `ephemeralAvailable` and hide selected connections. Select trusted external connections with `--ephemeral-mcp-server-ids id1,id2` or clear them with `--ephemeral-mcp-server-ids ""`. Third-party tools may have permissions beyond Inkbox.
 
 The first page reports temporary compute usage over the last 24 hours in `temporaryVcpuSeconds24h` (vCPU-seconds). An execution includes `mailMessageId` when you have access to its incoming email.
+
+When a scheduled run starts, it uses the agent's saved default model. Choosing a model for one chat message leaves that default unchanged.
 
 Scheduled runs and Inbound webhook handlers always run on the owner's persistent computer with full owner permissions, even in Ephemeral mode. Only accept webhooks from trusted sources. Isolated correspondence cannot create, change or run schedules or webhooks.
 

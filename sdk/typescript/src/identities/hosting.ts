@@ -22,7 +22,7 @@ export interface HostingUpdate {
   reviewedMcpVersions?: Record<string, number>;
   enabled?: boolean;
   harness?: HostingHarness;
-  /** Default for turns and scheduled work that do not override the model. */
+  /** Default for messages and events. Each scheduled run uses the saved default when it starts. */
   defaultModel?: HostingModel;
   catalogRevision?: string;
   tier?: "medium";

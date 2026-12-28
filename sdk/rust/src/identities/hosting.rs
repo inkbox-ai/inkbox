@@ -180,7 +180,7 @@ pub struct HostingUpdate {
     pub enabled: Option<bool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub harness: Option<String>,
-    /// Default model for turns and scheduled work without a per-turn override.
+    /// Default for messages and events. Each scheduled run uses the saved default when it starts.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub default_model: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
