@@ -60,9 +60,9 @@ use crate::phone::resources::texts::TextRecipients;
 use crate::phone::types::{
     CallOrigin, CallPlacementOptions, HostedAgentAuthorityMode, HostedAgentConfig,
     HostedAgentToolInvocationPage, HostedCallPlacementOptions, IncomingCallAction,
-    IncomingCallActionConfig, PhoneCall, PhoneCallWithRateLimit, PhoneIdentityContactRule,
-    PhoneRuleAction, PhoneRuleMatchType, PhoneTranscript, TextConversationSummary,
-    TextConversationUpdateResult, TextMessage,
+    IncomingCallActionConfig, PhoneCall, PhoneCallConnection, PhoneCallWithRateLimit,
+    PhoneIdentityContactRule, PhoneRuleAction, PhoneRuleMatchType, PhoneTranscript,
+    TextConversationSummary, TextConversationUpdateResult, TextMessage, TransferDestination,
 };
 use crate::signing_keys::{SigningKey, SigningKeyStatus};
 use crate::tunnels::types::TunnelSummary;
@@ -1187,6 +1187,20 @@ impl AgentIdentity {
     /// Hang up one of this identity's live calls, from outside the call.
     pub fn hangup_call(&self, call_id: &str) -> Result<PhoneCall> {
         self.inkbox.calls().hangup(call_id)
+    }
+
+    /// Transfer one of this identity's live calls from your own WebSocket agent.
+    ///
+    /// Returns before dialing starts: read `connections` on the call for the outcome.
+    pub fn transfer_call(
+        &self,
+        call_id: &str,
+        destination: &TransferDestination,
+        idempotency_key: Option<&str>,
+    ) -> Result<PhoneCallConnection> {
+        self.inkbox
+            .calls()
+            .transfer(call_id, destination, idempotency_key)
     }
 
     /// Get this identity's inbound-call handling config.

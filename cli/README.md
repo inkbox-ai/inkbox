@@ -433,6 +433,11 @@ inkbox phone calls -i <handle>               # List calls
 
 inkbox phone hangup <call-id> -i <handle>    # Hang up a live call from outside it
 
+inkbox phone transfer <call-id> -i <handle>  # Transfer a live call from your own WebSocket agent
+  --to <number>                              #   E.164 number to transfer to
+  --contact-id <id>                          #   Contact to transfer to, instead of --to
+  --idempotency-key <key>                    #   Makes retries return the same transfer
+
 inkbox phone transcripts <call-id> -i <handle>  # Get call transcripts
 
 inkbox phone tool-activity <call-id> -i <handle> # List paginated Voice AI tool activity
@@ -569,9 +574,10 @@ shared iMessage connection to the identity; otherwise the call fails with
 A connection distinguishes `handoff` from `conference`, with `incoming_action`
 or `agent_tool` as its trigger. Prefer this list when present, even when empty;
 `forwardings` contains only automatic incoming-call forwarding and must not be
-counted again. Live transfers and conference guests appear only in `connections`. These are
-read-only outcomes of incoming-call routing and Voice AI actions, not commands
-to transfer or conference a live call.
+counted again. Live transfers and conference guests appear only in `connections`.
+`inkbox phone transfer` returns before dialing starts, so read this list for the
+outcome. It works on calls handled by your own WebSocket agent. Voice AI transfers
+its own calls and is the only mode that can add a guest.
 
 ### text
 

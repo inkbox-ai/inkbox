@@ -10,6 +10,7 @@
  */
 
 import type { WhatsAppSendOptions, WhatsAppListOptions, WhatsAppConversationListOptions, WhatsAppReactionOptions, WhatsAppThreadOptions } from "./whatsapp.js";
+import type { TransferCallOptions } from "./phone/resources/calls.js";
 import { InkboxAPIError, InkboxError } from "./_http.js";
 import { Credentials } from "./credentials.js";
 import type { HostedMcpConnection, HostedMcpCreate } from "./phone/hostedMcp.js";
@@ -71,6 +72,7 @@ import type {
 } from "./imessage/types.js";
 import type {
   PhoneCall,
+  PhoneCallConnection,
   PhoneCallWithRateLimit,
   HostedAgentToolInvocationPage,
   PhoneTranscript,
@@ -818,6 +820,18 @@ export class AgentIdentity {
    */
   async hangupCall(callId: string): Promise<PhoneCall> {
     return this._inkbox._calls.hangup(callId);
+  }
+
+  /**
+   * Transfer one of this identity's live calls from your own WebSocket agent.
+   *
+   * Resolves before dialing starts: read `connections` on the call for the outcome.
+   *
+   * @param callId - ID of the call to transfer.
+   * @param options - Destination and optional idempotency key.
+   */
+  async transferCall(callId: string, options: TransferCallOptions): Promise<PhoneCallConnection> {
+    return this._inkbox._calls.transfer(callId, options);
   }
 
   /** Get this identity's Inkbox Voice AI config. */

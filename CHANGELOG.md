@@ -10,6 +10,8 @@
 - Rust: `HostedAgentConfig::silence_timeout_minutes` and `HostedAgentConfigSetOptions::silence_timeout_minutes`. `Some(Some(30))` sets it, `Some(None)` turns it off and `None` keeps the saved value.
 - CLI: `inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --silence-timeout-minutes <minutes>` sets it and `--clear-silence-timeout` turns it off. `hosted-agent get` and `hosted-agent set` show `silenceTimeoutMinutes`.
 - Calls ended this way have the hangup reason `silence_timeout`.
+- Transfer a live call from your own WebSocket agent to a phone number or contact. The caller stays with the agent while the destination rings, and stays there if the transfer fails. Python: `identity.transfer_call(...)`; TypeScript: `identity.transferCall(...)`; Rust: `identity.transfer_call(...)` with `TransferDestination`; CLI: `inkbox phone transfer`. Each accepts an optional idempotency key and returns the new `connections` entry before dialing starts.
+- The agent on the call can do the same by sending a `transfer` event on the media WebSocket. It receives `transfer_status` events, and `stop` with `reason: "transferred"` once the call continues without it.
 
 ### Fixed
 
@@ -24,6 +26,7 @@
 - TypeScript code that builds `HostedAgentConfig` object literals must add `silenceTimeoutMinutes`, and exhaustive switches over `HangupReasonWire` must handle the new values. The same goes for exhaustive checks in Python.
 - Rust: upgrade before parsing call webhooks with this SDK's types. Earlier versions do not know `silence_timeout` and fail to parse a `call.ended` event that carries it. Exhaustive matches over `HangupReasonWire` must handle the new variants.
 - Rust: struct literals and exhaustive patterns for `HostedAgentConfig` must include `silence_timeout_minutes`. `HostedAgentConfigSetOptions` literals that do not use `..Default::default()` must add it too.
+- Voice AI calls return `409 transfer_not_supported`; Voice AI keeps transferring its own calls. Adding a guest to a live call remains Voice AI only.
 
 ## 0.7.64 (unreleased)
 

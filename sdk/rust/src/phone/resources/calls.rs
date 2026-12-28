@@ -1,4 +1,4 @@
-//! Identity-scoped call operations: list, get, transcripts, place.
+//! Identity-scoped call operations: list, get, hang up, transfer, transcripts, place.
 
 use std::sync::Arc;
 
@@ -9,7 +9,8 @@ use crate::filters::DateRangeFilter;
 use crate::http::HttpTransport;
 use crate::phone::types::{
     CallOrigin, CallPlacementOptions, HostedAgentAuthorityMode, HostedAgentToolInvocationPage,
-    HostedCallPlacementOptions, PhoneCall, PhoneCallWithRateLimit, PhoneTranscript,
+    HostedCallPlacementOptions, PhoneCall, PhoneCallConnection, PhoneCallWithRateLimit,
+    PhoneTranscript, TransferDestination,
 };
 
 pub struct CallsResource {
@@ -115,6 +116,39 @@ impl CallsResource {
             &format!("/calls/{call_id}/hangup"),
             None::<&serde_json::Value>,
             crate::http::NO_QUERY,
+        )?;
+        Ok(serde_json::from_value(data)?)
+    }
+
+    /// Transfer a live call from your own WebSocket agent to another number.
+    ///
+    /// The caller stays with the agent while the destination rings. Once the
+    /// two are connected the agent leaves and the call continues without it;
+    /// if the transfer fails, the caller stays with the agent. This returns
+    /// before dialing starts: read `connections` on the call for the outcome.
+    ///
+    /// Voice AI calls are refused with a 409, as Voice AI transfers its own calls.
+    ///
+    /// # Arguments
+    /// * `call_id` - UUID (or string) of the call.
+    /// * `destination` - Number or contact to transfer to.
+    /// * `idempotency_key` - Makes retries return the same transfer instead of
+    ///   starting another. 1-128 printable ASCII characters.
+    pub fn transfer(
+        &self,
+        call_id: &str,
+        destination: &TransferDestination,
+        idempotency_key: Option<&str>,
+    ) -> Result<PhoneCallConnection> {
+        let headers: Vec<(&str, &str)> = idempotency_key
+            .map(|key| ("Idempotency-Key", key))
+            .into_iter()
+            .collect();
+        let data = self.http.post_with_headers(
+            &format!("/calls/{call_id}/transfer"),
+            Some(destination),
+            crate::http::NO_QUERY,
+            &headers,
         )?;
         Ok(serde_json::from_value(data)?)
     }
@@ -360,7 +394,7 @@ mod tests {
     use crate::error::{ApiErrorDetail, InkboxError};
     use crate::phone::types::{
         CallOrigin, CallPlacementOptions, HostedAgentAuthorityMode, HostedCallPlacementOptions,
-        OnVoicemail, VoicemailDetection,
+        OnVoicemail, TransferDestination, VoicemailDetection,
     };
 
     /// Client whose phone transport points at the mock server (phone resources
@@ -621,6 +655,50 @@ mod tests {
         mock.assert();
         assert_eq!(call.status, "answered");
         assert_eq!(call.hangup_reason.as_deref(), Some("local"));
+    }
+
+    #[test]
+    fn transfer_posts_one_destination_and_returns_the_connection() {
+        let contact = uuid::Uuid::parse_str("33333333-3333-4333-8333-333333333333").unwrap();
+        for (destination, body, key) in [
+            (
+                TransferDestination::ToNumber("+14155550123".into()),
+                json!({"to_number": "+14155550123"}),
+                Some("retry-1"),
+            ),
+            (
+                TransferDestination::ContactId(contact),
+                json!({"contact_id": contact}),
+                None,
+            ),
+        ] {
+            let server = MockServer::start();
+            let mock = server.mock(|when, then| {
+                let when = when
+                    .method(POST)
+                    .path("/api/v1/phone/calls/22222222-2222-2222-2222-222222222222/transfer")
+                    .json_body(body);
+                if let Some(key) = key {
+                    when.header("Idempotency-Key", key);
+                }
+                then.status(202).json_body(json!({
+                    "id": "22222222-2222-4222-8222-000000000002",
+                    "kind": "handoff",
+                    "trigger": "agent_tool",
+                    "status": "requested",
+                    "target_type": "phone",
+                    "target": "+14155550123",
+                    "requested_at": "2026-12-28T12:00:00Z"
+                }));
+            });
+            let connection = client(&server)
+                .calls()
+                .transfer("22222222-2222-2222-2222-222222222222", &destination, key)
+                .unwrap();
+            mock.assert();
+            assert_eq!(connection.target, "+14155550123");
+            assert_eq!(connection.connected_at, None);
+        }
     }
 
     #[test]

@@ -1,7 +1,7 @@
 /**
  * inkbox-phone/resources/calls.ts
  *
- * Identity-scoped call operations: list, get, transcripts, place.
+ * Identity-scoped call operations: list, get, hang up, transfer, transcripts, place.
  */
 
 import { HttpTransport } from "../../_http.js";
@@ -11,19 +11,35 @@ import {
   HostedAgentAuthorityMode,
   HostedAgentToolInvocationPage,
   PhoneCall,
+  PhoneCallConnection,
   PhoneCallWithRateLimit,
   PhoneTranscript,
   RawPhoneCall,
+  RawPhoneCallConnection,
   RawPhoneCallWithRateLimit,
   RawHostedAgentToolInvocationPage,
   RawPhoneTranscript,
   OnVoicemail,
   VoicemailDetection,
   parsePhoneCall,
+  parsePhoneCallConnection,
   parsePhoneCallWithRateLimit,
   parsePhoneTranscript,
   parseHostedAgentToolInvocationPage,
 } from "../types.js";
+
+/** Where to transfer a live call. Provide exactly one of `toNumber` and `contactId`. */
+export interface TransferCallOptions {
+  /** E.164 number to transfer to. */
+  toNumber?: string;
+  /** UUID of the contact to transfer to, instead of `toNumber`. */
+  contactId?: string;
+  /**
+   * Makes retries return the same transfer instead of starting another.
+   * 1–128 printable ASCII characters.
+   */
+  idempotencyKey?: string;
+}
 
 export class CallsResource {
   constructor(private readonly http: HttpTransport) {}
@@ -96,6 +112,32 @@ export class CallsResource {
   async hangup(callId: string): Promise<PhoneCall> {
     const data = await this.http.post<RawPhoneCall>(`/calls/${callId}/hangup`);
     return parsePhoneCall(data);
+  }
+
+  /**
+   * Transfer a live call from your own WebSocket agent to another number.
+   *
+   * The caller stays with the agent while the destination rings. Once the two
+   * are connected the agent leaves and the call continues without it; if the
+   * transfer fails, the caller stays with the agent. This resolves before
+   * dialing starts: read `connections` on the call for the outcome.
+   *
+   * Voice AI calls are refused with a 409, as Voice AI transfers its own calls.
+   *
+   * @param callId - UUID of the call.
+   * @param options - Destination and optional idempotency key.
+   */
+  async transfer(callId: string, options: TransferCallOptions): Promise<PhoneCallConnection> {
+    const { toNumber, contactId, idempotencyKey } = options;
+    if ((toNumber === undefined) === (contactId === undefined)) {
+      throw new TypeError("Provide exactly one of toNumber or contactId");
+    }
+    const data = await this.http.post<RawPhoneCallConnection>(
+      `/calls/${callId}/transfer`,
+      toNumber !== undefined ? { to_number: toNumber } : { contact_id: contactId },
+      idempotencyKey === undefined ? undefined : { headers: { "Idempotency-Key": idempotencyKey } },
+    );
+    return parsePhoneCallConnection(data);
   }
 
   /**
