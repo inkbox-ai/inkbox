@@ -738,6 +738,16 @@ pub struct PhoneCallConnection {
     pub failure_code: Option<String>,
 }
 
+/// Where to transfer a live call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransferDestination {
+    /// E.164 number to transfer to.
+    ToNumber(String),
+    /// UUID of the contact to transfer to.
+    ContactId(Uuid),
+}
+
 /// One attempt to forward a call, returned oldest-first on the call.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhoneCallForwarding {

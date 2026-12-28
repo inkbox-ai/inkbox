@@ -1451,6 +1451,56 @@ for (const [name, flags, sent, presented] of [
   });
 }
 
+const TRANSFER_CALL_ID = "22222222-2222-2222-2222-222222222222";
+
+for (const [name, flags, body, key] of [
+  ["a number", ["--to", "+14155550123", "--idempotency-key", "retry-1"], { to_number: "+14155550123" }, "retry-1"],
+  ["a contact", ["--contact-id", TRANSFER_CALL_ID], { contact_id: TRANSFER_CALL_ID }, undefined],
+]) {
+  test(`phone transfer sends ${name}`, async () => {
+    let sent;
+    const mock = await listen(async (req, res) => {
+      let raw = "";
+      for await (const chunk of req) raw += chunk;
+      if (req.url === "/api/v1/identities/support-bot") {
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify(IDENTITY));
+        return;
+      }
+      sent = { method: req.method, url: req.url, body: JSON.parse(raw), key: req.headers["idempotency-key"] };
+      res.writeHead(202, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({
+        id: "33333333-3333-4333-8333-333333333333", kind: "handoff", trigger: "agent_tool", status: "requested",
+        target_type: "phone", target: "+14155550123", requested_at: "2026-12-28T12:00:00Z",
+      }));
+    });
+    try {
+      const result = await runCli([
+        "--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+        "--json", "phone", "transfer", TRANSFER_CALL_ID, "-i", "support-bot", ...flags,
+      ]);
+      assert.ifError(result.error);
+      assert.equal(result.stderr, "");
+      assert.deepEqual(sent, {
+        method: "POST", url: `/api/v1/phone/calls/${TRANSFER_CALL_ID}/transfer`, body, key,
+      });
+      const printed = JSON.parse(result.stdout);
+      assert.equal(printed.status, "requested");
+      assert.equal(printed.target, "+14155550123");
+    } finally {
+      mock.server.close();
+    }
+  });
+}
+
+test("phone transfer requires exactly one destination", async () => {
+  const result = await runCli([
+    "--api-key", "test-key", "--base-url", "http://127.0.0.1:9",
+    "phone", "transfer", TRANSFER_CALL_ID, "-i", "support-bot",
+  ]);
+  assert.match(result.stderr, /exactly one of --to or --contact-id/);
+});
+
 const CALLER_ID_ID = "aaaa1111-0000-0000-0000-000000000030";
 const PENDING_CALLER_ID = {
   id: CALLER_ID_ID,

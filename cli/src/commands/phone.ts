@@ -499,6 +499,43 @@ export function registerPhoneCommands(program: Command): void {
     );
 
   phone
+    .command("transfer <call-id>")
+    .description("Transfer a live call from your own WebSocket agent to another number")
+    .requiredOption("-i, --identity <handle>", "Agent identity handle")
+    .option("--to <number>", "E.164 number to transfer to")
+    .option("--contact-id <id>", "Contact to transfer to, instead of --to")
+    .option("--idempotency-key <key>", "Makes retries return the same transfer")
+    .action(
+      withErrorHandler(async function (
+        this: Command,
+        callId: string,
+        cmdOpts: { identity: string; to?: string; contactId?: string; idempotencyKey?: string },
+      ) {
+        if ((cmdOpts.to === undefined) === (cmdOpts.contactId === undefined)) {
+          throw new Error("Provide exactly one of --to or --contact-id.");
+        }
+        const opts = getGlobalOpts(this);
+        const inkbox = createClient(opts);
+        const identity = await inkbox.getIdentity(cmdOpts.identity);
+        const connection = await identity.transferCall(callId, {
+          toNumber: cmdOpts.to,
+          contactId: cmdOpts.contactId,
+          idempotencyKey: cmdOpts.idempotencyKey,
+        });
+        output(
+          {
+            id: connection.id,
+            callId,
+            target: connection.target,
+            status: connection.status,
+            requestedAt: connection.requestedAt,
+          },
+          { json: !!opts.json },
+        );
+      }),
+    );
+
+  phone
     .command("search-transcripts")
     .description("Search call transcripts")
     .requiredOption("-i, --identity <handle>", "Agent identity handle")

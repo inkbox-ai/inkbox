@@ -87,6 +87,7 @@ from inkbox.phone.types import (
     IncomingCallAction,
     IncomingCallActionConfig,
     PhoneCall,
+    PhoneCallConnection,
     PhoneCallWithRateLimit,
     PhoneIdentityContactRule,
     PhoneRuleAction,
@@ -1196,6 +1197,28 @@ class AgentIdentity:
             call_id: ID of the call to hang up.
         """
         return self._inkbox._calls.hangup(call_id)
+
+    def transfer_call(
+        self,
+        call_id: str,
+        *,
+        to_number: str | None = None,
+        contact_id: UUID | str | None = None,
+        idempotency_key: str | None = None,
+    ) -> PhoneCallConnection:
+        """Transfer one of this identity's live calls from your own WebSocket agent.
+
+        Returns before dialing starts: read ``connections`` on the call for the outcome.
+
+        Args:
+            call_id: ID of the call to transfer.
+            to_number: E.164 number to transfer to.
+            contact_id: UUID of the contact to transfer to, instead of ``to_number``.
+            idempotency_key: Makes retries return the same transfer.
+        """
+        return self._inkbox._calls.transfer(
+            call_id, to_number=to_number, contact_id=contact_id, idempotency_key=idempotency_key,
+        )
 
     def get_hosted_agent_config(self) -> HostedAgentConfig:
         """Get this identity's Inkbox Voice AI config."""

@@ -384,6 +384,14 @@ for t in identity.list_transcripts(calls[0].id):
 # calls surface the server's 409)
 call = identity.hangup_call(calls[0].id)
 
+# Transfer a live call from your own WebSocket agent (or pass contact_id=).
+# Returns before dialing: read `connections` on the call for the outcome.
+# If it fails, the caller stays with the agent. Voice AI calls return a 409.
+# The agent can also send {"event": "transfer", "to_number": "+15551234567"}
+# through the media WebSocket and receives `transfer_status` events back.
+connection = identity.transfer_call(calls[0].id, to_number="+15551234567")
+print(connection.status)  # "requested"
+
 # Organization-scoped voice discovery; no identity ID is needed.
 # Entries include id, name, description, available, and optional preview_url.
 # Keep unavailable entries for display; do not hardcode a voice allowlist.

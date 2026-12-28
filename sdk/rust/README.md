@@ -12,14 +12,14 @@ match the other SDKs exactly — they all speak to the same server.
 
 ```toml
 [dependencies]
-inkbox = "0.7.64"
+inkbox = "0.7.65"
 ```
 
 The tunnels data-plane runtime is behind an optional feature:
 
 ```toml
 [dependencies]
-inkbox = { version = "0.7.64", features = ["tunnels-runtime"] }
+inkbox = { version = "0.7.65", features = ["tunnels-runtime"] }
 ```
 
 ### Tunnel proxies
@@ -468,8 +468,17 @@ when they later end. Prefer `connections` when present, including an empty list.
 Only use `forwardings` as a fallback for older responses that omit `connections`;
 `forwardings` contains only automatic incoming-call forwarding, while `connections`
 also includes live transfers and conference guests. Do not count overlapping
-attempts twice. Transfers and conferences are Voice AI
-actions, not SDK call-control methods. Call items in contact correspondence also
+attempts twice.
+
+To transfer a live call handled by your own WebSocket agent, use
+`identity.transfer_call(call_id, &TransferDestination::ToNumber("+14155550123".into()), None)`
+or have the agent send `{"event": "transfer", "to_number": "+14155550123"}` on the
+call's media WebSocket. Pass a contact ID instead of a number to transfer to a
+contact. The method returns before dialing starts, so read `connections` on the
+call for the outcome. The caller stays with your agent unless the transfer connects.
+Voice AI transfers its own calls and is the only mode that can add a guest.
+
+Call items in contact correspondence also
 expose the same optional `connections` list, without a legacy forwarding list.
 Unknown connection kinds, triggers, and statuses retain their original string
 values; do not interpret an unfamiliar value as a handoff or a successful connection.

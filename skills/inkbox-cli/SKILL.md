@@ -291,6 +291,7 @@ inkbox phone call -i <handle> --to +15551234567 --hosted --reason "..." --on-voi
 inkbox phone call -i <handle> --to +15551234567 --origination shared_imessage_number
 inkbox phone calls -i <handle> --limit 10 --offset 0
 inkbox phone hangup <call-id> -i <handle>
+inkbox phone transfer <call-id> -i <handle> --to +15551234567
 inkbox phone transcripts <call-id> -i <handle>
 inkbox phone search-transcripts -i <handle> -q "refund" --party remote
 inkbox phone incoming-action -i <handle>                       # print the incoming-call config
@@ -395,6 +396,13 @@ goes back to the line's own number. Rules:
 confirms the teardown asynchronously, so the printed call can still show
 its live status for a moment; a call that has already ended (or has no
 active carrier leg yet) surfaces the server's 409.
+
+`inkbox phone transfer` hands a live call from your own WebSocket agent to
+another number; pass `--contact-id` instead of `--to` for a contact. It returns
+before dialing starts: read `connections` on the call for the outcome. If the
+transfer fails, the caller stays with the agent. Voice AI calls return a 409.
+The agent on the call can also send `{"event": "transfer", "to_number": "+15551234567"}`
+through the media WebSocket and receives `transfer_status` events back.
 
 For keypad input on a live client-driven call, the agent sends
 `{"event": "dtmf", "digits": "1"}` through the call's media WebSocket. Each event

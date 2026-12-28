@@ -628,6 +628,52 @@ describe("CallsResource.place API errors", () => {
   });
 });
 
+describe("CallsResource.transfer", () => {
+  const CONNECTION = {
+    id: "22222222-2222-4222-8222-000000000002",
+    kind: "handoff",
+    trigger: "agent_tool",
+    status: "requested",
+    target_type: "phone",
+    target: "+14155550123",
+    requested_at: "2026-12-28T12:00:00Z",
+  };
+
+  it("posts a number with its idempotency key and returns the connection", async () => {
+    const http = mockHttp();
+    vi.mocked(http.post).mockResolvedValue(CONNECTION);
+    const connection = await new CallsResource(http).transfer(CALL_ID, {
+      toNumber: "+14155550123",
+      idempotencyKey: "retry-1",
+    });
+    expect(http.post).toHaveBeenCalledWith(
+      `/calls/${CALL_ID}/transfer`,
+      { to_number: "+14155550123" },
+      { headers: { "Idempotency-Key": "retry-1" } },
+    );
+    expect(connection).toMatchObject({ status: "requested", target: "+14155550123" });
+  });
+
+  it("posts a contact without a key", async () => {
+    const http = mockHttp();
+    vi.mocked(http.post).mockResolvedValue(CONNECTION);
+    await new CallsResource(http).transfer(CALL_ID, { contactId: CALL_ID });
+    expect(http.post).toHaveBeenCalledWith(
+      `/calls/${CALL_ID}/transfer`, { contact_id: CALL_ID }, undefined,
+    );
+  });
+
+  it("requires exactly one destination", async () => {
+    const http = mockHttp();
+    const calls = new CallsResource(http);
+    await expect(calls.transfer(CALL_ID, {})).rejects.toThrow("exactly one");
+    await expect(
+      calls.transfer(CALL_ID, { toNumber: "+14155550123", contactId: CALL_ID }),
+    ).rejects.toThrow("exactly one");
+    expect(http.post).not.toHaveBeenCalled();
+  });
+});
+
 describe("CallsResource surface (identity-centered, v1.0.0)", () => {
   it("exposes the identity-centered call operations", () => {
     const methods = Object.getOwnPropertyNames(CallsResource.prototype)
@@ -640,6 +686,7 @@ describe("CallsResource surface (identity-centered, v1.0.0)", () => {
       "place",
       "toolInvocations",
       "transcripts",
+      "transfer",
     ]);
   });
 });

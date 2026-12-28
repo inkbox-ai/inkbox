@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.7.65 (unreleased)
+
+### Added
+
+- Transfer a live call from your own WebSocket agent to a phone number or contact. The caller stays with the agent while the destination rings, and stays there if the transfer fails. Python: `identity.transfer_call(...)`; TypeScript: `identity.transferCall(...)`; Rust: `identity.transfer_call(...)` with `TransferDestination`; CLI: `inkbox phone transfer`. Each accepts an optional idempotency key and returns the new `connections` entry before dialing starts.
+- The agent on the call can do the same by sending a `transfer` event on the media WebSocket. It receives `transfer_status` events, and `stop` with `reason: "transferred"` once the call continues without it.
+
+### Compatibility
+
+- Voice AI calls return `409 transfer_not_supported`; Voice AI keeps transferring its own calls. Adding a guest to a live call remains Voice AI only.
+
 ## 0.7.64 (unreleased)
 
 ### Added
