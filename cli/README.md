@@ -579,6 +579,11 @@ counted again. Live transfers and conference guests appear only in `connections`
 outcome. It works on calls handled by your own WebSocket agent. Voice AI transfers
 its own calls and is the only mode that can add a guest.
 
+The agent on the call can also send a `transfer` event on the media WebSocket. Once the
+transfer connects, it receives `{"event": "stop", "reason": "transferred"}`: the call
+continues without it. A `stop` without a `reason` means the call ended. Add a
+`request_id` to the `transfer` event so that repeating it never dials twice.
+
 ### text
 
 Text message (SMS/MMS) operations, scoped to an identity. Requires `-i <handle>`.
