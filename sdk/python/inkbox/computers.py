@@ -71,14 +71,11 @@ class ModelKeyInput(TypedDict):
     provider: ModelProvider
     name: str
     api_key: str
-    verify_inference: NotRequired[bool]  # Allow a potentially chargeable OpenRouter test request.
 
 
 def _validate_model_key(options: ModelKeyInput) -> None:
     if options["provider"] not in get_args(ModelProvider):
         raise ValueError("Unsupported model key provider")
-    if "verify_inference" in options and type(options["verify_inference"]) is not bool:
-        raise ValueError("Expected a boolean for verify_inference")
 
 
 class ModelKeyChange(TypedDict):

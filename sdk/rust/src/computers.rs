@@ -110,15 +110,6 @@ pub struct ModelKeyInput {
     pub name: String,
     pub api_key: String,
 }
-impl ModelKeyInput {
-    fn body(&self, verify_inference: Option<bool>) -> Result<Value> {
-        let mut body = serde_json::to_value(self)?;
-        if let Some(verify) = verify_inference {
-            body["verify_inference"] = verify.into();
-        }
-        Ok(body)
-    }
-}
 #[derive(Clone, Debug, Deserialize)]
 pub struct ModelKeyChange {
     pub id: String,
@@ -544,17 +535,8 @@ impl ComputersResource {
         input: &ModelKeyInput,
         idempotency_key: &str,
     ) -> Result<ModelKey> {
-        self.create_model_key_with_verification(input, idempotency_key, None)
-    }
-    /// Some(true) allows a potentially chargeable OpenRouter test request.
-    pub fn create_model_key_with_verification(
-        &self,
-        input: &ModelKeyInput,
-        idempotency_key: &str,
-        verify_inference: Option<bool>,
-    ) -> Result<ModelKey> {
         validate_idempotency_key(idempotency_key)?;
-        let body = input.body(verify_inference)?;
+        let body = serde_json::to_value(input)?;
         Ok(serde_json::from_value(self.http.post_with_headers(
             "/computers/secret-bindings",
             Some(&body),
@@ -568,17 +550,7 @@ impl ComputersResource {
         input: &ModelKeyInput,
         expected_version: u64,
     ) -> Result<ModelKeyChange> {
-        self.rotate_model_key_with_verification(id, input, expected_version, None)
-    }
-    /// Some(true) allows a potentially chargeable OpenRouter test request.
-    pub fn rotate_model_key_with_verification(
-        &self,
-        id: &str,
-        input: &ModelKeyInput,
-        expected_version: u64,
-        verify_inference: Option<bool>,
-    ) -> Result<ModelKeyChange> {
-        let mut body = input.body(verify_inference)?;
+        let mut body = serde_json::to_value(input)?;
         body["expected_version"] = expected_version.into();
         Ok(serde_json::from_value(self.http.put(
             &format!("/computers/secret-bindings/{}", path_segment(id)),

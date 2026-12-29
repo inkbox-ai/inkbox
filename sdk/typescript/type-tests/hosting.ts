@@ -48,7 +48,7 @@ async function readHistory(workspace: HostedWorkspace): Promise<ScheduleHistory>
 void readHistory;
 
 const routed: HostingUpdate = {expectedGeneration: 0, defaultModel: "or-anthropic-claude-sonnet-5.6", catalogRevision: "revision"};
-const routerKey: ModelKeyInput = {provider: "openrouter", name: "Router", apiKey: "synthetic", verifyInference: true};
+const routerKey: ModelKeyInput = {provider: "openrouter", name: "Router", apiKey: "synthetic"};
 declare const readKey: ModelKey;
 // @ts-expect-error A future provider can be read but cannot be written.
 const unknownKey: ModelKeyInput = {...routerKey, provider: readKey.provider};

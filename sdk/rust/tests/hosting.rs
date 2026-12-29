@@ -579,13 +579,15 @@ fn discover_existing_agent_and_manage_mixed_provider_keys() {
         then.status(200).json_body(keys["items"][0].clone());
     });
     let create = server.mock(|when, then| {
-        when.method(POST).path("/api/v1/computers/secret-bindings").header("Idempotency-Key", "once")
-            .json_body(json!({"name":"Router","provider":"openrouter","api_key":"synthetic","verify_inference":true}));
+        when.method(POST)
+            .path("/api/v1/computers/secret-bindings")
+            .header("Idempotency-Key", "once")
+            .json_body(json!({"name":"Router","provider":"openrouter","api_key":"synthetic"}));
         then.status(201).json_body(keys["items"][0].clone());
     });
     let rotate = server.mock(|when, then| {
         when.method(PUT).path("/api/v1/computers/secret-bindings/router")
-            .json_body(json!({"name":"Router","provider":"openrouter","api_key":"synthetic","verify_inference":true,"expected_version":1}));
+            .json_body(json!({"name":"Router","provider":"openrouter","api_key":"synthetic","expected_version":1}));
         then.status(200).json_body(json!({"id":"router","version":2,"revoked":false}));
     });
     let client = inkbox::Inkbox::builder("synthetic-key")
@@ -629,12 +631,8 @@ fn discover_existing_agent_and_manage_mixed_provider_keys() {
         provider: ModelProvider::Openrouter,
         api_key: "synthetic".into(),
     };
-    computers
-        .create_model_key_with_verification(&input, "once", Some(true))
-        .unwrap();
-    computers
-        .rotate_model_key_with_verification("router", &input, 1, Some(true))
-        .unwrap();
+    computers.create_model_key(&input, "once").unwrap();
+    computers.rotate_model_key("router", &input, 1).unwrap();
     input.provider = mixed[2].provider.clone();
     assert!(serde_json::to_value(&input).is_err());
     assert!(computers.create_model_key(&input, "twice").is_err());

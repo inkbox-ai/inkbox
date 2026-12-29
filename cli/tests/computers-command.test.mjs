@@ -168,11 +168,11 @@ test("computer capabilities selects an existing agent and mode", async () => {
   });
 });
 
-test("model keys use versioned reads, stdin secrets and explicit probe consent", async () => {
+test("model keys use versioned reads and accept secrets on stdin without a model request", async () => {
   await withComputers(async (run, requests) => {
-    const args = ["--provider", "openrouter", "--name", "Router", "--key-stdin", "--verify-inference"];
+    const args = ["--provider", "openrouter", "--name", "Router", "--key-stdin"];
     const secret = "synthetic-secret";
-    const body = {provider: "openrouter", name: "Router", api_key: secret, verify_inference: true};
+    const body = {provider: "openrouter", name: "Router", api_key: secret};
     for (const command of [["list"], ["get", "router"], ["create", ...args, "--idempotency-key", "once"],
       ["rotate", "router", ...args, "--expected-version", "1"], ["revoke", "router"]]) {
       const result = await run(["model-keys", ...command], ["--json"], secret + "\n");

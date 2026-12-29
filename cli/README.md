@@ -101,11 +101,11 @@ Omit `--default-model` during setup to use the current default. On edits, omissi
 
 Use `--credits` for routes offering `inkbox_credits` or `--model-key "$KEY_ID"` for a matching saved key. OpenRouter models can use Inkbox credits or a matching saved key when the model lists that funding option. Existing GPT 6 and GPT 6.1 defaults keep working. Use the current catalog for new selections. Use `inkbox computers model-keys list` or `inkbox computers model-keys get "$KEY_ID"` to inspect keys.
 
-The following [OpenRouter key setup](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) reads a provider key from a protected file on standard input. Use `--verify-inference` only if you authorize a test request that may incur a charge. Save a unique idempotency key and reuse it for retries of this creation.
+The following [OpenRouter key setup](https://inkbox.ai/docs/api/identities/hosting#model-api-keys) reads a provider key from a protected file on standard input. Saving the key does not run a model. Save a unique idempotency key and reuse it for retries of this creation.
 
 ```bash
 inkbox computers model-keys create --provider openrouter --name "Agent models" \
-  --key-stdin --verify-inference --idempotency-key "$KEY_CREATION_ID" < "$KEY_FILE"
+  --key-stdin --idempotency-key "$KEY_CREATION_ID" < "$KEY_FILE"
 ```
 
 Set `GENERATION` to the value from `hosting get`. The owner's computer defaults to a 60-second idle timeout. To select three minutes and read recent executions, run

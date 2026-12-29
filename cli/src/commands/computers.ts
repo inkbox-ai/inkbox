@@ -126,8 +126,7 @@ function registerModelKeys(computers: Command): void {
   const write = (command: Command) => command
     .addOption(new Option("--provider <provider>", "Key provider").choices(["openai", "anthropic", "deepseek", "openrouter"]).makeOptionMandatory())
     .requiredOption("--name <name>", "Display name for the saved key")
-    .requiredOption("--key-stdin", "Read the provider API key from standard input")
-    .option("--verify-inference", "Authorize an OpenRouter test request that may incur a charge");
+    .requiredOption("--key-stdin", "Read the provider API key from standard input");
   write(keys.command("create"))
     .requiredOption("--idempotency-key <key>", "Reuse this value when retrying the same creation")
     .action(withErrorHandler(async function (this: Command, opts: KeyOptions & {idempotencyKey: string}) {
@@ -155,12 +154,11 @@ function registerModelKeys(computers: Command): void {
 
 type KeyOptions = Omit<ModelKeyInput, "apiKey">;
 
-async function withModelKey({provider, name, verifyInference}: KeyOptions, write: (input: ModelKeyInput) => Promise<void>) {
-  if (verifyInference && provider !== "openrouter") throw new Error("--verify-inference requires OpenRouter");
+async function withModelKey({provider, name}: KeyOptions, write: (input: ModelKeyInput) => Promise<void>) {
   if (process.stdin.isTTY) throw new Error("Pipe the model key to standard input");
   const apiKey = await readSecretFromStdin("model key");
   try {
-    await write({provider, name, apiKey, verifyInference});
+    await write({provider, name, apiKey});
   } catch (error) {
     throw redactSecretError(error, apiKey);
   }

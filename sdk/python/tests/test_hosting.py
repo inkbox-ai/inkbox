@@ -280,7 +280,7 @@ def test_hosting_catalog_and_versioned_model_keys():
     http.get.return_value = keys["items"][0]
     assert resource.model_key("key/path")["provider"] == "openrouter"
     http.get.assert_called_with('/computers/secret-bindings/key%2Fpath', params={'version': '2'})
-    options = {"provider": "openrouter", "name": "Router", "api_key": "synthetic", "verify_inference": True}
+    options = {"provider": "openrouter", "name": "Router", "api_key": "synthetic"}
     resource.create_model_key(options, idempotency_key="once")
     http.post.assert_called_once_with("/computers/secret-bindings", json=options, headers={"Idempotency-Key": "once"})
     resource.rotate_model_key("router", options, expected_version=1)

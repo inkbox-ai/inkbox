@@ -244,8 +244,8 @@ it("discovers the applied catalog and reads mixed providers without widening key
   expect(http.get).toHaveBeenLastCalledWith("/computers/secret-bindings", {version: "2"});
   expect((await resource.modelKey("key/path")).provider).toBe("openrouter");
   expect(http.get).toHaveBeenLastCalledWith("/computers/secret-bindings/key%2Fpath", {version: "2"});
-  const input = {provider: "openrouter" as const, name: "Router", apiKey: "synthetic", verifyInference: true};
-  const body = {provider: "openrouter", name: "Router", api_key: "synthetic", verify_inference: true};
+  const input = {provider: "openrouter" as const, name: "Router", apiKey: "synthetic"};
+  const body = {provider: "openrouter", name: "Router", api_key: "synthetic"};
   await resource.createModelKey(input, "once");
   await resource.rotateModelKey("router", input, 1);
   expect(() => resource.createModelKey({...input, provider: keys.items[2].provider}, "twice")).toThrow();

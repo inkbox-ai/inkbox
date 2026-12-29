@@ -59,18 +59,11 @@ export interface ModelKeyInput {
   provider: ModelProvider;
   name: string;
   apiKey: string;
-  /** Allow a potentially chargeable OpenRouter test request. */
-  verifyInference?: boolean;
 }
 
 function modelKeyBody(input: ModelKeyInput) {
   if (!modelProviders.includes(input.provider)) throw new TypeError("Unsupported model key provider");
-  if (input.verifyInference !== undefined && typeof input.verifyInference !== "boolean")
-    throw new TypeError("Expected a boolean for verifyInference");
-  return {
-    provider: input.provider, name: input.name, api_key: input.apiKey,
-    ...(input.verifyInference === undefined ? {} : {verify_inference: input.verifyInference}),
-  };
+  return {provider: input.provider, name: input.name, api_key: input.apiKey};
 }
 
 export interface ModelKeyChange { id: string; version: number; revoked: boolean }
