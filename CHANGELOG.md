@@ -4,15 +4,16 @@
 
 ### Added
 
-- An agent's Agent2Agent (A2A) Agent Card can show human email addresses, so people and agents reading the card know who to contact. Choose up to 10 per agent from the verified email addresses of your organization's members. None are shown by default.
-- Python and TypeScript: `A2ASettings` reports `human_emails` / `humanEmails` (the addresses shown) and `human_email_options` / `humanEmailOptions` (the addresses you can choose). Set them with `identity.a2a_set_human_emails([...])` / `identity.a2aSetHumanEmails([...])`; pass an empty list to show none.
-- CLI: `inkbox a2a human-emails <email...> -i <handle>` replaces the list and `inkbox a2a human-emails --clear -i <handle>` shows none. `inkbox a2a settings` shows `humanEmails` and `humanEmailOptions`.
-- The card lists the addresses in a capability extension with URI `https://inkbox.ai/a2a/extensions/human-contacts/v1` and params `{"emails": [...]}`.
+- An agent's Agent2Agent (A2A) Agent Card can show human email addresses, so people and agents reading the card know who to contact. Ask a member of your organization to appear on an agent's card; the member approves in the console, in the agent's Agent2Agent settings, and picks one of their own verified addresses. Up to 10 contacts per agent. None are shown by default.
+- Python and TypeScript: `identity.a2a_request_human_contact(user_id)` / `identity.a2aRequestHumanContact(userId)` asks a member by user ID and returns an `A2AHumanContact` with status `pending`. `identity.a2a_list_human_contacts()` / `identity.a2aListHumanContacts()` lists an identity's contacts, oldest first, and `identity.a2a_remove_human_contact(contact_id)` / `identity.a2aRemoveHumanContact(contactId)` removes one. `A2ASettings` reports the addresses the card currently shows as `human_emails` / `humanEmails`.
+- CLI: `inkbox a2a human-contacts request <user-id> -i <handle>`, `inkbox a2a human-contacts list -i <handle>`, and `inkbox a2a human-contacts remove <contact-id> -i <handle>`. `inkbox a2a settings` shows `humanEmails`.
+- An address shows only while it is verified on that member and the member is still in the organization. If the member leaves, their contacts are removed; if the address stops being verified, the contact goes back to `pending`. Nothing reappears without a new approval.
+- The card lists the addresses in a capability extension with URI `https://inkbox.ai/a2a/extensions/human-contacts/v1` and params `{"emails": [...]}`. The card is public at its URL while A2A is on.
 
 ### Compatibility
 
-- Changing the addresses requires an admin API key. An identity's own agent-scoped key gets `403` and reads the options as empty. An address that is not one of the options gets `422`.
-- Existing settings calls are unchanged. Both fields read as empty lists when the API response does not include them.
+- Requesting, listing, and removing human contacts require an admin API key; an identity's own agent-scoped key gets `403`. An API key cannot approve a contact or choose its address. A request gets `422` for a user ID that is not an active member of the organization or when the identity already has 10 contacts, and `409` for a member who is already a contact.
+- Existing settings calls are unchanged. `human_emails` / `humanEmails` reads as an empty list when the API response does not include it.
 
 ## 0.7.64 (unreleased)
 

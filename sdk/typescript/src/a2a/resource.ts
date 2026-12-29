@@ -13,6 +13,7 @@ import type {
   A2ADirectoryPage,
   A2AHistoryMessage,
   A2AHistoryMessagePage,
+  A2AHumanContact,
   A2AMessageListOptions,
   A2AReplyIntent,
   A2ARuleAction,
@@ -59,7 +60,6 @@ function parseSettings(raw: Raw): A2ASettings {
     allowPublicEgress: raw.allow_public_egress ?? true,
     acceptUnclaimedCallers: raw.accept_unclaimed_callers ?? false,
     humanEmails: raw.human_emails ?? [],
-    humanEmailOptions: raw.human_email_options ?? [],
     filterMode: raw.filter_mode,
     skills: raw.skills ?? null,
     cardUrl: raw.card_url,
@@ -94,6 +94,18 @@ function parseRule(raw: Raw): A2AContactRule {
   };
 }
 
+function parseHumanContact(raw: Raw): A2AHumanContact {
+  return {
+    id: raw.id,
+    agentHandle: raw.agent_handle,
+    userId: raw.user_id,
+    status: raw.status,
+    email: raw.email ?? null,
+    createdAt: raw.created_at,
+    approvedAt: raw.approved_at ?? null,
+  };
+}
+
 export class A2AResource {
   constructor(
     private readonly http: HttpTransport,
@@ -111,7 +123,6 @@ export class A2AResource {
       publicly_discoverable?: boolean;
       allow_public_egress?: boolean;
       accept_unclaimed_callers?: boolean;
-      human_emails?: string[];
       filter_mode?: FilterMode;
       skills?: A2ASkill[] | null;
     },
@@ -420,5 +431,25 @@ export class A2AResource {
 
   async deleteContactRule(handle: string, ruleId: string): Promise<void> {
     await this.http.delete(`${base(handle)}/contact-rules/${ruleId}`);
+  }
+
+  async humanContacts(handle: string): Promise<A2AHumanContact[]> {
+    const raw = await this.http.get<Raw>(`${base(handle)}/human-contacts`);
+    return (raw.items ?? []).map(parseHumanContact);
+  }
+
+  async requestHumanContact(
+    handle: string,
+    userId: string,
+  ): Promise<A2AHumanContact> {
+    return parseHumanContact(
+      await this.http.post<Raw>(`${base(handle)}/human-contacts`, {
+        user_id: userId,
+      }),
+    );
+  }
+
+  async removeHumanContact(handle: string, contactId: string): Promise<void> {
+    await this.http.delete(`${base(handle)}/human-contacts/${contactId}`);
   }
 }

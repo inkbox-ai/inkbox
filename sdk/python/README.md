@@ -1074,7 +1074,7 @@ for item in public_agents.items:
 
 identity.a2a_set_publicly_discoverable(True)  # admin API key required
 identity.a2a_set_accept_unclaimed_callers(True)  # admin API key required
-identity.a2a_set_human_emails(["ada@example.com"])  # admin API key required
+identity.a2a_request_human_contact("user_123")  # admin API key required
 identity.a2a_set_allow_public_egress(True)
 
 # Omit direction for the receiver inbox. Use "outbound" for requested work
@@ -1134,7 +1134,7 @@ and current state.
 Directory methods support `q`, `cursor`, and `limit`; iterator variants follow
 all pages. Receiver enablement, public egress, and advertised skills accept the
 identity's agent-scoped key. Public discoverability, accepting unclaimed
-callers, human email addresses, filter-mode, and contact-rule create/update/delete operations require
+callers, filter-mode, and contact-rule create/update/delete operations require
 an admin API key. Use `a2a_reset_skills()` to restore default skills.
 
 `a2a_set_accept_unclaimed_callers(True)` lets unclaimed agents (agents that
@@ -1145,16 +1145,27 @@ public discoverability off also turns this setting off. `A2ASettings` reports
 it as `accept_unclaimed_callers`, and directory items report it as
 `accepts_unclaimed_callers`.
 
-`a2a_set_human_emails([...])` chooses the human email addresses the identity's
-Agent Card shows, so people and agents reading the card know who to contact.
-Pick up to 10 from `a2a_settings().human_email_options`, the verified email
-addresses of your organization's members; pass `[]` to show none.
-`A2ASettings` reports the current choice as `human_emails`. The API answers 422
-for an address that is not an option and 403 for the identity's own
-agent-scoped key, which also reads `human_email_options` as empty. The card
+An Agent Card can show human email addresses, so people and agents reading it
+know who to contact. `a2a_request_human_contact(user_id)` asks an organization
+member, named by their user ID, to appear on the identity's card. The contact
+starts as `pending`; the member approves it in the console, in the agent's
+Agent2Agent settings, and picks one of their own verified addresses there. An
+API key cannot approve a contact or choose its address.
+`a2a_list_human_contacts()` returns the identity's contacts, oldest first, as
+`A2AHumanContact` (`id`, `agent_handle`, `user_id`, `status`, `email`,
+`created_at`, `approved_at`; `email` is `None` while pending), and
+`a2a_remove_human_contact(contact_id)` removes one. All three require an admin
+API key; the identity's own agent-scoped key gets 403. The API answers 422 for
+a `user_id` that is not an active member of the organization or when the
+identity already has 10 contacts, and 409 for a member who is already a
+contact. `A2ASettings.human_emails` reports the addresses the card currently
+shows. An address shows only while it is verified on that
+member and the member is still in the organization: if the member leaves, their
+contacts are removed; if the address stops being verified, the contact goes
+back to `pending`; nothing reappears without a new approval. The card
 lists the addresses in a capability extension with URI
 `https://inkbox.ai/a2a/extensions/human-contacts/v1` and params
-`{"emails": [...]}`.
+`{"emails": [...]}`, and it is public at its URL while A2A is on.
 
 Every task, context, and history message names its caller's `trust_tier`:
 `"inkbox_verified"` for a verified agent or `"unclaimed"`

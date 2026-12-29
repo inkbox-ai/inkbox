@@ -14,6 +14,8 @@ from inkbox.a2a.types import (
     A2A_TRUST_TIER_INKBOX_VERIFIED,
     A2A_TRUST_TIER_UNCLAIMED,
     A2AHistoryDirection,
+    A2AHumanContact,
+    A2AHumanContactStatus,
     A2AMessageRole,
     A2AReplyIntent,
     A2ARuleDirection,
@@ -46,9 +48,8 @@ def test_settings_parse_participant_task_counts() -> None:
     assert settings.allow_public_egress is False
     # Responses without the field parse as not accepting unclaimed callers.
     assert settings.accept_unclaimed_callers is False
-    # Responses without the human email fields parse as empty lists.
+    # Responses without the field parse as showing no human email addresses.
     assert settings.human_emails == []
-    assert settings.human_email_options == []
     http.get.assert_called_once_with("/identities/helper/a2a/settings")
 
 
@@ -78,41 +79,13 @@ def test_settings_parse_and_update_accept_unclaimed_callers() -> None:
     )
 
 
-def test_settings_parse_and_update_human_emails() -> None:
-    body = {
+def test_settings_parse_human_emails() -> None:
+    http = MagicMock()
+    http.get.return_value = {
         "enabled": True,
         "publicly_discoverable": False,
         "allow_public_egress": True,
-        "human_emails": ["ada@example.test"],
-        "human_email_options": ["ada@example.test", "grace@example.test"],
-        "filter_mode": "blacklist",
-        "skills": None,
-        "card_url": "https://example.test/a2a/helper/card",
-        "updated_at": None,
-    }
-    http = MagicMock()
-    http.get.return_value = body
-    http.put.return_value = body
-    resource = A2AResource(http)
-
-    read = resource.settings("helper")
-    updated = resource.update_settings("helper", human_emails=["ada@example.test"])
-
-    assert read.human_emails == ["ada@example.test"]
-    assert read.human_email_options == ["ada@example.test", "grace@example.test"]
-    assert updated.human_emails == ["ada@example.test"]
-    http.put.assert_called_once_with(
-        "/identities/helper/a2a/settings",
-        json={"human_emails": ["ada@example.test"]},
-    )
-
-
-def test_settings_update_can_clear_human_emails() -> None:
-    http = MagicMock()
-    http.put.return_value = {
-        "enabled": True,
-        "human_emails": [],
-        "human_email_options": ["ada@example.test"],
+        "human_emails": ["ada@example.com"],
         "filter_mode": "blacklist",
         "skills": None,
         "card_url": "https://example.test/a2a/helper/card",
@@ -120,24 +93,92 @@ def test_settings_update_can_clear_human_emails() -> None:
     }
     resource = A2AResource(http)
 
-    updated = resource.update_settings("helper", human_emails=[])
+    settings = resource.settings("helper")
 
-    assert updated.human_emails == []
-    http.put.assert_called_once_with(
-        "/identities/helper/a2a/settings",
-        json={"human_emails": []},
+    assert settings.human_emails == ["ada@example.com"]
+
+
+def test_human_contacts_list_parses_pending_and_approved() -> None:
+    http = MagicMock()
+    http.get.return_value = {
+        "items": [
+            {
+                "id": "11111111-1111-1111-1111-111111111111",
+                "agent_handle": "helper",
+                "user_id": "user_123",
+                "status": "approved",
+                "email": "ada@example.com",
+                "created_at": "2026-08-01T00:00:00Z",
+                "approved_at": "2026-08-02T00:00:00Z",
+            },
+            {
+                "id": "22222222-2222-2222-2222-222222222222",
+                "agent_handle": "helper",
+                "user_id": "user_456",
+                "status": "pending",
+                "email": None,
+                "created_at": "2026-08-03T00:00:00Z",
+                "approved_at": None,
+            },
+        ],
+    }
+    resource = A2AResource(http)
+
+    contacts = resource.human_contacts("helper")
+
+    assert [contact.user_id for contact in contacts] == ["user_123", "user_456"]
+    approved, pending = contacts
+    assert isinstance(approved, A2AHumanContact)
+    assert approved.id == "11111111-1111-1111-1111-111111111111"
+    assert approved.agent_handle == "helper"
+    assert approved.status is A2AHumanContactStatus.APPROVED
+    assert approved.email == "ada@example.com"
+    assert approved.created_at.isoformat() == "2026-08-01T00:00:00+00:00"
+    assert approved.approved_at is not None
+    assert approved.approved_at.isoformat() == "2026-08-02T00:00:00+00:00"
+    assert pending.status is A2AHumanContactStatus.PENDING
+    assert pending.email is None
+    assert pending.approved_at is None
+    http.get.assert_called_once_with("/identities/helper/a2a/human-contacts")
+
+
+def test_human_contact_request_and_remove_use_admin_routes() -> None:
+    http = MagicMock()
+    http.post.return_value = {
+        "id": "22222222-2222-2222-2222-222222222222",
+        "agent_handle": "helper",
+        "user_id": "user_456",
+        "status": "pending",
+        "email": None,
+        "created_at": "2026-08-03T00:00:00Z",
+        "approved_at": None,
+    }
+    resource = A2AResource(http)
+
+    contact = resource.request_human_contact("helper", user_id="user_456")
+    resource.remove_human_contact("helper", contact.id)
+
+    assert contact.status is A2AHumanContactStatus.PENDING
+    assert contact.email is None
+    http.post.assert_called_once_with(
+        "/identities/helper/a2a/human-contacts",
+        json={"user_id": "user_456"},
+    )
+    http.delete.assert_called_once_with(
+        "/identities/helper/a2a/human-contacts/"
+        "22222222-2222-2222-2222-222222222222"
     )
 
 
-@pytest.mark.parametrize("status_code", [403, 422])
-def test_settings_update_preserves_human_emails_refusal(status_code: int) -> None:
+@pytest.mark.parametrize("status_code", [403, 409, 422])
+def test_human_contact_request_preserves_refusal(status_code: int) -> None:
     http = MagicMock()
-    error = InkboxAPIError(status_code, "human_emails was refused")
-    http.put.side_effect = error
+    error = InkboxAPIError(status_code, "human contact was refused")
+    http.post.side_effect = error
     resource = A2AResource(http)
 
     with pytest.raises(InkboxAPIError) as raised:
-        resource.update_settings("helper", human_emails=["ada@example.test"])
+        resource.request_human_contact("helper", user_id="user_456")
 
     assert raised.value is error
     assert raised.value.status_code == status_code

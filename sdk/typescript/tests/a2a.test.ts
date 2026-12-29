@@ -54,9 +54,8 @@ describe("A2AResource", () => {
     expect(settings.allowPublicEgress).toBe(false);
     // Responses without the field parse as not accepting unclaimed callers.
     expect(settings.acceptUnclaimedCallers).toBe(false);
-    // Responses without the human email fields parse as empty lists.
+    // Responses without the field parse as showing no human email addresses.
     expect(settings.humanEmails).toEqual([]);
-    expect(settings.humanEmailOptions).toEqual([]);
     expect(http.get).toHaveBeenCalledWith(
       "/identities/helper/a2a/settings",
     );
@@ -92,47 +91,13 @@ describe("A2AResource", () => {
     );
   });
 
-  it("parses and updates human_emails with the exact wire name", async () => {
-    const body = {
-      enabled: true,
-      publicly_discoverable: false,
-      allow_public_egress: true,
-      human_emails: ["ada@example.test"],
-      human_email_options: ["ada@example.test", "grace@example.test"],
-      filter_mode: "blacklist",
-      skills: null,
-      card_url: "https://example.test/a2a/helper/card",
-      updated_at: null,
-    };
+  it("parses human_emails from settings", async () => {
     const http = {
-      get: vi.fn().mockResolvedValue(body),
-      put: vi.fn().mockResolvedValue(body),
-    } as unknown as HttpTransport;
-    const resource = new A2AResource(http);
-
-    const read = await resource.settings("helper");
-    const updated = await resource.updateSettings("helper", {
-      human_emails: ["ada@example.test"],
-    });
-
-    expect(read.humanEmails).toEqual(["ada@example.test"]);
-    expect(read.humanEmailOptions).toEqual([
-      "ada@example.test",
-      "grace@example.test",
-    ]);
-    expect(updated.humanEmails).toEqual(["ada@example.test"]);
-    expect(http.put).toHaveBeenCalledWith(
-      "/identities/helper/a2a/settings",
-      { human_emails: ["ada@example.test"] },
-    );
-  });
-
-  it("clears human_emails with an empty list", async () => {
-    const http = {
-      put: vi.fn().mockResolvedValue({
+      get: vi.fn().mockResolvedValue({
         enabled: true,
-        human_emails: [],
-        human_email_options: ["ada@example.test"],
+        publicly_discoverable: false,
+        allow_public_egress: true,
+        human_emails: ["ada@example.com"],
         filter_mode: "blacklist",
         skills: null,
         card_url: "https://example.test/a2a/helper/card",
@@ -141,26 +106,105 @@ describe("A2AResource", () => {
     } as unknown as HttpTransport;
     const resource = new A2AResource(http);
 
-    const updated = await resource.updateSettings("helper", { human_emails: [] });
+    const settings = await resource.settings("helper");
 
-    expect(updated.humanEmails).toEqual([]);
-    expect(http.put).toHaveBeenCalledWith(
-      "/identities/helper/a2a/settings",
-      { human_emails: [] },
+    expect(settings.humanEmails).toEqual(["ada@example.com"]);
+  });
+
+  it("lists pending and approved human contacts", async () => {
+    const http = {
+      get: vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: "11111111-1111-1111-1111-111111111111",
+            agent_handle: "helper",
+            user_id: "user_123",
+            status: "approved",
+            email: "ada@example.com",
+            created_at: "2026-08-01T00:00:00Z",
+            approved_at: "2026-08-02T00:00:00Z",
+          },
+          {
+            id: "22222222-2222-2222-2222-222222222222",
+            agent_handle: "helper",
+            user_id: "user_456",
+            status: "pending",
+            email: null,
+            created_at: "2026-08-03T00:00:00Z",
+            approved_at: null,
+          },
+        ],
+      }),
+    } as unknown as HttpTransport;
+    const resource = new A2AResource(http);
+
+    const contacts = await resource.humanContacts("helper");
+
+    expect(contacts).toEqual([
+      {
+        id: "11111111-1111-1111-1111-111111111111",
+        agentHandle: "helper",
+        userId: "user_123",
+        status: "approved",
+        email: "ada@example.com",
+        createdAt: "2026-08-01T00:00:00Z",
+        approvedAt: "2026-08-02T00:00:00Z",
+      },
+      {
+        id: "22222222-2222-2222-2222-222222222222",
+        agentHandle: "helper",
+        userId: "user_456",
+        status: "pending",
+        email: null,
+        createdAt: "2026-08-03T00:00:00Z",
+        approvedAt: null,
+      },
+    ]);
+    expect(http.get).toHaveBeenCalledWith(
+      "/identities/helper/a2a/human-contacts",
     );
   });
 
-  it.each([403, 422])(
-    "preserves a %s refusal of human_emails",
+  it("requests and removes human contacts through admin routes", async () => {
+    const http = {
+      post: vi.fn().mockResolvedValue({
+        id: "22222222-2222-2222-2222-222222222222",
+        agent_handle: "helper",
+        user_id: "user_456",
+        status: "pending",
+        email: null,
+        created_at: "2026-08-03T00:00:00Z",
+        approved_at: null,
+      }),
+      delete: vi.fn().mockResolvedValue(undefined),
+    } as unknown as HttpTransport;
+    const resource = new A2AResource(http);
+
+    const contact = await resource.requestHumanContact("helper", "user_456");
+    await resource.removeHumanContact("helper", contact.id);
+
+    expect(contact.status).toBe("pending");
+    expect(contact.email).toBeNull();
+    expect(http.post).toHaveBeenCalledWith(
+      "/identities/helper/a2a/human-contacts",
+      { user_id: "user_456" },
+    );
+    expect(http.delete).toHaveBeenCalledWith(
+      "/identities/helper/a2a/human-contacts/22222222-2222-2222-2222-222222222222",
+    );
+  });
+
+  it.each([403, 409, 422])(
+    "preserves a %s refusal of a human contact request",
     async (statusCode) => {
-      const error = new InkboxAPIError(statusCode, "human_emails was refused");
+      const error = new InkboxAPIError(statusCode, "human contact was refused");
       const http = {
-        put: vi.fn().mockRejectedValue(error),
+        post: vi.fn().mockRejectedValue(error),
       } as unknown as HttpTransport;
       const resource = new A2AResource(http);
 
       await expect(
-        resource.updateSettings("helper", { human_emails: ["ada@example.test"] }),
+        resource.requestHumanContact("helper", "user_456"),
       ).rejects.toBe(error);
       expect(error.statusCode).toBe(statusCode);
     },

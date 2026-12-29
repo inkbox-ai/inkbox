@@ -95,7 +95,13 @@ function mockInkbox() {
       setAuthorityMode: vi.fn(),
     },
     _texts: { send: vi.fn(), update: vi.fn(), updateConversation: vi.fn() },
-    _a2a: { updateContext: vi.fn(), updateSettings: vi.fn() },
+    _a2a: {
+      updateContext: vi.fn(),
+      updateSettings: vi.fn(),
+      humanContacts: vi.fn(),
+      requestHumanContact: vi.fn(),
+      removeHumanContact: vi.fn(),
+    },
     _idsResource: {
       get: vi.fn(),
       create: vi.fn(),
@@ -205,31 +211,40 @@ describe("AgentIdentity A2A settings", () => {
       { accept_unclaimed_callers: true },
     );
   });
+});
 
-  it.each([
-    [["ada@example.test", "grace@example.test"]],
-    [[]],
-  ])("sends human_emails %j with the exact wire name", async (emails) => {
+describe("AgentIdentity A2A human contacts", () => {
+  it("delegates list, request, and remove with exact arguments", async () => {
     const ink = mockInkbox();
-    vi.mocked(ink._a2a.updateSettings).mockResolvedValue(undefined as never);
+    const contact = {
+      id: "33333333-3333-3333-3333-333333333333",
+      agentHandle: "sales-agent",
+      userId: "user_123",
+      status: "pending",
+      email: null,
+      createdAt: "2026-08-01T00:00:00Z",
+      approvedAt: null,
+    };
+    vi.mocked(ink._a2a.humanContacts).mockResolvedValue([contact]);
+    vi.mocked(ink._a2a.requestHumanContact).mockResolvedValue(contact);
+    vi.mocked(ink._a2a.removeHumanContact).mockResolvedValue(undefined);
     const identity = new AgentIdentity(makeData(), ink);
 
-    await identity.a2aSetHumanEmails(emails);
-
-    expect(ink._a2a.updateSettings).toHaveBeenCalledWith(
-      "sales-agent",
-      { human_emails: emails },
+    await expect(identity.a2aListHumanContacts()).resolves.toEqual([contact]);
+    await expect(identity.a2aRequestHumanContact("user_123")).resolves.toBe(
+      contact,
     );
-  });
+    await identity.a2aRemoveHumanContact(contact.id);
 
-  it("rejects human emails that are not an array", async () => {
-    const ink = mockInkbox();
-    const identity = new AgentIdentity(makeData(), ink);
-
-    await expect(
-      identity.a2aSetHumanEmails("ada@example.test" as unknown as string[]),
-    ).rejects.toThrow("array of email addresses");
-    expect(ink._a2a.updateSettings).not.toHaveBeenCalled();
+    expect(ink._a2a.humanContacts).toHaveBeenCalledWith("sales-agent");
+    expect(ink._a2a.requestHumanContact).toHaveBeenCalledWith(
+      "sales-agent",
+      "user_123",
+    );
+    expect(ink._a2a.removeHumanContact).toHaveBeenCalledWith(
+      "sales-agent",
+      contact.id,
+    );
   });
 });
 

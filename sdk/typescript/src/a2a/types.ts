@@ -55,13 +55,11 @@ export interface A2ASettings {
   allowPublicEgress: boolean;
   /** Only takes effect while `publiclyDiscoverable` is on. */
   acceptUnclaimedCallers: boolean;
-  /** Human email addresses shown on the agent's Agent Card. */
-  humanEmails: string[];
   /**
-   * Verified member addresses that can be chosen for `humanEmails`. Empty
-   * when read with the identity's own agent-scoped key.
+   * Human email addresses shown on the agent's Agent Card. Read-only: each
+   * one comes from a human contact its member approved.
    */
-  humanEmailOptions: string[];
+  humanEmails: string[];
   filterMode: string;
   skills: A2ASkill[] | null;
   cardUrl: string;
@@ -79,6 +77,20 @@ export interface A2AContactRule {
   status: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type A2AHumanContactStatus = "pending" | "approved" | (string & {});
+
+/** An organization member asked to show an address on an Agent Card. */
+export interface A2AHumanContact {
+  id: string;
+  agentHandle: string;
+  userId: string;
+  status: A2AHumanContactStatus;
+  /** Null until the member approves and picks one of their verified addresses. */
+  email: string | null;
+  createdAt: string;
+  approvedAt: string | null;
 }
 
 export type A2ADirectoryVisibility = "organization" | "public" | (string & {});

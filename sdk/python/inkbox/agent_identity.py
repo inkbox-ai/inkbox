@@ -31,6 +31,7 @@ from inkbox.a2a.types import (
     A2AHistoryDirection,
     A2AHistoryMessage,
     A2AHistoryMessagePage,
+    A2AHumanContact,
     A2AMessageRole,
     A2AReplyIntent,
     A2ARuleAction,
@@ -1996,20 +1997,6 @@ class AgentIdentity:
             accept_unclaimed_callers=enabled,
         )
 
-    def a2a_set_human_emails(self, emails: list[str]) -> A2ASettings:
-        """Set the human email addresses shown on the Agent Card (admin-only).
-
-        Each address must be one of ``a2a_settings().human_email_options``,
-        the verified email addresses of the organization's members. At most
-        10. Pass an empty list to show none.
-        """
-        if isinstance(emails, str):
-            raise TypeError("emails must be a list of email addresses")
-        return self._inkbox._a2a.update_settings(
-            self.agent_handle,
-            human_emails=list(emails),
-        )
-
     def a2a_set_allow_public_egress(self, enabled: bool) -> A2ASettings:
         """Allow or deny A2A calls to publicly discoverable agents."""
         return self._inkbox._a2a.update_settings(
@@ -2332,6 +2319,33 @@ class AgentIdentity:
         self._inkbox._a2a.delete_contact_rule(
             self.agent_handle,
             str(rule_id),
+        )
+
+    def a2a_list_human_contacts(self) -> list[A2AHumanContact]:
+        """List the members asked to appear on the Agent Card (admin-only).
+
+        Oldest first. A contact is ``pending`` until its member approves.
+        """
+        return self._inkbox._a2a.human_contacts(self.agent_handle)
+
+    def a2a_request_human_contact(self, user_id: str) -> A2AHumanContact:
+        """Ask an organization member to appear on the Agent Card (admin-only).
+
+        ``user_id`` is the user ID of an active member of the organization.
+        The contact starts ``pending``; the card shows an address once the
+        member, signed in to the console, picks one of their verified
+        addresses and approves. At most 10 contacts per identity.
+        """
+        return self._inkbox._a2a.request_human_contact(
+            self.agent_handle,
+            user_id=user_id,
+        )
+
+    def a2a_remove_human_contact(self, contact_id: UUID | str) -> None:
+        """Remove a human contact from the Agent Card (admin-only)."""
+        self._inkbox._a2a.remove_human_contact(
+            self.agent_handle,
+            str(contact_id),
         )
 
     def a2a_client(self) -> A2AClient:

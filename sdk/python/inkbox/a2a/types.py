@@ -114,11 +114,9 @@ class A2ASettings:
     allow_public_egress: bool = True
     # Only takes effect while publicly_discoverable is on.
     accept_unclaimed_callers: bool = False
-    # Human email addresses shown on the agent's Agent Card.
+    # Human email addresses shown on the agent's Agent Card. Read-only: each
+    # one comes from a human contact its member approved.
     human_emails: list[str] = field(default_factory=list)
-    # Verified member addresses that can be chosen for human_emails. Empty
-    # when read with the identity's own agent-scoped key.
-    human_email_options: list[str] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -131,6 +129,25 @@ class A2AContactRule:
     status: str
     created_at: datetime
     updated_at: datetime
+
+
+class A2AHumanContactStatus(ForwardCompatibleStrEnum):
+    PENDING = "pending"
+    APPROVED = "approved"
+
+
+@dataclass(frozen=True)
+class A2AHumanContact:
+    """An organization member asked to show an address on an Agent Card."""
+
+    id: str
+    agent_handle: str
+    user_id: str
+    status: A2AHumanContactStatus
+    # None until the member approves and picks one of their verified addresses.
+    email: str | None
+    created_at: datetime
+    approved_at: datetime | None
 
 
 class A2ADirectoryVisibility(ForwardCompatibleStrEnum):
@@ -316,6 +333,18 @@ def parse_skill(data: dict[str, Any]) -> A2ASkill:
         examples=list(data.get("examples", [])),
         input_modes=list(data.get("inputModes", [])),
         output_modes=list(data.get("outputModes", [])),
+    )
+
+
+def parse_human_contact(data: dict[str, Any]) -> A2AHumanContact:
+    return A2AHumanContact(
+        id=data["id"],
+        agent_handle=data["agent_handle"],
+        user_id=data["user_id"],
+        status=A2AHumanContactStatus(data["status"]),
+        email=data.get("email"),
+        created_at=parse_datetime(data["created_at"]),  # type: ignore[arg-type]
+        approved_at=parse_datetime(data.get("approved_at")),
     )
 
 

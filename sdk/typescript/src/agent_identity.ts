@@ -95,6 +95,7 @@ import type {
   A2AContextPage,
   A2AHistoryMessage,
   A2AHistoryMessagePage,
+  A2AHumanContact,
   A2AMessageListOptions,
   A2AReplyIntent,
   A2ARuleAction,
@@ -1578,25 +1579,6 @@ export class AgentIdentity {
     );
   }
 
-  /**
-   * Set the human email addresses shown on the Agent Card (admin-only).
-   *
-   * Each address must be one of `humanEmailOptions` from `a2aSettings()`, the
-   * verified email addresses of the organization's members. At most 10. Pass
-   * an empty array to show none.
-   */
-  a2aSetHumanEmails(emails: string[]): Promise<A2ASettings> {
-    if (!Array.isArray(emails)) {
-      return Promise.reject(
-        new TypeError("emails must be an array of email addresses"),
-      );
-    }
-    return this._inkbox._a2a.updateSettings(
-      this.agentHandle,
-      { human_emails: [...emails] },
-    );
-  }
-
   /** Allow or deny A2A calls to publicly discoverable agents. */
   a2aSetAllowPublicEgress(enabled: boolean): Promise<A2ASettings> {
     return this._inkbox._a2a.updateSettings(
@@ -1758,6 +1740,32 @@ export class AgentIdentity {
   /** Delete a directional A2A contact rule (admin-only). */
   a2aDeleteContactRule(ruleId: string): Promise<void> {
     return this._inkbox._a2a.deleteContactRule(this.agentHandle, ruleId);
+  }
+
+  /**
+   * List the members asked to appear on the Agent Card (admin-only).
+   *
+   * Oldest first. A contact is `pending` until its member approves.
+   */
+  a2aListHumanContacts(): Promise<A2AHumanContact[]> {
+    return this._inkbox._a2a.humanContacts(this.agentHandle);
+  }
+
+  /**
+   * Ask an organization member to appear on the Agent Card (admin-only).
+   *
+   * `userId` is the user ID of an active member of the organization. The
+   * contact starts `pending`; the card shows an address once the member,
+   * signed in to the console, picks one of their verified addresses and
+   * approves. At most 10 contacts per identity.
+   */
+  a2aRequestHumanContact(userId: string): Promise<A2AHumanContact> {
+    return this._inkbox._a2a.requestHumanContact(this.agentHandle, userId);
+  }
+
+  /** Remove a human contact from the Agent Card (admin-only). */
+  a2aRemoveHumanContact(contactId: string): Promise<void> {
+    return this._inkbox._a2a.removeHumanContact(this.agentHandle, contactId);
   }
 
   /**
