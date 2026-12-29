@@ -1126,6 +1126,330 @@ pub struct ComputerWebhookPayload {
     pub data: ComputerWebhookData,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+/// Rejects unrecognized event names; update the SDK to parse new event types.
+pub enum SlackWebhookEventType {
+    #[serde(rename = "slack.dm_received")]
+    DmReceived,
+    #[serde(rename = "slack.group_dm_received")]
+    GroupDmReceived,
+    #[serde(rename = "slack.channel_message_received")]
+    ChannelMessageReceived,
+    #[serde(rename = "slack.mention_received")]
+    MentionReceived,
+    #[serde(rename = "slack.thread_reply_received")]
+    ThreadReplyReceived,
+    #[serde(rename = "slack.message_updated")]
+    MessageUpdated,
+    #[serde(rename = "slack.message_deleted")]
+    MessageDeleted,
+    #[serde(rename = "slack.reaction_added")]
+    ReactionAdded,
+    #[serde(rename = "slack.reaction_removed")]
+    ReactionRemoved,
+    #[serde(rename = "slack.member_joined")]
+    MemberJoined,
+    #[serde(rename = "slack.member_left")]
+    MemberLeft,
+    #[serde(rename = "slack.channel_updated")]
+    ChannelUpdated,
+    #[serde(rename = "slack.file_shared")]
+    FileShared,
+    #[serde(rename = "slack.file_changed")]
+    FileChanged,
+    #[serde(rename = "slack.file_deleted")]
+    FileDeleted,
+    #[serde(rename = "slack.pin_added")]
+    PinAdded,
+    #[serde(rename = "slack.pin_removed")]
+    PinRemoved,
+    #[serde(rename = "slack.connection_changed")]
+    ConnectionChanged,
+    #[serde(rename = "slack.message_sent")]
+    MessageSent,
+    #[serde(rename = "slack.message_send_failed")]
+    MessageSendFailed,
+    #[serde(rename = "slack.message_send_unknown")]
+    MessageSendUnknown,
+    #[serde(rename = "slack.interaction")]
+    Interaction,
+    #[serde(rename = "slack.session_stopped")]
+    SessionStopped,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SlackUserProfile {
+    #[serde(default)]
+    pub display_name: Option<String>,
+    #[serde(default)]
+    pub real_name: Option<String>,
+    #[serde(default)]
+    pub first_name: Option<String>,
+    #[serde(default)]
+    pub last_name: Option<String>,
+    #[serde(default)]
+    pub email: Option<String>,
+    #[serde(default)]
+    pub phone: Option<String>,
+    #[serde(default)]
+    pub title: Option<String>,
+    #[serde(default)]
+    pub status_text: Option<String>,
+    #[serde(default)]
+    pub status_emoji: Option<String>,
+    #[serde(default)]
+    pub image_48: Option<String>,
+    #[serde(default)]
+    pub image_72: Option<String>,
+    #[serde(default)]
+    pub image_192: Option<String>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SlackActorProfile {
+    pub id: String,
+    #[serde(default)]
+    pub name: Option<String>,
+    #[serde(default)]
+    pub real_name: Option<String>,
+    #[serde(default)]
+    pub tz: Option<String>,
+    #[serde(default)]
+    pub tz_label: Option<String>,
+    #[serde(default)]
+    pub team_id: Option<String>,
+    #[serde(default)]
+    pub is_bot: Option<bool>,
+    #[serde(default)]
+    pub is_app_user: Option<bool>,
+    #[serde(default)]
+    pub deleted: Option<bool>,
+    #[serde(default)]
+    pub tz_offset: Option<i64>,
+    #[serde(default)]
+    pub profile: Option<SlackUserProfile>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SlackWebhookData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_access: Option<crate::SenderAccess>,
+    pub identity_id: String,
+    pub connection_id: String,
+    pub workspace_id: String,
+    #[serde(default)]
+    pub conversation_id: Option<String>,
+    #[serde(default)]
+    pub message_ts: Option<String>,
+    #[serde(default)]
+    pub thread_ts: Option<String>,
+    #[serde(default)]
+    pub actor_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor_profile: Option<SlackActorProfile>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub contact_id: Option<uuid::Uuid>,
+    /// On received-message events, the retained message ID when the message is
+    /// retained; it matches `message.transcription_finished` `data.message_id`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message_id: Option<String>,
+    #[serde(default)]
+    pub message_kinds: Vec<crate::slack::SlackMessageKind>,
+    /// Event content. Enrolled audio items in `event["files"]` carry `transcription`;
+    /// other files omit it.
+    #[serde(default)]
+    pub event: serde_json::Map<String, serde_json::Value>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SlackWebhookPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub companion: Option<crate::companion::CompanionMetadata>,
+    pub id: String,
+    pub event_type: SlackWebhookEventType,
+    pub timestamp: String,
+    pub data: SlackWebhookData,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub enum WhatsAppWebhookEventType {
+    #[serde(rename = "whatsapp.received")]
+    Received,
+    #[serde(rename = "whatsapp.sent")]
+    Sent,
+    #[serde(rename = "whatsapp.delivered")]
+    Delivered,
+    #[serde(rename = "whatsapp.delivery_failed")]
+    DeliveryFailed,
+    #[serde(rename = "whatsapp.delivery_unconfirmed")]
+    DeliveryUnconfirmed,
+    #[serde(rename = "whatsapp.reaction_received")]
+    ReactionReceived,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WhatsAppWebhookMedia {
+    #[serde(default)]
+    pub transcription: Option<crate::media::MediaTranscription>,
+    pub id: String,
+    pub filename: String,
+    pub content_type: String,
+    pub size: Option<u64>,
+    pub status: crate::whatsapp::WhatsAppMediaStatus,
+    pub url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WhatsAppWebhookRecipient {
+    pub remote_number: String,
+    pub delivery_status: crate::whatsapp::WhatsAppMessageStatus,
+    pub delivery_state: crate::whatsapp::WhatsAppDeliveryState,
+    pub error_code: Option<String>,
+    pub error_detail: Option<String>,
+    pub sent_at: Option<String>,
+    pub delivered_at: Option<String>,
+    pub failed_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WhatsAppWebhookMessage {
+    pub id: String,
+    pub agent_identity_id: String,
+    pub conversation_id: String,
+    pub direction: crate::whatsapp::WhatsAppDirection,
+    pub local_number: Option<String>,
+    pub remote_number: Option<String>,
+    pub sender_number: Option<String>,
+    pub participants: Vec<String>,
+    pub content: Option<String>,
+    pub media: Vec<WhatsAppWebhookMedia>,
+    pub status: crate::whatsapp::WhatsAppMessageStatus,
+    pub delivery_state: Option<crate::whatsapp::WhatsAppDeliveryState>,
+    pub recipients: Vec<WhatsAppWebhookRecipient>,
+    pub is_read: bool,
+    pub error_code: Option<String>,
+    pub error_detail: Option<String>,
+    pub source_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+    pub sent_at: Option<String>,
+    pub delivered_at: Option<String>,
+    pub failed_at: Option<String>,
+    pub status_observed_at: Option<String>,
+    #[serde(default)]
+    pub reply_to_message_id: Option<uuid::Uuid>,
+    #[serde(default)]
+    pub thread_id: Option<uuid::Uuid>,
+    #[serde(default)]
+    pub thread_root_message_id: Option<uuid::Uuid>,
+    #[serde(default)]
+    pub reactions: Vec<crate::whatsapp::WhatsAppReaction>,
+    #[serde(default)]
+    pub agent_mentioned: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sender_access: Option<crate::SenderAccess>,
+    #[serde(default)]
+    pub mentions: Vec<crate::whatsapp::WhatsAppMention>,
+    #[serde(default)]
+    pub is_group: bool,
+    #[serde(default)]
+    pub group_name: Option<String>,
+    #[serde(default)]
+    pub unresolved_participant_count: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WhatsAppWebhookData {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub message: Option<WhatsAppWebhookMessage>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub reaction: Option<crate::whatsapp::WhatsAppReaction>,
+    pub contacts: Vec<WebhookContact>,
+    pub agent_identities: Vec<WebhookAgentIdentity>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub context: Option<WebhookContext>,
+}
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct WhatsAppWebhookPayload {
+    pub id: String,
+    pub event_type: WhatsAppWebhookEventType,
+    pub timestamp: String,
+    pub data: WhatsAppWebhookData,
+}
+
+/// A request received at one of the identity's inbound URLs. Treat its content as untrusted.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InboundReceivedWebhookPayload {
+    pub id: String,
+    /// Always `inbound.received`.
+    pub event_type: String,
+    pub timestamp: String,
+    pub data: InboundReceivedWebhookData,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InboundReceivedWebhookData {
+    pub event_id: String,
+    /// Same for retries of one delivery, new for each replay; dedupe on this.
+    pub delivery_id: String,
+    pub received_at: String,
+    pub source: InboundWebhookSource,
+    pub handler: crate::inbound::InboundHandler,
+    pub signature_verified: bool,
+    pub request: crate::inbound::InboundRequest,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct InboundWebhookSource {
+    pub id: String,
+    pub name: String,
+    pub instructions: Option<String>,
+}
+
+/// Terminal attachment results for one original incoming message.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageTranscriptionFinishedWebhookPayload {
+    pub id: String,
+    pub event_type: MessageTranscriptionFinishedWebhookEventType,
+    pub timestamp: String,
+    pub data: MessageTranscriptionFinishedWebhookData,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub enum MessageTranscriptionFinishedWebhookEventType {
+    #[serde(rename = "message.transcription_finished")]
+    TranscriptionFinished,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct MessageTranscriptionFinishedWebhookData {
+    pub message_id: String,
+    /// Empty for Slack, whose completion carries no contact list.
+    #[serde(default)]
+    pub contacts: Vec<WebhookContact>,
+    /// Empty for Slack, whose completion carries no identity list.
+    #[serde(default)]
+    pub agent_identities: Vec<WebhookAgentIdentity>,
+    #[serde(flatten)]
+    pub source: TranscriptionFinishedSource,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "channel")]
+#[non_exhaustive]
+pub enum TranscriptionFinishedSource {
+    #[serde(rename = "text")]
+    Text {
+        text_message: TextWebhookMessage,
+        recipient_phone_number: Option<String>,
+    },
+    #[serde(rename = "imessage")]
+    IMessage { message: IMessageWebhookMessage },
+    #[serde(rename = "whatsapp")]
+    WhatsApp { message: WhatsAppWebhookMessage },
+    /// The original Slack message; each audio item in `event["files"]` carries its
+    /// `transcription`. The correlation key is the outer `message_id`, so this
+    /// projection's own `message_id` is `None`.
+    #[serde(rename = "slack")]
+    Slack(Box<SlackWebhookData>),
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1669,328 +1993,4 @@ mod tests {
             }
         }
     }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-/// Rejects unrecognized event names; update the SDK to parse new event types.
-pub enum SlackWebhookEventType {
-    #[serde(rename = "slack.dm_received")]
-    DmReceived,
-    #[serde(rename = "slack.group_dm_received")]
-    GroupDmReceived,
-    #[serde(rename = "slack.channel_message_received")]
-    ChannelMessageReceived,
-    #[serde(rename = "slack.mention_received")]
-    MentionReceived,
-    #[serde(rename = "slack.thread_reply_received")]
-    ThreadReplyReceived,
-    #[serde(rename = "slack.message_updated")]
-    MessageUpdated,
-    #[serde(rename = "slack.message_deleted")]
-    MessageDeleted,
-    #[serde(rename = "slack.reaction_added")]
-    ReactionAdded,
-    #[serde(rename = "slack.reaction_removed")]
-    ReactionRemoved,
-    #[serde(rename = "slack.member_joined")]
-    MemberJoined,
-    #[serde(rename = "slack.member_left")]
-    MemberLeft,
-    #[serde(rename = "slack.channel_updated")]
-    ChannelUpdated,
-    #[serde(rename = "slack.file_shared")]
-    FileShared,
-    #[serde(rename = "slack.file_changed")]
-    FileChanged,
-    #[serde(rename = "slack.file_deleted")]
-    FileDeleted,
-    #[serde(rename = "slack.pin_added")]
-    PinAdded,
-    #[serde(rename = "slack.pin_removed")]
-    PinRemoved,
-    #[serde(rename = "slack.connection_changed")]
-    ConnectionChanged,
-    #[serde(rename = "slack.message_sent")]
-    MessageSent,
-    #[serde(rename = "slack.message_send_failed")]
-    MessageSendFailed,
-    #[serde(rename = "slack.message_send_unknown")]
-    MessageSendUnknown,
-    #[serde(rename = "slack.interaction")]
-    Interaction,
-    #[serde(rename = "slack.session_stopped")]
-    SessionStopped,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SlackUserProfile {
-    #[serde(default)]
-    pub display_name: Option<String>,
-    #[serde(default)]
-    pub real_name: Option<String>,
-    #[serde(default)]
-    pub first_name: Option<String>,
-    #[serde(default)]
-    pub last_name: Option<String>,
-    #[serde(default)]
-    pub email: Option<String>,
-    #[serde(default)]
-    pub phone: Option<String>,
-    #[serde(default)]
-    pub title: Option<String>,
-    #[serde(default)]
-    pub status_text: Option<String>,
-    #[serde(default)]
-    pub status_emoji: Option<String>,
-    #[serde(default)]
-    pub image_48: Option<String>,
-    #[serde(default)]
-    pub image_72: Option<String>,
-    #[serde(default)]
-    pub image_192: Option<String>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SlackActorProfile {
-    pub id: String,
-    #[serde(default)]
-    pub name: Option<String>,
-    #[serde(default)]
-    pub real_name: Option<String>,
-    #[serde(default)]
-    pub tz: Option<String>,
-    #[serde(default)]
-    pub tz_label: Option<String>,
-    #[serde(default)]
-    pub team_id: Option<String>,
-    #[serde(default)]
-    pub is_bot: Option<bool>,
-    #[serde(default)]
-    pub is_app_user: Option<bool>,
-    #[serde(default)]
-    pub deleted: Option<bool>,
-    #[serde(default)]
-    pub tz_offset: Option<i64>,
-    #[serde(default)]
-    pub profile: Option<SlackUserProfile>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SlackWebhookData {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sender_access: Option<crate::SenderAccess>,
-    pub identity_id: String,
-    pub connection_id: String,
-    pub workspace_id: String,
-    #[serde(default)]
-    pub conversation_id: Option<String>,
-    #[serde(default)]
-    pub message_ts: Option<String>,
-    #[serde(default)]
-    pub thread_ts: Option<String>,
-    #[serde(default)]
-    pub actor_id: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub actor_profile: Option<SlackActorProfile>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub contact_id: Option<uuid::Uuid>,
-    /// On received-message events, the retained message ID when the message is
-    /// retained; it matches `message.transcription_finished` `data.message_id`.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message_id: Option<String>,
-    #[serde(default)]
-    pub message_kinds: Vec<crate::slack::SlackMessageKind>,
-    /// Event content. Enrolled audio items in `event["files"]` carry `transcription`;
-    /// other files omit it.
-    #[serde(default)]
-    pub event: serde_json::Map<String, serde_json::Value>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct SlackWebhookPayload {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub companion: Option<crate::companion::CompanionMetadata>,
-    pub id: String,
-    pub event_type: SlackWebhookEventType,
-    pub timestamp: String,
-    pub data: SlackWebhookData,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub enum WhatsAppWebhookEventType {
-    #[serde(rename = "whatsapp.received")]
-    Received,
-    #[serde(rename = "whatsapp.sent")]
-    Sent,
-    #[serde(rename = "whatsapp.delivered")]
-    Delivered,
-    #[serde(rename = "whatsapp.delivery_failed")]
-    DeliveryFailed,
-    #[serde(rename = "whatsapp.delivery_unconfirmed")]
-    DeliveryUnconfirmed,
-    #[serde(rename = "whatsapp.reaction_received")]
-    ReactionReceived,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WhatsAppWebhookMedia {
-    #[serde(default)]
-    pub transcription: Option<crate::media::MediaTranscription>,
-    pub id: String,
-    pub filename: String,
-    pub content_type: String,
-    pub size: Option<u64>,
-    pub status: crate::whatsapp::WhatsAppMediaStatus,
-    pub url: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WhatsAppWebhookRecipient {
-    pub remote_number: String,
-    pub delivery_status: crate::whatsapp::WhatsAppMessageStatus,
-    pub delivery_state: crate::whatsapp::WhatsAppDeliveryState,
-    pub error_code: Option<String>,
-    pub error_detail: Option<String>,
-    pub sent_at: Option<String>,
-    pub delivered_at: Option<String>,
-    pub failed_at: Option<String>,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WhatsAppWebhookMessage {
-    pub id: String,
-    pub agent_identity_id: String,
-    pub conversation_id: String,
-    pub direction: crate::whatsapp::WhatsAppDirection,
-    pub local_number: Option<String>,
-    pub remote_number: Option<String>,
-    pub sender_number: Option<String>,
-    pub participants: Vec<String>,
-    pub content: Option<String>,
-    pub media: Vec<WhatsAppWebhookMedia>,
-    pub status: crate::whatsapp::WhatsAppMessageStatus,
-    pub delivery_state: Option<crate::whatsapp::WhatsAppDeliveryState>,
-    pub recipients: Vec<WhatsAppWebhookRecipient>,
-    pub is_read: bool,
-    pub error_code: Option<String>,
-    pub error_detail: Option<String>,
-    pub source_at: Option<String>,
-    pub created_at: String,
-    pub updated_at: String,
-    pub sent_at: Option<String>,
-    pub delivered_at: Option<String>,
-    pub failed_at: Option<String>,
-    pub status_observed_at: Option<String>,
-    #[serde(default)]
-    pub reply_to_message_id: Option<uuid::Uuid>,
-    #[serde(default)]
-    pub thread_id: Option<uuid::Uuid>,
-    #[serde(default)]
-    pub thread_root_message_id: Option<uuid::Uuid>,
-    #[serde(default)]
-    pub reactions: Vec<crate::whatsapp::WhatsAppReaction>,
-    #[serde(default)]
-    pub agent_mentioned: bool,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub sender_access: Option<crate::SenderAccess>,
-    #[serde(default)]
-    pub mentions: Vec<crate::whatsapp::WhatsAppMention>,
-    #[serde(default)]
-    pub is_group: bool,
-    #[serde(default)]
-    pub group_name: Option<String>,
-    #[serde(default)]
-    pub unresolved_participant_count: u64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WhatsAppWebhookData {
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub message: Option<WhatsAppWebhookMessage>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub reaction: Option<crate::whatsapp::WhatsAppReaction>,
-    pub contacts: Vec<WebhookContact>,
-    pub agent_identities: Vec<WebhookAgentIdentity>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub context: Option<WebhookContext>,
-}
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct WhatsAppWebhookPayload {
-    pub id: String,
-    pub event_type: WhatsAppWebhookEventType,
-    pub timestamp: String,
-    pub data: WhatsAppWebhookData,
-}
-
-/// A request received at one of the identity's inbound URLs. Treat its content as untrusted.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InboundReceivedWebhookPayload {
-    pub id: String,
-    /// Always `inbound.received`.
-    pub event_type: String,
-    pub timestamp: String,
-    pub data: InboundReceivedWebhookData,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InboundReceivedWebhookData {
-    pub event_id: String,
-    /// Same for retries of one delivery, new for each replay; dedupe on this.
-    pub delivery_id: String,
-    pub received_at: String,
-    pub source: InboundWebhookSource,
-    pub handler: crate::inbound::InboundHandler,
-    pub signature_verified: bool,
-    pub request: crate::inbound::InboundRequest,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InboundWebhookSource {
-    pub id: String,
-    pub name: String,
-    pub instructions: Option<String>,
-}
-
-/// Terminal attachment results for one original incoming message.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MessageTranscriptionFinishedWebhookPayload {
-    pub id: String,
-    pub event_type: MessageTranscriptionFinishedWebhookEventType,
-    pub timestamp: String,
-    pub data: MessageTranscriptionFinishedWebhookData,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
-pub enum MessageTranscriptionFinishedWebhookEventType {
-    #[serde(rename = "message.transcription_finished")]
-    TranscriptionFinished,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct MessageTranscriptionFinishedWebhookData {
-    pub message_id: String,
-    /// Empty for Slack, whose completion carries no contact list.
-    #[serde(default)]
-    pub contacts: Vec<WebhookContact>,
-    /// Empty for Slack, whose completion carries no identity list.
-    #[serde(default)]
-    pub agent_identities: Vec<WebhookAgentIdentity>,
-    #[serde(flatten)]
-    pub source: TranscriptionFinishedSource,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(tag = "channel")]
-#[non_exhaustive]
-pub enum TranscriptionFinishedSource {
-    #[serde(rename = "text")]
-    Text {
-        text_message: TextWebhookMessage,
-        recipient_phone_number: Option<String>,
-    },
-    #[serde(rename = "imessage")]
-    IMessage { message: IMessageWebhookMessage },
-    #[serde(rename = "whatsapp")]
-    WhatsApp { message: WhatsAppWebhookMessage },
-    /// The original Slack message; each audio item in `event["files"]` carries its
-    /// `transcription`. The correlation key is the outer `message_id`, so this
-    /// projection's own `message_id` is `None`.
-    #[serde(rename = "slack")]
-    Slack(Box<SlackWebhookData>),
 }
