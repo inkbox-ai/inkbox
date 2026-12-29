@@ -396,6 +396,10 @@ const hungUp = await identity.hangupCall(calls[0].id);
 // If it fails, the caller stays with the agent. Voice AI calls return a 409.
 // The agent can also send {"event": "transfer", "to_number": "+15551234567"}
 // through the media WebSocket and receives `transfer_status` events back.
+// After it connects the agent gets {"event": "stop", "reason": "transferred"}:
+// the call continues without it, so don't treat that as a hangup. A `stop`
+// without a `reason` means the call ended. Add a `request_id` to the `transfer`
+// event so that repeating it never dials twice.
 const connection = await identity.transferCall(calls[0].id, { toNumber: "+15551234567" });
 console.log(connection.status); // "requested"
 

@@ -402,7 +402,11 @@ another number; pass `--contact-id` instead of `--to` for a contact. It returns
 before dialing starts: read `connections` on the call for the outcome. If the
 transfer fails, the caller stays with the agent. Voice AI calls return a 409.
 The agent on the call can also send `{"event": "transfer", "to_number": "+15551234567"}`
-through the media WebSocket and receives `transfer_status` events back.
+through the media WebSocket and receives `transfer_status` events back. After the
+transfer connects, it receives `{"event": "stop", "reason": "transferred"}`: the
+call continues without the agent, so don't treat that as a hangup. A `stop`
+without a `reason` means the call ended. Add a `request_id` to the `transfer`
+event so that repeating it never dials twice.
 
 For keypad input on a live client-driven call, the agent sends
 `{"event": "dtmf", "digits": "1"}` through the call's media WebSocket. Each event

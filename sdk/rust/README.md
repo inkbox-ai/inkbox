@@ -476,6 +476,10 @@ or have the agent send `{"event": "transfer", "to_number": "+14155550123"}` on t
 call's media WebSocket. Pass a contact ID instead of a number to transfer to a
 contact. The method returns before dialing starts, so read `connections` on the
 call for the outcome. The caller stays with your agent unless the transfer connects.
+The agent on the call receives `transfer_status` events. After a transfer connects, it
+receives `{"event": "stop", "reason": "transferred"}`: the call continues without it, so
+don't treat that as a hangup. A `stop` without a `reason` means the call ended. Add a
+`request_id` to the `transfer` event so that repeating it never dials twice.
 Voice AI transfers its own calls and is the only mode that can add a guest.
 
 Call items in contact correspondence also
