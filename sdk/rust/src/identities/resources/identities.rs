@@ -136,6 +136,9 @@ impl IdentitiesResource {
         handle: &str,
         options: &crate::identities::HostingUpdate,
     ) -> Result<crate::identities::HostingConfiguration> {
+        if let Some(model) = &options.default_model {
+            crate::identities::hosting::validate_model(model)?;
+        }
         if !matches!(
             options.idle_timeout_seconds,
             None | Some(60 | 180 | 300 | 900 | 1800 | 3600)

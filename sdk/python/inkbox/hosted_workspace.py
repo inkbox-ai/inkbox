@@ -3,6 +3,7 @@
 from typing import Any, Literal, NotRequired, TypedDict
 from urllib.parse import quote
 from inkbox._http import HttpTransport
+from inkbox.identities.hosting import validate_hosting_model
 from inkbox.imessage.types import _validate_idempotency_key
 
 
@@ -212,10 +213,18 @@ class HostedWorkspace:
         after: str | None = None,
         snapshot: str | None = None,
         limit: int = 50,
+        message_id: str | None = None,
+        turn_id: str | None = None,
     ) -> dict[str, Any]:
+        """Keep the same message or turn filter when paging through run output."""
+        params: dict[str, Any] = {"after": after, "snapshot": snapshot, "limit": limit}
+        if message_id is not None:
+            params["message_id"] = message_id
+        if turn_id is not None:
+            params["turn_id"] = turn_id
         return self._http.get(
             self._conversation(conversation_id) + "/messages",
-            params={"after": after, "snapshot": snapshot, "limit": limit},
+            params=params,
         )
 
     def events(
@@ -240,6 +249,8 @@ class HostedWorkspace:
         idempotency_key: str,
         model: str | None = None,
     ) -> ChatTurn:
+        if model is not None:
+            validate_hosting_model(model)
         return self._http.post(
             self._conversation(conversation_id) + "/turns",
             json={"content": content, **({"model": model} if model is not None else {})},
@@ -442,10 +453,14 @@ class HostedWorkspace:
             self._base + "/workspace/schedules/preview", json={"timing": timing}
         )
 
-    def schedule_history(self, schedule_id: str) -> dict[str, Any]:
+    def schedule_history(
+        self, schedule_id: str, *, after: str | None = None, limit: int = 100
+    ) -> dict[str, Any]:
+        """List retained runs newest first. Pass next_cursor as after for older runs."""
         return self._http.get(
             self._base
             + "/workspace/schedules/"
             + quote(schedule_id, safe="")
-            + "/occurrences"
+            + "/occurrences",
+            params={"after": after, "limit": limit},
         )

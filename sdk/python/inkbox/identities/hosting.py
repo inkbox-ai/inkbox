@@ -1,14 +1,17 @@
 """Hosted-agent settings for an Inkbox identity."""
+import re
 from dataclasses import dataclass, field
 from typing import Any, Literal, TypedDict, NotRequired
 
 
 HostingHarness = Literal['codex', 'hermes', 'claude_code', 'opencode', 'deepseek', 'openclaw', 'pi']
-HostingModel = Literal[
-    'gpt-6-luna', 'gpt-6.1-terra', 'gpt-6.1-sol', 'gpt-6-astra',
-    'claude-haiku-5-5', 'claude-sonnet-5-5', 'claude-opus-5-5', 'claude-fable-5-2',
-    'deepseek-flash', 'deepseek-v4-pro',
-]
+HostingModel = str
+ExecutionMode = Literal["persistent", "ephemeral"]
+
+
+def validate_hosting_model(model: str) -> None:
+    if not isinstance(model, str) or not re.fullmatch(r"[A-Za-z0-9._-]{1,64}", model):
+        raise ValueError("Expected a model ID of 1 to 64 ASCII letters, digits, dots, underscores or hyphens")
 
 
 class HostingPortSetting(TypedDict):
@@ -58,12 +61,13 @@ class HostingUpdate(TypedDict):
     """
 
     expected_generation: int
-    execution_mode: NotRequired[Literal["persistent", "ephemeral"]]
+    execution_mode: NotRequired[ExecutionMode]
     ephemeral_mcp_server_ids: NotRequired[list[str]]
     reviewed_mcp_versions: NotRequired[dict[str, int]]
     enabled: NotRequired[bool]
     harness: NotRequired[HostingHarness]
     default_model: NotRequired[HostingModel]
+    catalog_revision: NotRequired[str]
     tier: NotRequired[Literal['medium']]
     shape_id: NotRequired[str]
     instructions: NotRequired[str]
@@ -100,7 +104,7 @@ class HostingConfiguration:
     # New fields go last so positional construction keeps working.
     default_trigger_events: list[str] = field(default_factory=list)
     quota_blocker: HostingQuotaBlocker | None = None
-    execution_mode: Literal["persistent", "ephemeral"] = "persistent"
+    execution_mode: ExecutionMode = "persistent"
     ephemeral_mcp_server_ids: list[str] = field(default_factory=list)
     ephemeral_available: bool = False
     ephemeral_trigger_events: list[str] = field(default_factory=list)

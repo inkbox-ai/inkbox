@@ -770,3 +770,31 @@ def test_native_code_is_only_accepted_on_an_explicit_failure(tmp_path, result):
     receipt, _ = run_failing_turn(tmp_path, run)
     assert receipt["error_code"] is None
     assert receipt["state"] == ("cancelled" if result.get("cancelled") else "failed" if result.get("failed") else "succeeded")
+
+
+@pytest.mark.parametrize("code", ["recipient_not_opted_in", "recipient_opted_out"])
+def test_sms_consent_refusal_settles_without_hiding_other_failures(tmp_path, code):
+    activation = str(uuid4())
+    inbox = ManagedInbox(tmp_path / "inbox.sqlite", activation)
+    try:
+        refused = event(activation, 2)
+        refused["event_type"] = "text.received"
+        for value in (event(activation), refused, event(activation, 3)):
+            inbox.accept(value)
+        first, _ = inbox.claim()
+        assert inbox.finish(first, completed=False, failure="model_auth_failed")
+        identifier, _ = inbox.claim()
+        assert identifier == refused["id"]
+        assert inbox.finish(identifier, completed=False, failure=code)
+        assert inbox.summary()["unsettled"] == inbox.summary()["review_required"] == 0
+        assert inbox.latest_failure()["event_id"] == first
+        assert inbox.db.execute("SELECT failure_code, payload, settled_at IS NOT NULL FROM deliveries "
+                                "WHERE event_id=?", (identifier,)).fetchone() == (code, None, 1)
+        assert inbox.accept(refused)["state"] == "unknown"
+        next_id, _ = inbox.claim()
+        assert next_id == event(activation, 3)["id"]
+        assert inbox.finish(next_id, completed=True)
+        assert inbox.latest_failure() is None
+        assert inbox.claim() is None
+    finally:
+        inbox.close()

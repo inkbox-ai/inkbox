@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.7.67 (unreleased)
+
+### Added
+
+- Read `model_author` on hosted model routes in the SDKs and CLI to identify who made a model, including models accessed through OpenRouter.
+- Save or rotate an OpenRouter key without a paid model request. Model access is checked when you use the key.
+- Page through scheduled runs and read individual runs' output in the Python, TypeScript and Rust SDKs and CLI. Use `identity hosting workspace schedule-history` with `--after` and `--limit`, then `identity hosting chat messages` with `--turn-id` or `--message-id`.
+- The Python, TypeScript and Rust SDKs and the CLI can list available hosted models, their funding options and defaults, manage model keys including OpenRouter, and select a model for a single chat turn. Hosting updates can include the catalog revision used to choose the model.
+
+### Changed
+
+- All schedules, including existing Hermes jobs, now use the agent's saved default model when each run starts. A model selected for one chat message applies only to that message.
+
+### Fixed
+
+- Python `ManagedInbox` settles SMS replies rejected for missing or withdrawn consent without hiding other agent failures or blocking the next message.
+
 ## 0.7.66 (unreleased)
 
 ### Added

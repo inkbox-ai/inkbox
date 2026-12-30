@@ -34,7 +34,11 @@ MAX_BYTES = 32 * 1024 * 1024
 MAX_EVENTS = 4096
 MAX_DELIVERY_BYTES = 2 * 1024 * 1024
 RECEIPT_RETENTION = 7 * 86400
+# A recipient's consent applies to one destination. Settle the refusal without
+# obscuring any active agent-wide failure in latest_failure().
+_SMS_REFUSALS = ('recipient_not_opted_in', 'recipient_opted_out')
 FAILURE_CODES = frozenset({
+    *_SMS_REFUSALS,
     'native_sender_not_authorized',
     'model_quota_exceeded',
     'model_auth_failed',
@@ -396,12 +400,14 @@ class ManagedInbox:
         A model failure ends once a later delivery that ran an agent turn completed;
         protocol events and companion handoffs complete without running a turn, so
         they do not clear it. A sender rejection is not cleared by later turns.
+        SMS consent refusals are retained only on the individual delivery.
         """
         row = self.db.execute("SELECT event_id,failure_code,finished FROM deliveries f WHERE activation=? AND failure_code IS NOT NULL"
+                              f" AND failure_code NOT IN ({','.join('?' * len(_SMS_REFUSALS))})"
                               f" AND (failure_code NOT IN ({','.join('?' * len(_RECOVERABLE))})"
                               " OR NOT EXISTS(SELECT 1 FROM deliveries s WHERE s.activation=f.activation AND s.state='completed'"
                               " AND s.agent_turn=1 AND s.finished>f.finished)) ORDER BY finished DESC,event_id DESC LIMIT 1",
-                              (self.activation_id, *_RECOVERABLE)).fetchone()
+                              (self.activation_id, *_SMS_REFUSALS, *_RECOVERABLE)).fetchone()
         return {'event_id': row[0], 'code': row[1], 'finished_unix_ms': int(row[2] * 1000)} if row else None
 
     def quarantine(self, event_id: str) -> dict:

@@ -2,7 +2,7 @@
 use crate::{
     error::{InkboxError, Result},
     http::{validate_idempotency_key, HttpTransport, NO_QUERY},
-    identities::Unset,
+    identities::{ExecutionMode, Unset},
     organization_domains::path_segment,
 };
 use base64::Engine;
@@ -32,11 +32,29 @@ pub enum ModelProvider {
     Openai,
     Anthropic,
     Deepseek,
+    Openrouter,
+    /// Preserve new providers in responses without allowing them in writes.
+    #[serde(untagged, skip_serializing)]
+    Unknown(String),
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct HostingRoute {
+    pub id: String,
+    pub label: String,
+    pub model_author: Option<String>,
+    pub protocol: String,
+    pub funding: Vec<String>,
+    pub context_tokens: u64,
+    pub output_tokens: u64,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct HostingProviderCapability {
     pub id: ModelProvider,
     pub models: Vec<String>,
+    /// Default with this provider's organization key.
+    pub default_model: Option<String>,
+    #[serde(default)]
+    pub routes: Vec<HostingRoute>,
     pub funding: Vec<String>,
 }
 #[derive(Clone, Debug, Deserialize)]
@@ -44,12 +62,25 @@ pub struct HostingCapability {
     pub harness: ComputerHarness,
     pub available: bool,
     pub shape_ids: Vec<String>,
+    /// Only true permits cross-provider Chat overrides with credits.
+    #[serde(default)]
+    pub scoped_model_operations: bool,
     pub providers: Vec<HostingProviderCapability>,
+    pub image: Option<String>,
+    /// Default with Inkbox credits.
+    pub default_model: Option<String>,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct HostingCapabilities {
     pub version: u32,
     pub items: Vec<HostingCapability>,
+    pub catalog_revision: Option<String>,
+    pub execution_mode: Option<ExecutionMode>,
+}
+#[derive(Clone, Copy, Debug)]
+pub enum HostingTarget<'a> {
+    Machine(&'a str),
+    Identity(&'a str),
 }
 #[derive(Clone, Debug, Serialize)]
 pub struct HostingAdmission {
@@ -429,20 +460,56 @@ impl ComputersResource {
         )?)
     }
     pub fn hosting_capabilities(&self) -> Result<HostingCapabilities> {
-        Ok(serde_json::from_value(self.http.get(
-            "/computers/hosting/capabilities",
-            &[("include_pi", "true".into())],
-        )?)?)
+        self.hosting_capabilities_for(ExecutionMode::Persistent, None)
+    }
+    /// Discover creation defaults or the choices for one existing agent.
+    pub fn hosting_capabilities_for(
+        &self,
+        mode: ExecutionMode,
+        target: Option<HostingTarget<'_>>,
+    ) -> Result<HostingCapabilities> {
+        let mode = match mode {
+            ExecutionMode::Persistent => "persistent",
+            ExecutionMode::Ephemeral => "ephemeral",
+        };
+        let mut query = vec![
+            ("include_pi", "true".into()),
+            ("version", "2".into()),
+            ("execution_mode", mode.into()),
+        ];
+        match target {
+            Some(HostingTarget::Machine(id)) => query.push(("machine_id", id.into())),
+            Some(HostingTarget::Identity(id)) => query.push(("identity_id", id.into())),
+            None => {}
+        }
+        Ok(serde_json::from_value(
+            self.http.get("/computers/hosting/capabilities", &query)?,
+        )?)
     }
     /// Check the selected configuration without reserving capacity.
     pub fn hosting_admission(&self, input: &HostingAdmission) -> Result<bool> {
+        self.hosting_admission_with_revision(input, None)
+    }
+    /// Check the same catalog revision used to select the model.
+    pub fn hosting_admission_with_revision(
+        &self,
+        input: &HostingAdmission,
+        catalog_revision: Option<&str>,
+    ) -> Result<bool> {
+        if let Some(model) = &input.default_model {
+            crate::identities::hosting::validate_model(model)?;
+        }
         #[derive(Deserialize)]
         struct Response {
             allowed: bool,
         }
+        let mut body = serde_json::to_value(input)?;
+        if let Some(revision) = catalog_revision {
+            body["catalog_revision"] = revision.into();
+        }
         let response: Response = serde_json::from_value(self.http.post(
             "/computers/hosting/admission",
-            Some(input),
+            Some(&body),
             NO_QUERY,
         )?)?;
         Ok(response.allowed)
@@ -452,9 +519,17 @@ impl ComputersResource {
         struct Response {
             items: Vec<ModelKey>,
         }
-        let response: Response =
-            serde_json::from_value(self.http.get("/computers/secret-bindings", NO_QUERY)?)?;
+        let response: Response = serde_json::from_value(
+            self.http
+                .get("/computers/secret-bindings", &[("version", "2".into())])?,
+        )?;
         Ok(response.items)
+    }
+    pub fn model_key(&self, id: &str) -> Result<ModelKey> {
+        Ok(serde_json::from_value(self.http.get(
+            &format!("/computers/secret-bindings/{}", path_segment(id)),
+            &[("version", "2".into())],
+        )?)?)
     }
     pub fn create_model_key(
         &self,
@@ -462,9 +537,10 @@ impl ComputersResource {
         idempotency_key: &str,
     ) -> Result<ModelKey> {
         validate_idempotency_key(idempotency_key)?;
+        let body = serde_json::to_value(input)?;
         Ok(serde_json::from_value(self.http.post_with_headers(
             "/computers/secret-bindings",
-            Some(input),
+            Some(&body),
             NO_QUERY,
             &[("Idempotency-Key", idempotency_key)],
         )?)?)

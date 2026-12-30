@@ -263,6 +263,58 @@ fn authoritative_operation_and_history_fixtures() {
 }
 
 #[test]
+fn history_and_run_output_support_paging() {
+    let server = MockServer::start();
+    let client = Inkbox::builder("synthetic-key")
+        .base_url(server.base_url())
+        .build()
+        .unwrap();
+    let workspace = client.identities().workspace("example");
+    let history = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/identities/example/hosting/workspace/schedules/job/occurrences")
+            .query_param("after", "older")
+            .query_param("limit", "20");
+        then.status(200)
+            .json_body(json!({"items":[{"turn_id":"turn"}],"next_cursor":null}));
+    });
+    let path = "/api/v1/identities/example/hosting/chat/conversations/chat/messages";
+    let turn = server.mock(|when, then| {
+        when.method(GET)
+            .path(path)
+            .query_param("after", "page")
+            .query_param("snapshot", "snap")
+            .query_param("limit", "10")
+            .query_param("turn_id", "turn");
+        then.status(200).json_body(json!({"items":[]}));
+    });
+    let message = server.mock(|when, then| {
+        when.method(GET).path(path).query_param("message_id", "msg");
+        then.status(200).json_body(json!({"items":[]}));
+    });
+    let page = workspace
+        .schedule_history_page("job", Some("older"), 20)
+        .unwrap();
+    assert!(page["next_cursor"].is_null());
+    workspace
+        .messages_filtered(
+            "chat",
+            Some("page"),
+            Some("snap"),
+            10,
+            None,
+            page["items"][0]["turn_id"].as_str(),
+        )
+        .unwrap();
+    workspace
+        .messages_filtered("chat", None, None, 50, Some("msg"), None)
+        .unwrap();
+    history.assert_hits(1);
+    turn.assert_hits(1);
+    message.assert_hits(1);
+}
+
+#[test]
 fn message_phase_is_preserved_by_typed_payloads() {
     let events: Vec<inkbox::hosted_workspace::ChatEvent> =
         serde_json::from_str(include_str!("../../../contracts/events-v1.json")).unwrap();
