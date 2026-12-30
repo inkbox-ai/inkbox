@@ -548,7 +548,10 @@ export interface PhoneCall {
   clientWebsocketUrl: string | null;
   useInkboxTts: boolean | null;
   useInkboxStt: boolean | null;
-  /** "local" | "remote" | "max_duration" | "voicemail" | "rejected" */
+  /**
+   * "local" | "remote" | "max_duration" | "voicemail" | "rejected" | "failed"
+   * | "no_answer" | "missed" | "busy" | "dropped" | "silence_timeout"
+   */
   hangupReason: string | null;
   startedAt: Date | null;
   endedAt: Date | null;
@@ -716,9 +719,11 @@ export interface PhoneCallForwarding {
  * `voice` and `instructions` are nullable overrides. `model` is a deprecated
  * compatibility field; `effectiveModel` is server-selected.
  * `answerDelaySeconds` is how long an incoming call rings before Voice AI
- * answers; `null` answers immediately. `defaultCallerId` is the verified
- * caller ID outbound Voice AI calls present unless the call names its own;
- * `null` presents the line's own number.
+ * answers; `null` answers immediately. `silenceTimeoutMinutes` is how long a
+ * call may go without speech from either side before it ends; it is 10 unless
+ * changed, and `null` means it is turned off. `defaultCallerId` is the
+ * verified caller ID outbound Voice AI calls present unless the call names its
+ * own; `null` presents the line's own number.
  */
 export interface HostedAgentConfig {
   agentIdentityId: string;
@@ -730,6 +735,7 @@ export interface HostedAgentConfig {
   instructions: string | null;
   authorityMode: HostedAgentAuthorityMode;
   answerDelaySeconds: number | null;
+  silenceTimeoutMinutes: number | null;
   defaultCallerId: string | null;
 }
 
@@ -1151,6 +1157,7 @@ export interface RawHostedAgentConfig {
   instructions?: string | null;
   authority_mode?: HostedAgentAuthorityMode | string | null;
   answer_delay_seconds?: number | null;
+  silence_timeout_minutes?: number | null;
   default_caller_id?: string | null;
 }
 
@@ -1497,6 +1504,9 @@ export function parseHostedAgentConfig(r: RawHostedAgentConfig): HostedAgentConf
       (r.authority_mode as HostedAgentAuthorityMode | null | undefined)
       ?? HostedAgentAuthorityMode.CONTACT_SCOPED,
     answerDelaySeconds: r.answer_delay_seconds ?? null,
+    // Null means turned off, so a missing key must read as the default.
+    silenceTimeoutMinutes:
+      r.silence_timeout_minutes === undefined ? 10 : r.silence_timeout_minutes,
     defaultCallerId: r.default_caller_id ?? null,
   };
 }

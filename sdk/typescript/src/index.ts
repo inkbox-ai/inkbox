@@ -290,6 +290,7 @@ export {
   SmsStatus,
   TextMessageOrigin,
 } from "./phone/types.js";
+export type { TransferCallOptions } from "./phone/resources/calls.js";
 export type {
   AreaCodeAvailability,
   PhoneNumber,

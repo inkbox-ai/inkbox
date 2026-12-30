@@ -384,6 +384,18 @@ for t in identity.list_transcripts(calls[0].id):
 # calls surface the server's 409)
 call = identity.hangup_call(calls[0].id)
 
+# Transfer a live call from your own WebSocket agent (or pass contact_id=).
+# Returns before dialing: read `connections` on the call for the outcome.
+# If it fails, the caller stays with the agent. Voice AI calls return a 409.
+# The agent can also send {"event": "transfer", "to_number": "+15551234567"}
+# through the media WebSocket and receives `transfer_status` events back.
+# After it connects the agent gets {"event": "stop", "reason": "transferred"}:
+# the call continues without it, so don't treat that as a hangup. A `stop`
+# without a `reason` means the call ended. Add a `request_id` to the `transfer`
+# event so that repeating it never dials twice.
+connection = identity.transfer_call(calls[0].id, to_number="+15551234567")
+print(connection.status)  # "requested"
+
 # Organization-scoped voice discovery; no identity ID is needed.
 # Entries include id, name, description, available, and optional preview_url.
 # Keep unavailable entries for display; do not hardcode a voice allowlist.
@@ -410,6 +422,16 @@ cfg = identity.set_hosted_agent_config(
     answer_delay_seconds=15,
 )
 print(cfg.answer_delay_seconds)
+
+# End a Voice AI call after this many whole minutes without speech from either
+# side: 10 unless changed, at least 1. Kept when omitted; None turns it off.
+# Hold music is not speech, so avoid a low value for an agent that waits on hold.
+cfg = identity.set_hosted_agent_config(
+    voice=cfg.voice,
+    instructions=cfg.instructions,
+    silence_timeout_minutes=30,
+)
+print(cfg.silence_timeout_minutes)  # calls ended this way: hangup_reason "silence_timeout"
 
 # Inbound-call handling: auto_accept | auto_reject | webhook | hosted_agent | forward.
 # hosted_agent needs no URL; forward needs exactly one phone or SIP target.

@@ -87,6 +87,7 @@ from inkbox.phone.types import (
     IncomingCallAction,
     IncomingCallActionConfig,
     PhoneCall,
+    PhoneCallConnection,
     PhoneCallWithRateLimit,
     PhoneIdentityContactRule,
     PhoneRuleAction,
@@ -1197,6 +1198,28 @@ class AgentIdentity:
         """
         return self._inkbox._calls.hangup(call_id)
 
+    def transfer_call(
+        self,
+        call_id: str,
+        *,
+        to_number: str | None = None,
+        contact_id: UUID | str | None = None,
+        idempotency_key: str | None = None,
+    ) -> PhoneCallConnection:
+        """Transfer one of this identity's live calls from your own WebSocket agent.
+
+        Returns before dialing starts: read ``connections`` on the call for the outcome.
+
+        Args:
+            call_id: ID of the call to transfer.
+            to_number: E.164 number to transfer to.
+            contact_id: UUID of the contact to transfer to, instead of ``to_number``.
+            idempotency_key: Makes retries return the same transfer.
+        """
+        return self._inkbox._calls.transfer(
+            call_id, to_number=to_number, contact_id=contact_id, idempotency_key=idempotency_key,
+        )
+
     def get_hosted_agent_config(self) -> HostedAgentConfig:
         """Get this identity's Inkbox Voice AI config."""
         return self._inkbox._hosted_agent.get_config(agent_identity_id=self.id)
@@ -1216,13 +1239,14 @@ class AgentIdentity:
         model: str | None = None,
         instructions: str | None = None,
         answer_delay_seconds: Any = _UNSET,
+        silence_timeout_minutes: Any = _UNSET,
         default_caller_id: Any = _UNSET,
     ) -> HostedAgentConfig:
         """Set this identity's Inkbox Voice AI config.
 
         Voice and instructions left at ``None`` reset to their defaults. The
-        answer delay and the default caller ID are each kept unless you pass
-        a new value or ``None``. The deprecated ``model`` argument remains
+        answer delay, the silence timeout and the default caller ID are each
+        kept unless you pass a new value or ``None``. The deprecated ``model`` argument remains
         accepted but is ignored.
 
         Args:
@@ -1233,6 +1257,9 @@ class AgentIdentity:
                 before Voice AI answers, so a person can pick up first.
                 Pass ``None`` to answer immediately or omit to keep the
                 saved value.
+            silence_timeout_minutes: Whole minutes, at least 1, without
+                speech from either side before a Voice AI call ends. Pass
+                ``None`` to turn it off or omit to keep the saved value.
             default_caller_id: E.164 verified caller ID that this identity's
                 outbound Voice AI calls present unless the call names its
                 own. Pass ``None`` to present the line's own number or omit
@@ -1246,6 +1273,8 @@ class AgentIdentity:
         }
         if answer_delay_seconds is not _UNSET:
             kwargs["answer_delay_seconds"] = answer_delay_seconds
+        if silence_timeout_minutes is not _UNSET:
+            kwargs["silence_timeout_minutes"] = silence_timeout_minutes
         if default_caller_id is not _UNSET:
             kwargs["default_caller_id"] = default_caller_id
         return self._inkbox._hosted_agent.set_config(**kwargs)

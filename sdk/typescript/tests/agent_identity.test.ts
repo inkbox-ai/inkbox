@@ -624,6 +624,7 @@ describe("AgentIdentity phone helpers", () => {
       instructions: null,
       authorityMode: HostedAgentAuthorityMode.CONTACT_SCOPED,
       answerDelaySeconds: null,
+      silenceTimeoutMinutes: 10,
       defaultCallerId: null,
     });
     const identity = new AgentIdentity(makeData(), ink);
@@ -646,6 +647,7 @@ describe("AgentIdentity phone helpers", () => {
       instructions: "Be brief.",
       authorityMode: HostedAgentAuthorityMode.CONTACT_SCOPED,
       answerDelaySeconds: null,
+      silenceTimeoutMinutes: 10,
       defaultCallerId: null,
     });
     const identity = new AgentIdentity(makeData(), ink);
@@ -674,6 +676,7 @@ describe("AgentIdentity phone helpers", () => {
       instructions: null,
       authorityMode: HostedAgentAuthorityMode.CONTACT_SCOPED,
       answerDelaySeconds: seconds,
+      silenceTimeoutMinutes: 10,
       defaultCallerId: null,
     });
     const identity = new AgentIdentity(makeData(), ink);
@@ -702,6 +705,24 @@ describe("AgentIdentity phone helpers", () => {
       .not.toHaveProperty("answerDelaySeconds");
   });
 
+  it.each([30, null])("setHostedAgentConfig forwards a silence timeout of %s", async (minutes) => {
+    const ink = mockInkbox();
+    const identity = new AgentIdentity(makeData(), ink);
+
+    await identity.setHostedAgentConfig({
+      voice: "warm-voice",
+      silenceTimeoutMinutes: minutes,
+    });
+
+    expect(vi.mocked(ink._hostedAgent.setConfig).mock.calls[0][0]).toStrictEqual({
+      voice: "warm-voice",
+      model: undefined,
+      instructions: undefined,
+      agentIdentityId: identity.id,
+      silenceTimeoutMinutes: minutes,
+    });
+  });
+
   it.each(["+14155550102", null])("setHostedAgentConfig forwards a default caller ID of %s", async (number) => {
     const ink = mockInkbox();
     vi.mocked(ink._hostedAgent.setConfig).mockResolvedValue({
@@ -713,6 +734,7 @@ describe("AgentIdentity phone helpers", () => {
       instructions: null,
       authorityMode: HostedAgentAuthorityMode.CONTACT_SCOPED,
       answerDelaySeconds: null,
+      silenceTimeoutMinutes: 10,
       defaultCallerId: number,
     });
     const identity = new AgentIdentity(makeData(), ink);
@@ -752,6 +774,7 @@ describe("AgentIdentity phone helpers", () => {
       instructions: null,
       authorityMode: HostedAgentAuthorityMode.YOLO,
       answerDelaySeconds: null,
+      silenceTimeoutMinutes: 10,
       defaultCallerId: null,
     });
     const identity = new AgentIdentity(makeData(), ink);
