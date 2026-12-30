@@ -231,6 +231,7 @@ it("discovers the applied catalog and reads mixed providers without widening key
   const catalog = await resource.hostingCapabilities({executionMode: "ephemeral", identityId: "agent"});
   expect(catalog).toEqual(wire);
   expect(catalog.items[0]?.scoped_model_operations).toBe(true);
+  expect(catalog.items[0]?.providers[3]?.routes?.[1]?.model_author).toBe("google");
   expect(http.get).toHaveBeenCalledExactlyOnceWith("/computers/hosting/capabilities", {
     include_pi: "true", version: "2", execution_mode: "ephemeral", identity_id: "agent",
   });

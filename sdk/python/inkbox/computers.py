@@ -16,6 +16,7 @@ HostingFunding = Literal['organization_key', 'inkbox_credits']
 class HostingRoute(TypedDict):
     id: HostingModel
     label: str
+    model_author: NotRequired[str]
     protocol: str
     funding: list[HostingFunding]
     context_tokens: int

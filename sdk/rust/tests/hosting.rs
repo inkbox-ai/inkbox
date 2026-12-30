@@ -608,6 +608,8 @@ fn discover_existing_agent_and_manage_mixed_provider_keys() {
     assert_eq!(item.default_model.as_deref(), Some("claude-sonnet-5-6"));
     let router = &item.providers[3];
     assert!(matches!(router.id, ModelProvider::Openrouter));
+    assert_eq!(router.routes[0].model_author.as_deref(), Some("anthropic"));
+    assert_eq!(router.routes[1].model_author.as_deref(), Some("google"));
     assert_eq!(
         router.default_model.as_deref(),
         Some("or-anthropic-claude-sonnet-5.6")

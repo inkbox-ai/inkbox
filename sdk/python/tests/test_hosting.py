@@ -267,6 +267,7 @@ def test_hosting_catalog_and_versioned_model_keys():
     catalog = resource.hosting_capabilities(execution_mode="ephemeral", identity_id="agent")
     assert catalog == wire
     assert catalog["items"][0]["scoped_model_operations"] is True
+    assert catalog["items"][0]["providers"][3]["routes"][1]["model_author"] == "google"
     http.get.assert_called_once_with('/computers/hosting/capabilities', params={
         'include_pi': 'true', 'version': '2', 'execution_mode': 'ephemeral', 'identity_id': 'agent',
     })

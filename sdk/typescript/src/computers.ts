@@ -8,6 +8,7 @@ export type HostingFunding = "organization_key" | "inkbox_credits";
 export interface HostingRoute {
   id: HostingModel;
   label: string;
+  model_author?: string;
   protocol: string;
   funding: HostingFunding[];
   context_tokens: number;

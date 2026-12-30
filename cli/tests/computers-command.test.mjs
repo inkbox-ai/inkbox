@@ -161,7 +161,9 @@ test("computer capabilities selects an existing agent and mode", async () => {
   await withComputers(async (run, requests) => {
     const result = await run(["capabilities", "--identity-id", "agent", "--execution-mode", "ephemeral"]);
     assert.ifError(result.error);
-    assert.equal(JSON.parse(result.stdout).catalog_revision, "catalog-example");
+    const catalog = JSON.parse(result.stdout);
+    assert.equal(catalog.catalog_revision, "catalog-example");
+    assert.equal(catalog.items[0].providers[3].routes[1].model_author, "google");
     assert.equal(requests[0].path, "/hosting/capabilities?include_pi=true&version=2&execution_mode=ephemeral&identity_id=agent");
     assert.ok((await run(["capabilities", "--machine-id", "machine", "--identity-id", "agent"])).error);
     assert.equal(requests.length, 1);

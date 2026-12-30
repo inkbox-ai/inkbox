@@ -41,6 +41,7 @@ pub enum ModelProvider {
 pub struct HostingRoute {
     pub id: String,
     pub label: String,
+    pub model_author: Option<String>,
     pub protocol: String,
     pub funding: Vec<String>,
     pub context_tokens: u64,
