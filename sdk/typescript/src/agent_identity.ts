@@ -10,6 +10,7 @@
  */
 
 import type { WhatsAppSendOptions, WhatsAppListOptions, WhatsAppConversationListOptions, WhatsAppReactionOptions, WhatsAppThreadOptions } from "./whatsapp.js";
+import type { TransferCallOptions } from "./phone/resources/calls.js";
 import { InkboxAPIError, InkboxError } from "./_http.js";
 import { Credentials } from "./credentials.js";
 import type { HostedMcpConnection, HostedMcpCreate } from "./phone/hostedMcp.js";
@@ -71,6 +72,7 @@ import type {
 } from "./imessage/types.js";
 import type {
   PhoneCall,
+  PhoneCallConnection,
   PhoneCallWithRateLimit,
   HostedAgentToolInvocationPage,
   PhoneTranscript,
@@ -95,6 +97,7 @@ import type {
   A2AContextPage,
   A2AHistoryMessage,
   A2AHistoryMessagePage,
+  A2AHumanContact,
   A2AMessageListOptions,
   A2AReplyIntent,
   A2ARuleAction,
@@ -820,6 +823,18 @@ export class AgentIdentity {
     return this._inkbox._calls.hangup(callId);
   }
 
+  /**
+   * Transfer one of this identity's live calls from your own WebSocket agent.
+   *
+   * Resolves before dialing starts: read `connections` on the call for the outcome.
+   *
+   * @param callId - ID of the call to transfer.
+   * @param options - Destination and optional idempotency key.
+   */
+  async transferCall(callId: string, options: TransferCallOptions): Promise<PhoneCallConnection> {
+    return this._inkbox._calls.transfer(callId, options);
+  }
+
   /** Get this identity's Inkbox Voice AI config. */
   async getHostedAgentConfig(): Promise<HostedAgentConfig> {
     return this._inkbox._hostedAgent.getConfig({ agentIdentityId: this.id });
@@ -837,9 +852,9 @@ export class AgentIdentity {
    * Set this identity's Inkbox Voice AI config.
    *
    * Voice and instructions left undefined reset to their defaults. The
-   * answer delay and the default caller ID are each kept unless you pass a
-   * new value or `null`. The deprecated `model` option remains accepted but
-   * is ignored.
+   * answer delay, the silence timeout and the default caller ID are each kept
+   * unless you pass a new value or `null`. The deprecated `model` option
+   * remains accepted but is ignored.
    *
    * @param options.voice - Voice override; omit for the server default.
    * @param options.model - Deprecated compatibility option; accepted but ignored.
@@ -847,6 +862,10 @@ export class AgentIdentity {
    * @param options.answerDelaySeconds - Seconds (1-20) an incoming call rings
    *   before Voice AI answers, so a person can pick up first. Pass `null` to
    *   answer immediately or omit to keep the saved value.
+   * @param options.silenceTimeoutMinutes - Whole minutes, at least 1, without
+   *   speech from either side before a Voice AI call ends. Pass `null` to turn
+   *   it off or omit to keep the saved value. Hold music is not speech, so a
+   *   low value can end a call that is waiting on hold.
    * @param options.defaultCallerId - E.164 verified caller ID that this
    *   identity's outbound Voice AI calls present unless the call names its
    *   own. Pass `null` to present the line's own number or omit to keep the
@@ -858,6 +877,7 @@ export class AgentIdentity {
     model?: string;
     instructions?: string;
     answerDelaySeconds?: number | null;
+    silenceTimeoutMinutes?: number | null;
     defaultCallerId?: string | null;
   }): Promise<HostedAgentConfig> {
     const request: {
@@ -866,6 +886,7 @@ export class AgentIdentity {
       instructions?: string;
       agentIdentityId: string;
       answerDelaySeconds?: number | null;
+      silenceTimeoutMinutes?: number | null;
       defaultCallerId?: string | null;
     } = {
       voice: options?.voice,
@@ -875,6 +896,9 @@ export class AgentIdentity {
     };
     if (options?.answerDelaySeconds !== undefined) {
       request.answerDelaySeconds = options.answerDelaySeconds;
+    }
+    if (options?.silenceTimeoutMinutes !== undefined) {
+      request.silenceTimeoutMinutes = options.silenceTimeoutMinutes;
     }
     if (options?.defaultCallerId !== undefined) {
       request.defaultCallerId = options.defaultCallerId;
@@ -1739,6 +1763,32 @@ export class AgentIdentity {
   /** Delete a directional A2A contact rule (admin-only). */
   a2aDeleteContactRule(ruleId: string): Promise<void> {
     return this._inkbox._a2a.deleteContactRule(this.agentHandle, ruleId);
+  }
+
+  /**
+   * List the members asked to appear on the Agent Card (admin-only).
+   *
+   * Oldest first. A contact is `pending` until its member approves.
+   */
+  a2aListHumanContacts(): Promise<A2AHumanContact[]> {
+    return this._inkbox._a2a.humanContacts(this.agentHandle);
+  }
+
+  /**
+   * Ask an organization member to appear on the Agent Card (admin-only).
+   *
+   * `userId` is the user ID of an active member of the organization. The
+   * contact starts `pending`; the card shows an address once the member,
+   * signed in to the console, picks one of their verified addresses and
+   * approves. At most 10 contacts per identity.
+   */
+  a2aRequestHumanContact(userId: string): Promise<A2AHumanContact> {
+    return this._inkbox._a2a.requestHumanContact(this.agentHandle, userId);
+  }
+
+  /** Remove a human contact from the Agent Card (admin-only). */
+  a2aRemoveHumanContact(contactId: string): Promise<void> {
+    return this._inkbox._a2a.removeHumanContact(this.agentHandle, contactId);
   }
 
   /**

@@ -37,6 +37,8 @@ export type {
   A2AHistoryDirection,
   A2AHistoryMessage,
   A2AHistoryMessagePage,
+  A2AHumanContact,
+  A2AHumanContactStatus,
   A2AMessage,
   A2AMessageListOptions,
   A2AMessageRole,
@@ -290,6 +292,7 @@ export {
   SmsStatus,
   TextMessageOrigin,
 } from "./phone/types.js";
+export type { TransferCallOptions } from "./phone/resources/calls.js";
 export type {
   AreaCodeAvailability,
   PhoneNumber,

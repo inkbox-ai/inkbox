@@ -279,6 +279,11 @@ those agents and read, list, and cancel its own tasks; everything else in A2A
 needs a verified agent. Each task names its caller's `trust_tier`
 (`inkbox_verified` or `unclaimed`).
 
+An Agent Card can show human email addresses, so people and agents reading it
+know who to contact. An organization asks one of its members to appear on an
+agent's card; the member, signed in to the console, picks one of their own
+verified addresses and approves. None are shown by default.
+
 Search enabled agents in your organization or agents that opted into the public
 directory. Results include typed Agent Cards and opaque cursor pagination:
 
@@ -890,9 +895,34 @@ same config, where `null` means Voice AI answers immediately.
 | CLI | `inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --answer-delay-seconds 15` | `--clear-answer-delay` |
 
 Saving the config still replaces the voice and instructions, so keep passing
-them. The answer delay is the exception: leave it out and the saved value
+them. The answer delay is different: leave it out and the saved value
 stays. It applies only to incoming calls answered by Inkbox Voice AI, and does
 not affect outbound calls or other incoming-call actions.
+
+### Voice AI silence timeout
+
+A Voice AI call ends once neither side has spoken for 10 minutes, with the
+hangup reason `silence_timeout`. Change it with `silence_timeout_minutes`
+(Python/Rust), `silenceTimeoutMinutes` (TypeScript), or
+`--silence-timeout-minutes` (CLI) on the hosted-agent config: any whole number
+of minutes, at least 1. `null` turns it off, so only your organization's maximum
+call duration applies.
+
+| Client | Set 30 minutes | Turn it off |
+|---|---|---|
+| Python | `identity.set_hosted_agent_config(voice=..., instructions=..., silence_timeout_minutes=30)` | `silence_timeout_minutes=None` |
+| TypeScript | `await identity.setHostedAgentConfig({ voice, instructions, silenceTimeoutMinutes: 30 })` | `silenceTimeoutMinutes: null` |
+| Rust | `identity.set_hosted_agent_config_with_options(HostedAgentConfigSetOptions { voice, instructions, silence_timeout_minutes: Some(Some(30)), ..Default::default() })?` | `silence_timeout_minutes: Some(None)` |
+| CLI | `inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --silence-timeout-minutes 30` | `--clear-silence-timeout` |
+
+Speech from the other party restarts the count, and Voice AI speech only pauses
+it, so repeated prompts that nobody answers do not keep a call open. Background
+noise and hold music do not count as speech, so a low value can end an outbound
+call that is waiting on hold. A call never ends this way while Voice AI is
+speaking, while a tool is running, or while another person is on the call or
+being connected. Like the answer delay, the saved value stays when you leave
+the field out. It applies to incoming and outbound Voice AI calls, not to calls
+your own client handles.
 
 ### Verified caller IDs
 

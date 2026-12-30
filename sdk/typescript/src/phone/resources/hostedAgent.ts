@@ -133,9 +133,10 @@ export class HostedAgentConfigResource {
   /**
    * Set the Inkbox Voice AI config.
    *
-   * Every call replaces voice and instructions. The answer delay and the
-   * default caller ID are each kept unless you pass a new value or `null`.
-   * The deprecated `model` option remains accepted but is ignored.
+   * Every call replaces voice and instructions. The answer delay, the silence
+   * timeout and the default caller ID are each kept unless you pass a new
+   * value or `null`. The deprecated `model` option remains accepted but is
+   * ignored.
    *
    * @param options.voice - Voice override; omit for the server default.
    * @param options.model - Deprecated compatibility option; accepted but ignored.
@@ -146,6 +147,10 @@ export class HostedAgentConfigResource {
    * @param options.answerDelaySeconds - Seconds (1-20) an incoming call rings
    *   before Voice AI answers, so a person can pick up first. Pass `null` to
    *   answer immediately or omit to keep the saved value.
+   * @param options.silenceTimeoutMinutes - Whole minutes, at least 1, without
+   *   speech from either side before a Voice AI call ends. Pass `null` to turn
+   *   it off or omit to keep the saved value. Hold music is not speech, so a
+   *   low value can end a call that is waiting on hold.
    * @param options.defaultCallerId - E.164 verified caller ID (see
    *   `inkbox.callerIds`) that outbound Voice AI calls present unless the call
    *   names its own. Pass `null` to present the line's own number or omit to
@@ -158,6 +163,7 @@ export class HostedAgentConfigResource {
     instructions?: string;
     agentIdentityId?: string;
     answerDelaySeconds?: number | null;
+    silenceTimeoutMinutes?: number | null;
     defaultCallerId?: string | null;
   }): Promise<HostedAgentConfig> {
     const body: Record<string, unknown> = {};
@@ -178,6 +184,15 @@ export class HostedAgentConfigResource {
         throw new RangeError("answerDelaySeconds must be finite");
       }
       body["answer_delay_seconds"] = options.answerDelaySeconds;
+    }
+    if (options?.silenceTimeoutMinutes !== undefined) {
+      if (
+        options.silenceTimeoutMinutes !== null &&
+        !Number.isFinite(options.silenceTimeoutMinutes)
+      ) {
+        throw new RangeError("silenceTimeoutMinutes must be finite");
+      }
+      body["silence_timeout_minutes"] = options.silenceTimeoutMinutes;
     }
     if (options?.defaultCallerId !== undefined) {
       body["default_caller_id"] = options.defaultCallerId;

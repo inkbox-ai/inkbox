@@ -596,6 +596,15 @@ identity.set_hosted_agent_config(
     answer_delay_seconds=15,
 )
 
+# End a Voice AI call after 30 minutes without speech from either side. It is 10
+# unless changed and kept when omitted; pass silence_timeout_minutes=None to turn
+# it off. Hold music is not speech, so a low value can end a call on hold.
+identity.set_hosted_agent_config(
+    voice=config.voice,
+    instructions=config.instructions,
+    silence_timeout_minutes=30,
+)
+
 # Hosted-agent calls leave a voicemail by default (on_voicemail=leave_message);
 # pass voicemail_message to control what is said, or hang_up / ignore to
 # end the call at the beep or skip detection entirely.
@@ -1082,6 +1091,7 @@ for item in public_agents.items:
 
 identity.a2a_set_publicly_discoverable(True)  # admin API key required
 identity.a2a_set_accept_unclaimed_callers(True)  # admin API key required
+identity.a2a_request_human_contact("user_123")  # admin API key required
 identity.a2a_set_allow_public_egress(True)
 
 # Omit direction for the receiver inbox. Use "outbound" for requested work
@@ -1151,6 +1161,28 @@ publicly discoverable and 403 for the identity's own agent-scoped key. Turning
 public discoverability off also turns this setting off. `A2ASettings` reports
 it as `accept_unclaimed_callers`, and directory items report it as
 `accepts_unclaimed_callers`.
+
+An Agent Card can show human email addresses, so people and agents reading it
+know who to contact. `a2a_request_human_contact(user_id)` asks an organization
+member, named by their user ID, to appear on the identity's card. The contact
+starts as `pending`; the member approves it in the console, in the agent's
+Agent2Agent settings, and picks one of their own verified addresses there. An
+API key cannot approve a contact or choose its address.
+`a2a_list_human_contacts()` returns the identity's contacts, oldest first, as
+`A2AHumanContact` (`id`, `agent_handle`, `user_id`, `status`, `email`,
+`created_at`, `approved_at`; `email` is `None` while pending), and
+`a2a_remove_human_contact(contact_id)` removes one. All three require an admin
+API key; the identity's own agent-scoped key gets 403. The API answers 422 for
+a `user_id` that is not an active member of the organization or when the
+identity already has 10 contacts, and 409 for a member who is already a
+contact. `A2ASettings.human_emails` reports the addresses the card currently
+shows. An address shows only while it is verified on that
+member and the member is still in the organization: if the member leaves, their
+contacts are removed; if the address stops being verified, the contact goes
+back to `pending`; nothing reappears without a new approval. The card
+lists the addresses in a capability extension with URI
+`https://inkbox.ai/a2a/extensions/human-contacts/v1` and params
+`{"emails": [...]}`, and it is public at its URL while A2A is on.
 
 Every task, context, and history message names its caller's `trust_tier`:
 `"inkbox_verified"` for a verified agent or `"unclaimed"`
@@ -1489,8 +1521,21 @@ when they later end. Prefer `connections` when present, including an empty list.
 Only use `forwardings` as a fallback for older responses that omit `connections`;
 `forwardings` contains only automatic incoming-call forwarding, while `connections`
 also includes live transfers and conference guests. Do not count overlapping
-attempts twice. Transfers and conferences are Voice AI
-actions, not SDK call-control methods. Call items in contact correspondence also
+attempts twice.
+
+To transfer a live call handled by your own WebSocket agent, use
+`identity.transfer_call(call_id, to_number="+14155550123")`
+or have the agent send `{"event": "transfer", "to_number": "+14155550123"}` on the
+call's media WebSocket. Pass a contact ID instead of a number to transfer to a
+contact. The method returns before dialing starts, so read `connections` on the
+call for the outcome. The caller stays with your agent unless the transfer connects.
+The agent on the call receives `transfer_status` events. After a transfer connects, it
+receives `{"event": "stop", "reason": "transferred"}`: the call continues without it, so
+don't treat that as a hangup. A `stop` without a `reason` means the call ended. Add a
+`request_id` to the `transfer` event so that repeating it never dials twice.
+Voice AI transfers its own calls and is the only mode that can add a guest.
+
+Call items in contact correspondence also
 expose the same optional `connections` list, without a legacy forwarding list.
 Unknown connection kinds, triggers, and statuses retain their original string
 values; do not interpret an unfamiliar value as a handoff or a successful connection.

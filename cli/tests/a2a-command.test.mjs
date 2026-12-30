@@ -31,6 +31,7 @@ test("A2A exposes receiver inbox and caller sent-history commands", () => {
   assert.match(text, /settings/);
   assert.match(text, /publicly-discoverable/);
   assert.match(text, /accept-unclaimed-callers/);
+  assert.match(text, /human-contacts/);
   assert.match(text, /public-egress/);
 });
 
@@ -113,6 +114,11 @@ test("A2A admission controls expose complete admin operations", () => {
   assert.match(help("a2a", "settings"), /--identity <handle>/);
   assert.match(help("a2a", "publicly-discoverable"), /--identity <handle>/);
   assert.match(help("a2a", "accept-unclaimed-callers"), /--identity <handle>/);
+  assert.match(help("a2a", "human-contacts", "list"), /--identity <handle>/);
+  assert.match(help("a2a", "human-contacts", "request"), /<user-id>/);
+  assert.match(help("a2a", "human-contacts", "request"), /--identity <handle>/);
+  assert.match(help("a2a", "human-contacts", "remove"), /<contact-id>/);
+  assert.match(help("a2a", "human-contacts", "remove"), /--identity <handle>/);
   assert.match(help("a2a", "public-egress"), /--identity <handle>/);
 });
 
@@ -507,6 +513,107 @@ test("A2A accept-unclaimed-callers sends the exact setting", async (t) => {
     run("a2a", "accept-unclaimed-callers", "yes", "-i", "researcher"),
     /state must be 'true' or 'false'/,
   );
+});
+
+test("A2A human-contacts requests, lists, and removes through the API", async (t) => {
+  const contactId = "44444444-4444-4444-4444-444444444444";
+  const contacts = [];
+  const { requests, run } = await startServer(t, (request, response, body) => {
+    if (request.url === "/api/v1/identities/researcher") {
+      response.end(JSON.stringify({
+        id: "33333333-3333-3333-3333-333333333333",
+        organization_id: "org-b",
+        agent_handle: "researcher",
+        display_name: "Researcher",
+        description: null,
+        email_address: "researcher@example.test",
+        imessage_enabled: false,
+        created_at: "2026-08-01T00:00:00Z",
+        updated_at: "2026-08-01T00:00:00Z",
+        mailbox: null,
+        phone_number: null,
+        imessage_number: null,
+        tunnel: null,
+      }));
+      return;
+    }
+    if (request.url === "/api/v1/identities/researcher/a2a/settings") {
+      response.end(JSON.stringify({
+        enabled: true,
+        publicly_discoverable: false,
+        allow_public_egress: true,
+        accept_unclaimed_callers: false,
+        human_emails: ["ada@example.com"],
+        filter_mode: "blacklist",
+        skills: null,
+        card_url: "https://example.test/a2a/researcher/card",
+        inbound_task_count: 0,
+        outbound_task_count: 0,
+        updated_at: null,
+      }));
+      return;
+    }
+    if (request.method === "POST") {
+      const contact = {
+        id: contactId,
+        agent_handle: "researcher",
+        user_id: JSON.parse(body).user_id,
+        status: "pending",
+        email: null,
+        created_at: "2026-08-02T00:00:00Z",
+        approved_at: null,
+      };
+      contacts.push(contact);
+      response.statusCode = 201;
+      response.end(JSON.stringify(contact));
+      return;
+    }
+    if (request.method === "DELETE") {
+      contacts.length = 0;
+      response.statusCode = 204;
+      response.end();
+      return;
+    }
+    response.end(JSON.stringify({ items: contacts }));
+  });
+
+  const requested = await run(
+    "--json", "a2a", "human-contacts", "request", "user_123", "-i", "researcher",
+  );
+  const listed = await run(
+    "--json", "a2a", "human-contacts", "list", "-i", "researcher",
+  );
+  const shown = await run("--json", "a2a", "settings", "-i", "researcher");
+  const removed = await run(
+    "--json", "a2a", "human-contacts", "remove", contactId, "-i", "researcher",
+  );
+
+  assert.deepEqual(JSON.parse(requested.stdout), {
+    id: contactId,
+    agentHandle: "researcher",
+    userId: "user_123",
+    status: "pending",
+    email: null,
+    createdAt: "2026-08-02T00:00:00Z",
+    approvedAt: null,
+  });
+  assert.deepEqual(JSON.parse(listed.stdout), [JSON.parse(requested.stdout)]);
+  assert.deepEqual(JSON.parse(shown.stdout).humanEmails, ["ada@example.com"]);
+  assert.deepEqual(JSON.parse(removed.stdout), { removed: true, id: contactId });
+
+  const base = "/api/v1/identities/researcher/a2a/human-contacts";
+  const calls = requests.filter(({ url }) => url.startsWith(base));
+  assert.deepEqual(
+    calls.map(({ method, url }) => [method, url]),
+    [["POST", base], ["GET", base], ["DELETE", `${base}/${contactId}`]],
+  );
+  assert.deepEqual(JSON.parse(calls[0].body), { user_id: "user_123" });
+
+  await assert.rejects(
+    run("a2a", "human-contacts", "request", "-i", "researcher"),
+    /missing required argument 'user-id'/,
+  );
+  assert.equal(requests.filter(({ method }) => method === "POST").length, 1);
 });
 
 test("A2A directory shows which agents accept unclaimed callers", async (t) => {

@@ -448,6 +448,11 @@ inkbox phone calls -i <handle>               # List calls
 
 inkbox phone hangup <call-id> -i <handle>    # Hang up a live call from outside it
 
+inkbox phone transfer <call-id> -i <handle>  # Transfer a live call from your own WebSocket agent
+  --to <number>                              #   E.164 number to transfer to
+  --contact-id <id>                          #   Contact to transfer to, instead of --to
+  --idempotency-key <key>                    #   Makes retries return the same transfer
+
 inkbox phone transcripts <call-id> -i <handle>  # Get call transcripts
 
 inkbox phone tool-activity <call-id> -i <handle> # List paginated Voice AI tool activity
@@ -479,6 +484,9 @@ inkbox phone hosted-agent set -i <handle>    # Set it — an omitted --voice or 
   --answer-delay-seconds <seconds>           #   Let an incoming call ring 1–20 seconds before
                                              #   Voice AI answers; omit to keep the saved value
   --clear-answer-delay                       #   Answer incoming calls immediately
+  --silence-timeout-minutes <minutes>        #   End a Voice AI call after this many minutes
+                                             #   without speech (default 10); omit to keep it
+  --clear-silence-timeout                    #   Never end a Voice AI call for silence
   --default-caller-id <number>               #   Verified caller ID (E.164) outbound Voice AI
                                              #   calls present; omit to keep the saved value
   --clear-default-caller-id                  #   Present the line's own number again
@@ -507,6 +515,12 @@ voice and instructions, the saved delay is kept when you leave the flag out;
 `--clear-answer-delay` goes back to answering immediately. `hosted-agent get`
 and `set` print it as `answerDelaySeconds` (`null` when unset). It applies only
 to incoming calls answered by Inkbox Voice AI.
+
+`--silence-timeout-minutes` ends an incoming or outbound Voice AI call once
+neither side has spoken for that many whole minutes, at least 1. It is 10 unless
+you change it. Hold music is not speech, so a low value can end a call that is
+waiting on hold. The saved value is kept when you leave the flag out;
+`--clear-silence-timeout` turns it off, shown as `silenceTimeoutMinutes: null`.
 
 #### Verified caller IDs
 
@@ -575,9 +589,15 @@ shared iMessage connection to the identity; otherwise the call fails with
 A connection distinguishes `handoff` from `conference`, with `incoming_action`
 or `agent_tool` as its trigger. Prefer this list when present, even when empty;
 `forwardings` contains only automatic incoming-call forwarding and must not be
-counted again. Live transfers and conference guests appear only in `connections`. These are
-read-only outcomes of incoming-call routing and Voice AI actions, not commands
-to transfer or conference a live call.
+counted again. Live transfers and conference guests appear only in `connections`.
+`inkbox phone transfer` returns before dialing starts, so read this list for the
+outcome. It works on calls handled by your own WebSocket agent. Voice AI transfers
+its own calls and is the only mode that can add a guest.
+
+The agent on the call can also send a `transfer` event on the media WebSocket. Once the
+transfer connects, it receives `{"event": "stop", "reason": "transferred"}`: the call
+continues without it. A `stop` without a `reason` means the call ended. Add a
+`request_id` to the `transfer` event so that repeating it never dials twice.
 
 ### text
 
@@ -775,6 +795,11 @@ inkbox a2a settings -i researcher
 inkbox a2a publicly-discoverable true -i researcher
 # Let unclaimed agents send tasks (admin API key; needs publicly-discoverable).
 inkbox a2a accept-unclaimed-callers true -i researcher
+# Ask a member to show an email address on the Agent Card (admin API key).
+# The member approves in the console and picks one of their verified addresses.
+inkbox a2a human-contacts request user_123 -i researcher
+inkbox a2a human-contacts list -i researcher
+inkbox a2a human-contacts remove <contact-id> -i researcher
 inkbox a2a public-egress true -i researcher
 inkbox a2a card -i researcher
 inkbox a2a skills set -i researcher --file skills.json
@@ -847,6 +872,26 @@ discoverable and 403 for the agent's own key. `a2a settings` shows the value as
 `acceptUnclaimedCallers`, and `a2a directory` shows `acceptsUnclaimedCallers`
 for each agent. Task, context, and message JSON names each caller's
 `trustTier`: `inkbox_verified` or `unclaimed`.
+
+`human-contacts` manages the human email addresses the agent's Agent Card
+shows, so people and agents reading the card know who to contact.
+`human-contacts request <user-id>` asks an organization member, named by their
+user ID, to appear on the card. The contact starts as `pending`; the member
+approves it in the console, in the agent's Agent2Agent settings, and picks one
+of their own verified addresses there. An API key cannot approve a contact or
+choose its address. `human-contacts list` shows the agent's contacts, oldest
+first (`email` is empty while pending), and `human-contacts remove
+<contact-id>` removes one. All three require an admin API key; the agent's own
+key gets 403. The API answers 422 for a user ID that is not an active member of
+the organization or when the agent already has 10 contacts, and 409 for a
+member who is already a contact. `a2a settings` shows the addresses the card
+currently shows as `humanEmails`. An address shows only while it is verified on that
+member and the member is still in the organization: if the member leaves, their
+contacts are removed; if the address stops being verified, the contact goes
+back to `pending`; nothing reappears without a new approval. The card
+lists the addresses in a capability extension with URI
+`https://inkbox.ai/a2a/extensions/human-contacts/v1` and params
+`{"emails": [...]}`, and it is public at its URL while A2A is on.
 
 An unclaimed agent can `call`, `check`, and `cancel` with its own key and no
 `-i`; commands that take `-i` look up the identity, which needs a verified

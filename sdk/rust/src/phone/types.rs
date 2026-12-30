@@ -738,6 +738,16 @@ pub struct PhoneCallConnection {
     pub failure_code: Option<String>,
 }
 
+/// Where to transfer a live call.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TransferDestination {
+    /// E.164 number to transfer to.
+    ToNumber(String),
+    /// UUID of the contact to transfer to.
+    ContactId(Uuid),
+}
+
 /// One attempt to forward a call, returned oldest-first on the call.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhoneCallForwarding {
@@ -777,14 +787,20 @@ pub struct HostedAgentVoiceCatalog {
     pub default_voice: String,
 }
 
+fn default_silence_timeout_minutes() -> Option<u32> {
+    Some(10)
+}
+
 /// Per-identity Inkbox Voice AI configuration.
 ///
 /// `voice` and `instructions` are nullable overrides. `model` is a deprecated
 /// compatibility field; `effective_model` is server-selected.
 /// `answer_delay_seconds` is how long an incoming call rings before Voice AI
-/// answers; `None` answers immediately. `default_caller_id` is the verified
-/// caller ID outbound Voice AI calls present unless the call names its own;
-/// `None` presents the line's own number.
+/// answers; `None` answers immediately. `silence_timeout_minutes` is how long a
+/// call may go without speech from either side before it ends; it is 10 unless
+/// changed, and `None` means it is turned off. `default_caller_id` is the
+/// verified caller ID outbound Voice AI calls present unless the call names its
+/// own; `None` presents the line's own number.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct HostedAgentConfig {
     pub agent_identity_id: Uuid,
@@ -800,6 +816,9 @@ pub struct HostedAgentConfig {
     pub authority_mode: HostedAgentAuthorityMode,
     #[serde(default)]
     pub answer_delay_seconds: Option<u32>,
+    // Null means turned off, so a missing key must read as the default.
+    #[serde(default = "default_silence_timeout_minutes")]
+    pub silence_timeout_minutes: Option<u32>,
     #[serde(default)]
     pub default_caller_id: Option<String>,
 }

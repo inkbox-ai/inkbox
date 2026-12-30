@@ -265,6 +265,7 @@ HOSTED_AGENT_CONFIG_DICT = {
     "instructions": "Always offer to text a summary after the call.",
     "authority_mode": "contact_scoped",
     "answer_delay_seconds": None,
+    "silence_timeout_minutes": 10,
     "default_caller_id": None,
 }
 

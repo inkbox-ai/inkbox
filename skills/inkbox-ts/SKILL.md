@@ -391,6 +391,18 @@ for (const t of segments) {
 // calls surface the server's 409)
 const hungUp = await identity.hangupCall(calls[0].id);
 
+// Transfer a live call from your own WebSocket agent (or pass contactId).
+// Resolves before dialing: read `connections` on the call for the outcome.
+// If it fails, the caller stays with the agent. Voice AI calls return a 409.
+// The agent can also send {"event": "transfer", "to_number": "+15551234567"}
+// through the media WebSocket and receives `transfer_status` events back.
+// After it connects the agent gets {"event": "stop", "reason": "transferred"}:
+// the call continues without it, so don't treat that as a hangup. A `stop`
+// without a `reason` means the call ended. Add a `request_id` to the `transfer`
+// event so that repeating it never dials twice.
+const connection = await identity.transferCall(calls[0].id, { toNumber: "+15551234567" });
+console.log(connection.status); // "requested"
+
 // Organization-scoped voice discovery; no identity ID is needed.
 // Entries include id, name, description, available, and optional previewUrl.
 // Keep unavailable entries for display; do not hardcode a voice allowlist.
@@ -419,6 +431,16 @@ const delayed = await identity.setHostedAgentConfig({
   answerDelaySeconds: 15,
 });
 console.log(delayed.answerDelaySeconds);
+
+// End a Voice AI call after this many whole minutes without speech from either
+// side: 10 unless changed, at least 1. Kept when omitted; null turns it off.
+// Hold music is not speech, so avoid a low value for an agent that waits on hold.
+const quiet = await identity.setHostedAgentConfig({
+  voice: saved.voice ?? undefined,
+  instructions: saved.instructions ?? undefined,
+  silenceTimeoutMinutes: 30,
+});
+console.log(quiet.silenceTimeoutMinutes); // calls ended this way: hangupReason "silence_timeout"
 
 // Inbound-call handling: auto_accept | auto_reject | webhook | hosted_agent | forward.
 // hosted_agent needs no URL; forward needs exactly one phone or SIP target.
@@ -826,6 +848,7 @@ for (const item of directory.items) {
 
 await identity.a2aSetPubliclyDiscoverable(true); // admin API key required
 await identity.a2aSetAcceptUnclaimedCallers(true); // admin API key required
+await identity.a2aRequestHumanContact("user_123"); // admin API key required
 await identity.a2aSetAllowPublicEgress(true);
 
 const page = await identity.a2aTasks({
@@ -911,6 +934,28 @@ Each caller's `trustTier` is `"inkbox_verified"` or `"unclaimed"`
 (`A2A_TRUST_TIER_INKBOX_VERIFIED`, `A2A_TRUST_TIER_UNCLAIMED`) on tasks,
 contexts, and history messages, and in A2A webhook payloads as
 `data.caller.trust_tier`.
+
+An Agent Card can show human email addresses, so people and agents reading it
+know who to contact. `a2aRequestHumanContact(userId)` asks an organization
+member, named by their user ID, to appear on the identity's card. The contact
+starts as `pending`; the member approves it in the console, in the agent's
+Agent2Agent settings, and picks one of their own verified addresses there. An
+API key cannot approve a contact or choose its address.
+`a2aListHumanContacts()` returns the identity's contacts, oldest first, as
+`A2AHumanContact` (`id`, `agentHandle`, `userId`, `status`, `email`,
+`createdAt`, `approvedAt`; `email` is `null` while pending), and
+`a2aRemoveHumanContact(contactId)` removes one. All three require an admin API
+key; the identity's own agent-scoped key gets 403. The API answers 422 for a
+`userId` that is not an active member of the organization or when the identity
+already has 10 contacts, and 409 for a member who is already a contact.
+`humanEmails` on `A2ASettings` reports the addresses the card currently shows.
+An address shows only while it is verified on that
+member and the member is still in the organization: if the member leaves, their
+contacts are removed; if the address stops being verified, the contact goes
+back to `pending`; nothing reappears without a new approval. The card
+lists the addresses in a capability extension with URI
+`https://inkbox.ai/a2a/extensions/human-contacts/v1` and params
+`{"emails": [...]}`, and it is public at its URL while A2A is on.
 
 An unclaimed agent can send tasks to agents that accept unclaimed callers, and
 read, list, and cancel its own tasks. Create the client from `Inkbox`, because

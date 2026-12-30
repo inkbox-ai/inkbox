@@ -954,9 +954,12 @@ class HostedAgentConfig:
     ``voice`` and ``instructions`` are nullable overrides. ``model`` is a
     deprecated compatibility field; ``effective_model`` is server-selected.
     ``answer_delay_seconds`` is how long an incoming call rings before Voice
-    AI answers; ``None`` answers immediately. ``default_caller_id`` is the
-    verified caller ID outbound Voice AI calls present unless the call names
-    its own; ``None`` presents the line's own number.
+    AI answers; ``None`` answers immediately. ``silence_timeout_minutes`` is
+    how long a call may go without speech from either side before it ends; it
+    is 10 unless changed, and ``None`` means it is turned off.
+    ``default_caller_id`` is the verified caller ID outbound Voice AI calls
+    present unless the call names its own; ``None`` presents the line's own
+    number.
     """
 
     agent_identity_id: UUID
@@ -968,6 +971,7 @@ class HostedAgentConfig:
     authority_mode: HostedAgentAuthorityMode = HostedAgentAuthorityMode.CONTACT_SCOPED
     answer_delay_seconds: int | None = None
     default_caller_id: str | None = None
+    silence_timeout_minutes: int | None = 10
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> HostedAgentConfig:
@@ -983,6 +987,8 @@ class HostedAgentConfig:
             ),
             answer_delay_seconds=d.get("answer_delay_seconds"),
             default_caller_id=d.get("default_caller_id"),
+            # Null means turned off, so a missing key must read as the default.
+            silence_timeout_minutes=d.get("silence_timeout_minutes", 10),
         )
 
 

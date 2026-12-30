@@ -60,9 +60,9 @@ use crate::phone::resources::texts::TextRecipients;
 use crate::phone::types::{
     CallOrigin, CallPlacementOptions, HostedAgentAuthorityMode, HostedAgentConfig,
     HostedAgentToolInvocationPage, HostedCallPlacementOptions, IncomingCallAction,
-    IncomingCallActionConfig, PhoneCall, PhoneCallWithRateLimit, PhoneIdentityContactRule,
-    PhoneRuleAction, PhoneRuleMatchType, PhoneTranscript, TextConversationSummary,
-    TextConversationUpdateResult, TextMessage,
+    IncomingCallActionConfig, PhoneCall, PhoneCallConnection, PhoneCallWithRateLimit,
+    PhoneIdentityContactRule, PhoneRuleAction, PhoneRuleMatchType, PhoneTranscript,
+    TextConversationSummary, TextConversationUpdateResult, TextMessage, TransferDestination,
 };
 use crate::signing_keys::{SigningKey, SigningKeyStatus};
 use crate::tunnels::types::TunnelSummary;
@@ -1139,8 +1139,8 @@ impl AgentIdentity {
     /// Set this identity's Inkbox Voice AI config.
     ///
     /// Voice and instructions left `None` reset to their defaults; the saved
-    /// answer delay and default caller ID are kept. The model argument
-    /// remains accepted for compatibility but is ignored.
+    /// answer delay, silence timeout and default caller ID are kept. The model
+    /// argument remains accepted for compatibility but is ignored.
     pub fn set_hosted_agent_config(
         &self,
         voice: Option<&str>,
@@ -1155,14 +1155,14 @@ impl AgentIdentity {
         )
     }
 
-    /// Set this identity's Inkbox Voice AI config, including the answer delay
-    /// and the default caller ID.
+    /// Set this identity's Inkbox Voice AI config, including the answer delay,
+    /// the silence timeout and the default caller ID.
     ///
     /// `options.agent_identity_id` is overwritten with this identity. Voice and
     /// instructions are replaced; see
     /// [`HostedAgentConfigSetOptions`](crate::phone::HostedAgentConfigSetOptions)
-    /// for how `answer_delay_seconds` and `default_caller_id` each keep, set,
-    /// or clear the saved value.
+    /// for how `answer_delay_seconds`, `silence_timeout_minutes` and
+    /// `default_caller_id` each keep, set, or clear the saved value.
     pub fn set_hosted_agent_config_with_options(
         &self,
         mut options: crate::phone::HostedAgentConfigSetOptions,
@@ -1187,6 +1187,20 @@ impl AgentIdentity {
     /// Hang up one of this identity's live calls, from outside the call.
     pub fn hangup_call(&self, call_id: &str) -> Result<PhoneCall> {
         self.inkbox.calls().hangup(call_id)
+    }
+
+    /// Transfer one of this identity's live calls from your own WebSocket agent.
+    ///
+    /// Returns before dialing starts: read `connections` on the call for the outcome.
+    pub fn transfer_call(
+        &self,
+        call_id: &str,
+        destination: &TransferDestination,
+        idempotency_key: Option<&str>,
+    ) -> Result<PhoneCallConnection> {
+        self.inkbox
+            .calls()
+            .transfer(call_id, destination, idempotency_key)
     }
 
     /// Get this identity's inbound-call handling config.
