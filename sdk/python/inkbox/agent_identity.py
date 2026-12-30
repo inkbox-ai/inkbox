@@ -95,6 +95,7 @@ from inkbox.phone.types import (
     PhoneRuleMatchType,
     PhoneTranscript,
     TextConversationSummary,
+    OnScreener,
     OnVoicemail,
     VoicemailDetection,
     TextConversationUpdateResult,
@@ -1033,6 +1034,7 @@ class AgentIdentity:
         voicemail_detection: VoicemailDetection | str | None = None,
         on_voicemail: OnVoicemail | str | None = None,
         voicemail_message: str | None = None,
+        on_screener: OnScreener | str | None = None,
         outbound_greeting_wait_seconds: float | None = None,
         reason: str | None = None,
         caller_id: str | None = None,
@@ -1064,6 +1066,10 @@ class AgentIdentity:
                 otherwise).
             voicemail_message: What Voice AI says on the voicemail (max
                 1000 characters); requires ``on_voicemail=leave_message``.
+            on_screener: What to do when a call screener answers. See
+                :class:`OnScreener`. Omit for ``answer``. ``hang_up``
+                requires ``on_voicemail=hang_up``; any value requires
+                ``mode=hosted_agent``.
             outbound_greeting_wait_seconds: Seconds to wait for an outbound
                 recipient before opening (0–60). Omit for 1.5 seconds; zero
                 requests an immediate opening. Only valid with hosted-agent mode.
@@ -1105,6 +1111,8 @@ class AgentIdentity:
                 call_options["on_voicemail"] = on_voicemail
             if voicemail_message is not None:
                 call_options["voicemail_message"] = voicemail_message
+            if on_screener is not None:
+                call_options["on_screener"] = on_screener
             if outbound_greeting_wait_seconds is not None:
                 call_options["outbound_greeting_wait_seconds"] = outbound_greeting_wait_seconds
             if caller_id is not None:
@@ -1127,6 +1135,8 @@ class AgentIdentity:
             call_options["on_voicemail"] = on_voicemail
         if voicemail_message is not None:
             call_options["voicemail_message"] = voicemail_message
+        if on_screener is not None:
+            call_options["on_screener"] = on_screener
         if outbound_greeting_wait_seconds is not None:
             call_options["outbound_greeting_wait_seconds"] = outbound_greeting_wait_seconds
         if caller_id is not None:

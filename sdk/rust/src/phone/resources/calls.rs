@@ -342,6 +342,9 @@ impl CallsResource {
         if let Some(message) = &options.voicemail_message {
             body.insert("voicemail_message".into(), message.as_str().into());
         }
+        if let Some(on_screener) = options.on_screener {
+            body.insert("on_screener".into(), on_screener.as_str().into());
+        }
         if let Some(n) = from_number {
             body.insert("from_number".into(), n.into());
         }
@@ -379,6 +382,7 @@ impl CallsResource {
                 voicemail_detection: None,
                 on_voicemail: None,
                 voicemail_message: None,
+                on_screener: None,
                 caller_id: None,
             },
         )
@@ -394,7 +398,7 @@ mod tests {
     use crate::error::{ApiErrorDetail, InkboxError};
     use crate::phone::types::{
         CallOrigin, CallPlacementOptions, HostedAgentAuthorityMode, HostedCallPlacementOptions,
-        OnVoicemail, TransferDestination, VoicemailDetection,
+        OnScreener, OnVoicemail, TransferDestination, VoicemailDetection,
     };
 
     /// Client whose phone transport points at the mock server (phone resources
@@ -1217,6 +1221,7 @@ mod tests {
                     voicemail_detection: Some(VoicemailDetection::Disabled),
                     on_voicemail: None,
                     voicemail_message: None,
+                    on_screener: None,
                     caller_id: None,
                 },
             )
@@ -1262,6 +1267,7 @@ mod tests {
                     voicemail_detection: None,
                     on_voicemail: Some(OnVoicemail::LeaveMessage),
                     voicemail_message: Some("Please call us back.".to_string()),
+                    on_screener: None,
                     caller_id: None,
                 },
             )
@@ -1269,6 +1275,49 @@ mod tests {
 
         mock.assert();
         assert_eq!(placed.call.on_voicemail, OnVoicemail::LeaveMessage);
+    }
+
+    #[test]
+    fn place_hosted_with_options_sends_on_screener() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/phone/place-call")
+                .json_body(json!({
+                    "to_number": "+15550002222",
+                    "origination": "dedicated_number",
+                    "mode": "hosted_agent",
+                    "reason": "Confirm the appointment",
+                    "on_voicemail": "hang_up",
+                    "on_screener": "hang_up",
+                    "from_number": "+15550001111"
+                }));
+            then.status(200).json_body({
+                let mut v = placed_json("dedicated_number", json!("+15550001111"));
+                v["mode"] = json!("hosted_agent");
+                v["on_screener"] = json!("hang_up");
+                v
+            });
+        });
+
+        let placed = client(&server)
+            .calls()
+            .place_hosted_with_options(
+                "+15550002222",
+                CallOrigin::DedicatedNumber,
+                Some("+15550001111"),
+                None,
+                "Confirm the appointment",
+                &HostedCallPlacementOptions {
+                    on_voicemail: Some(OnVoicemail::HangUp),
+                    on_screener: Some(OnScreener::HangUp),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+
+        mock.assert();
+        assert_eq!(placed.call.on_screener, OnScreener::HangUp);
     }
 
     #[test]

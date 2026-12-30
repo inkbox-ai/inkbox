@@ -5,7 +5,7 @@
 //! string enums whose `#[serde(rename = ...)]` values match the Python
 //! `Literal[...]` unions in `inkbox/webhooks.py` exactly.
 
-use crate::phone::types::{HostedAgentAuthorityMode, OnVoicemail, VoicemailDetection};
+use crate::phone::types::{HostedAgentAuthorityMode, OnScreener, OnVoicemail, VoicemailDetection};
 use serde::{Deserialize, Serialize};
 
 pub type CompanionMailWebhookPayload = crate::companion::WithCompanion<MailWebhookPayload>;
@@ -937,6 +937,13 @@ pub struct WebhookPhoneCall {
         deserialize_with = "crate::phone::types::deserialize_on_voicemail_lenient"
     )]
     pub on_voicemail: OnVoicemail,
+    /// The call's setting for when a call screener answers. Absent on older
+    /// replays; missing, null, or unknown values fall back to `Answer`.
+    #[serde(
+        default,
+        deserialize_with = "crate::phone::types::deserialize_on_screener_lenient"
+    )]
+    pub on_screener: OnScreener,
     /// Chronological forwarding attempts; absent on older webhook replays.
     #[serde(default)]
     pub forwardings: Vec<crate::phone::PhoneCallForwarding>,
@@ -1876,6 +1883,33 @@ mod tests {
     }
 
     #[test]
+    fn call_ended_on_screener_reads_fixture_and_tolerates_unknown() {
+        let mut payload: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/webhook_payloads/call_ended_hosted.json"
+        ))
+        .unwrap();
+        let parsed: CallEndedWebhookPayload = serde_json::from_value(payload.clone()).unwrap();
+        assert_eq!(parsed.data.call.on_screener, OnScreener::Answer);
+
+        payload["data"]["call"]["on_screener"] = serde_json::json!("hang_up");
+        let parsed: CallEndedWebhookPayload = serde_json::from_value(payload.clone()).unwrap();
+        assert_eq!(parsed.data.call.on_screener, OnScreener::HangUp);
+
+        // A value this SDK doesn't know must not fail the whole payload.
+        payload["data"]["call"]["on_screener"] = serde_json::json!("something_new");
+        let parsed: CallEndedWebhookPayload = serde_json::from_value(payload.clone()).unwrap();
+        assert_eq!(parsed.data.call.on_screener, OnScreener::Answer);
+
+        // Older replays omit the field.
+        payload["data"]["call"]
+            .as_object_mut()
+            .unwrap()
+            .remove("on_screener");
+        let parsed: CallEndedWebhookPayload = serde_json::from_value(payload).unwrap();
+        assert_eq!(parsed.data.call.on_screener, OnScreener::Answer);
+    }
+
+    #[test]
     fn call_ended_hosted_carries_mode_reason_outcome_and_actions() {
         let raw = r#"{
             "id": "evt_hosted",
@@ -1894,6 +1928,7 @@ mod tests {
                     "hosted_agent_authority_mode": "yolo",
                     "voicemail_detection": "enabled",
                     "on_voicemail": "leave_message",
+                    "on_screener": "answer",
                     "reason": "Book a cleaning next week"
                 },
                 "contacts": [],
@@ -1926,6 +1961,7 @@ mod tests {
             VoicemailDetection::Enabled
         );
         assert_eq!(payload.data.call.on_voicemail, OnVoicemail::LeaveMessage);
+        assert_eq!(payload.data.call.on_screener, OnScreener::Answer);
         assert_eq!(payload.data.outcome.as_deref(), Some("completed"));
         let actions = &payload.data.post_call_action_items;
         assert_eq!(actions.len(), 2);

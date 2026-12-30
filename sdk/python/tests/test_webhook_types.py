@@ -23,6 +23,7 @@ from inkbox import (
     IMessageReactionTypeWire,
     IMessageWebhookReaction,
     MailWebhookPayload,
+    OnScreenerWire,
     OnVoicemailWire,
     PhoneIncomingCallWebhookPayload,
     TextWebhookPayload,
@@ -63,6 +64,10 @@ def test_hosted_call_wire_types_are_exported_from_package_root():
         "leave_message",
         "hang_up",
         "ignore",
+    }
+    assert set(get_args(OnScreenerWire)) == {
+        "answer",
+        "hang_up",
     }
 
 
@@ -533,6 +538,7 @@ def test_call_ended_hosted_mode_and_reason_ride_the_call_block():
     # leave_message calls keep reading as "enabled" on the legacy field.
     assert call["voicemail_detection"] == "enabled"
     assert call["on_voicemail"] == "leave_message"
+    assert call["on_screener"] == "answer"
     assert call["reason"].startswith("Call the dental office")
     assert "mode" not in payload["data"]
     assert "reason" not in payload["data"]

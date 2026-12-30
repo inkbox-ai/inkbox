@@ -166,8 +166,10 @@ class OnVoicemail(StrEnum):
     ``leave_message`` waits for the beep, lets Voice AI leave a message,
     then ends the call (``hangup_reason=voicemail``); hosted-agent calls
     default to it. ``hang_up`` ends the call as soon as a voicemail beep is
-    detected; client WebSocket calls default to it. ``ignore`` skips
-    detection and treats whatever answers as a person.
+    detected; on a Voice AI call it also ends the call once a recognized
+    voicemail greeting finishes. Client WebSocket calls default to it. See
+    :class:`OnScreener` for call screeners. ``ignore`` skips detection and
+    treats whatever answers as a person.
     """
 
     LEAVE_MESSAGE = "leave_message"
@@ -189,6 +191,41 @@ class OnVoicemail(StrEnum):
             return cls(value) if value else cls.HANG_UP
         except ValueError:
             return cls.HANG_UP
+
+
+class OnScreener(StrEnum):
+    """What an outbound Voice AI call does when a call screener answers.
+
+    A call screener is an automated service that answers for the person and
+    asks who is calling, or asks the caller to press a key, before
+    connecting. A business phone menu is not a screener. ``answer`` (the
+    default) has Voice AI try to get through: the agent gives its name and
+    reason, or presses the requested key, and waits to be connected.
+    ``hang_up`` has the agent stop speaking once it recognizes a screener;
+    the call ends at the screener's next pause with
+    ``hangup_reason=voicemail``. ``hang_up`` requires
+    ``on_voicemail=hang_up``. The setting takes effect only on an outbound
+    Voice AI call to a single recipient whose ``on_voicemail`` is
+    ``hang_up``; otherwise it has no effect.
+    """
+
+    ANSWER = "answer"
+    HANG_UP = "hang_up"
+
+    @classmethod
+    def _parse(cls, value: Any) -> OnScreener:
+        """Coerce a wire value, falling back to ``answer``.
+
+        Args:
+            value: Raw ``on_screener`` wire value, possibly missing/null.
+
+        Returns:
+            The matching member, or ``ANSWER`` for null/unknown values.
+        """
+        try:
+            return cls(value) if value else cls.ANSWER
+        except ValueError:
+            return cls.ANSWER
 
 
 class HostedAgentAuthorityMode(StrEnum):
@@ -478,6 +515,9 @@ class PhoneCall:
     # number; None when it presented the line's number. Keyword-only, so
     # positional construction of this class and its subclasses is unchanged.
     caller_id: str | None = field(default=None, kw_only=True)
+    # What the call does when a call screener answers. Missing/null/unknown
+    # values fall back to answer. Keyword-only, like ``caller_id``.
+    on_screener: OnScreener = field(default=OnScreener.ANSWER, kw_only=True)
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> PhoneCall:
@@ -522,6 +562,7 @@ class PhoneCall:
             if d.get("connections") is not None
             else None,
             caller_id=d.get("caller_id"),
+            on_screener=OnScreener._parse(d.get("on_screener")),
         )
 
 

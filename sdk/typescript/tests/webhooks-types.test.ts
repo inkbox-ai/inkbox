@@ -618,6 +618,7 @@ describe("CallEndedWebhookPayload", () => {
     // leave_message calls keep reading as "enabled" on the legacy field.
     expect(call.voicemail_detection).toBe("enabled");
     expect(call.on_voicemail).toBe("leave_message");
+    expect(call.on_screener).toBe("answer");
     expect(call.reason?.startsWith("Call the dental office")).toBe(true);
     expect("mode" in payload.data).toBe(false);
     expect("reason" in payload.data).toBe(false);

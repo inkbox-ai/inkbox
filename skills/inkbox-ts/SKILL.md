@@ -343,8 +343,13 @@ const hosted = await identity.placeCall({
   // Optional: onVoicemail (OnVoicemail.LEAVE_MESSAGE | HANG_UP | IGNORE;
   // hosted calls default to leave_message) and voicemailMessage (what Voice
   // AI says; requires leave_message). VoicemailDetection is deprecated.
+  // Optional: onScreener (OnScreener.ANSWER | HANG_UP; default answer):
+  // what to do when a call screener answers (asks who is calling, or to
+  // press a key, before connecting). HANG_UP ends the call at the
+  // screener's next pause with hangupReason "voicemail"; it requires
+  // onVoicemail=HANG_UP and applies only when onVoicemail is HANG_UP.
 });
-console.log(hosted.mode, hosted.reason, hosted.onVoicemail);
+console.log(hosted.mode, hosted.reason, hosted.onVoicemail, hosted.onScreener);
 // where Voice AI isn't available (or is at capacity), the server's
 // 503 (hosted_agent_unavailable / hosted_agent_at_capacity) surfaces verbatim.
 

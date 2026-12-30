@@ -133,9 +133,11 @@ export enum VoicemailDetection {
  *
  * `leave_message` waits for the beep, lets Voice AI leave a message, then
  * ends the call (`hangup_reason=voicemail`); hosted-agent calls default to
- * it. `hang_up` ends the call as soon as a voicemail beep is detected;
- * client WebSocket calls default to it. `ignore` skips detection and treats
- * whatever answers as a person.
+ * it. `hang_up` ends the call as soon as a voicemail beep is detected; on a
+ * Voice AI call it also ends the call once a recognized voicemail greeting
+ * finishes. Client WebSocket calls default to it. See {@link OnScreener} for
+ * call screeners. `ignore` skips detection and treats whatever answers as a
+ * person.
  */
 export enum OnVoicemail {
   LEAVE_MESSAGE = "leave_message",
@@ -148,6 +150,32 @@ function parseOnVoicemail(value: string | null | undefined): OnVoicemail {
   return (Object.values(OnVoicemail) as string[]).includes(value ?? "")
     ? (value as OnVoicemail)
     : OnVoicemail.HANG_UP;
+}
+
+/**
+ * What an outbound Voice AI call does when a call screener answers.
+ *
+ * A call screener is an automated service that answers for the person and
+ * asks who is calling, or asks the caller to press a key, before
+ * connecting. A business phone menu is not a screener. `answer` (the
+ * default) has Voice AI try to get through: the agent gives its name and
+ * reason, or presses the requested key, and waits to be connected. `hang_up`
+ * has the agent stop speaking once it recognizes a screener; the call ends at
+ * the screener's next pause with `hangup_reason=voicemail`. `hang_up`
+ * requires `on_voicemail=hang_up`. The setting takes effect only on an
+ * outbound Voice AI call to a single recipient whose `on_voicemail` is
+ * `hang_up`; otherwise it has no effect.
+ */
+export enum OnScreener {
+  ANSWER = "answer",
+  HANG_UP = "hang_up",
+}
+
+/** Coerce a wire `on_screener` value; null/unknown fall back to `answer`. */
+function parseOnScreener(value: string | null | undefined): OnScreener {
+  return (Object.values(OnScreener) as string[]).includes(value ?? "")
+    ? (value as OnScreener)
+    : OnScreener.ANSWER;
 }
 
 /** How broadly a hosted voice agent may act. */
@@ -579,6 +607,11 @@ export interface PhoneCall {
    */
   onVoicemail: OnVoicemail;
   /**
+   * What the call does when a call screener answers. Missing or unknown
+   * values parse as `answer`.
+   */
+  onScreener: OnScreener;
+  /**
    * Open action items Inkbox Voice AI recorded, `seq`-ascending.
    * Empty for client_websocket calls and Voice AI calls with no open items.
    */
@@ -988,6 +1021,8 @@ export interface RawPhoneCall {
   voicemail_detection?: VoicemailDetection | string | null;
   // Optional/nullable for compatibility; parser defaults to hang_up.
   on_voicemail?: OnVoicemail | string | null;
+  // Optional/nullable for compatibility; parser defaults to answer.
+  on_screener?: OnScreener | string | null;
   // Absent/empty for client_websocket calls and Voice AI calls with no open items.
   post_call_action_items?: RawPostCallActionItem[];
   forwardings?: RawPhoneCallForwarding[];
@@ -1350,6 +1385,7 @@ export function parsePhoneCall(r: RawPhoneCall): PhoneCall {
       (r.voicemail_detection as VoicemailDetection | null | undefined)
       ?? VoicemailDetection.ENABLED,
     onVoicemail: parseOnVoicemail(r.on_voicemail),
+    onScreener: parseOnScreener(r.on_screener),
     postCallActionItems: (r.post_call_action_items ?? []).map(parsePostCallActionItem),
     forwardings: (r.forwardings ?? []).map(parsePhoneCallForwarding),
     connections: r.connections?.map(parsePhoneCallConnection),

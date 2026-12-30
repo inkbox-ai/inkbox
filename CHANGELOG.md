@@ -1,5 +1,24 @@
 # Changelog
 
+## 0.7.69 (unreleased)
+
+### Added
+
+- A new per-call setting `on_screener` decides what an outbound Voice AI call does when a call screener answers: an automated service that answers for the person and asks who is calling, or asks the caller to press a key, before connecting. A business phone menu is not a call screener. `answer` (the default) has the agent try to get through, giving its name and reason or pressing the requested key, and wait to be connected. `hang_up` has the agent stop speaking once it recognizes a screener; the call ends at the screener's next pause with hangup reason `voicemail`. `hang_up` requires `on_voicemail="hang_up"`. The setting takes effect only on an outbound call to a single recipient whose `on_voicemail` is `hang_up`; otherwise it has no effect.
+- Python: `OnScreener` and `on_screener=` on `identity.place_call(...)` and `inkbox.calls.place(...)`. `PhoneCall.on_screener` reports the setting. Webhook types: `OnScreenerWire` and `on_screener` on the `call.ended` call.
+- TypeScript: `OnScreener` and `onScreener` on `identity.placeCall(...)` and `inkbox.calls.place(...)`. `PhoneCall.onScreener` reports the setting. Webhook types: `OnScreenerWire` and `on_screener` on the `call.ended` call.
+- Rust: `phone::OnScreener` and `on_screener` in `HostedCallPlacementOptions`, used by `place_hosted_with_options` and `place_hosted_call_with_options`. `PhoneCall::on_screener` and the webhook call's `on_screener` report the setting.
+- CLI: `inkbox phone call --hosted --on-voicemail hang_up --on-screener <answer|hang_up>`. `phone call` shows `onScreener` next to `onVoicemail`.
+
+### Compatibility
+
+- Leaving `on_screener` out behaves exactly like `answer`, which is how calls behaved before. It is left out of the request when unset.
+- The server answers `422` when `on_screener` is set on a call that is not a Voice AI call, or when it is `hang_up` and `on_voicemail` is not `hang_up`. The CLI checks both before sending.
+- A response without `on_screener`, or with a value this SDK does not know, reads as `answer`. No new hangup reason is added: a call that hangs up on a screener ends with `voicemail`, so read the transcript to tell a screener from a voicemail greeting.
+- Python's new field has a default and `PhoneCall.on_screener` is keyword-only, so existing constructors, including positional `PhoneCallWithRateLimit(...)` calls, bind as before.
+- TypeScript code that builds `PhoneCall` object literals must add `onScreener`.
+- Rust: `PhoneCall` and the webhook call add a public `on_screener` field, and `HostedCallPlacementOptions` adds one optional field. JSON deserialization stays backward-compatible, but struct literals that list every field must now include it; literals that end with `..Default::default()` are unchanged.
+
 ## 0.7.67 (unreleased)
 
 ### Added

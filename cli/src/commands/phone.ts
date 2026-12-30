@@ -6,6 +6,7 @@ import {
   HostedAgentAuthorityMode,
   IncomingCallAction,
   ForwardingTargetType,
+  OnScreener,
   OnVoicemail,
   VoicemailDetection,
 } from "@inkbox/sdk";
@@ -25,6 +26,7 @@ interface PlaceCallCommandOptions {
   voicemailDetection?: boolean;
   onVoicemail?: string;
   voicemailMessage?: string;
+  onScreener?: string;
   outboundGreetingWaitSeconds?: string;
   callerId?: string;
 }
@@ -39,6 +41,7 @@ interface PlaceCallOptions {
   voicemailDetection?: VoicemailDetection;
   onVoicemail?: OnVoicemail;
   voicemailMessage?: string;
+  onScreener?: OnScreener;
   outboundGreetingWaitSeconds?: number;
   callerId?: string;
 }
@@ -95,6 +98,23 @@ export function buildPlaceCallOptions(
   if (cmdOpts.voicemailMessage !== undefined && cmdOpts.voicemailDetection === false) {
     return { error: "--voicemail-message conflicts with --no-voicemail-detection." };
   }
+  if (
+    cmdOpts.onScreener !== undefined
+    && !Object.values(OnScreener).includes(cmdOpts.onScreener as OnScreener)
+  ) {
+    return { error: "--on-screener must be answer or hang_up." };
+  }
+  if (cmdOpts.onScreener !== undefined && !cmdOpts.hosted) {
+    return { error: "--on-screener requires --hosted." };
+  }
+  // Hanging up on a screener is part of hanging up on voicemail; the server
+  // rejects it under any other voicemail handling.
+  if (
+    cmdOpts.onScreener === OnScreener.HANG_UP
+    && cmdOpts.onVoicemail !== OnVoicemail.HANG_UP
+  ) {
+    return { error: "--on-screener hang_up requires --on-voicemail hang_up." };
+  }
 
   if (cmdOpts.outboundGreetingWaitSeconds !== undefined && !cmdOpts.hosted) {
     return { error: "--outbound-greeting-wait-seconds requires --hosted." };
@@ -134,6 +154,9 @@ export function buildPlaceCallOptions(
   }
   if (cmdOpts.voicemailMessage !== undefined) {
     callOptions.voicemailMessage = cmdOpts.voicemailMessage;
+  }
+  if (cmdOpts.onScreener !== undefined) {
+    callOptions.onScreener = cmdOpts.onScreener as OnScreener;
   }
   // Left off entirely when the flag is not given, so the call presents the
   // line's own number (or, with --hosted, the saved default caller ID).
@@ -341,6 +364,12 @@ export function registerPhoneCommands(program: Command): void {
       "What Voice AI says on the voicemail (requires --on-voicemail leave_message)",
     )
     .option(
+      "--on-screener <action>",
+      "What to do when a call screener answers (asks who is calling or to press a key "
+        + "before connecting): answer (default) or hang_up; --hosted only, and hang_up "
+        + "requires --on-voicemail hang_up",
+    )
+    .option(
       "--no-voicemail-detection",
       "Deprecated; use --on-voicemail ignore. Keep the call connected when voicemail is detected",
     )
@@ -377,6 +406,7 @@ export function registerPhoneCommands(program: Command): void {
             authorityMode: call.hostedAgentAuthorityMode,
             voicemailDetection: call.voicemailDetection,
             onVoicemail: call.onVoicemail,
+            onScreener: call.onScreener,
             callerId: call.callerId,
             callsRemaining: call.rateLimit.callsRemaining,
           },

@@ -260,6 +260,16 @@ let scoped_call = identity.place_hosted_call_with_authority(
 `voicemail_message` sets what Voice AI says and requires `LeaveMessage`. Both
 are omitted from the request when `None`. `VoicemailDetection` is deprecated.
 
+`on_screener` decides what a Voice AI call does when a call screener (an
+automated service that asks who is calling, or asks the caller to press a key,
+before connecting) answers. A business phone menu is not a screener. `Answer`
+(the default) has the agent give its name and reason, or press the key, and
+wait to be connected. `HangUp` stops the agent once it recognizes a screener
+and ends the call at the screener's next pause, with `hangup_reason`
+`"voicemail"`. `HangUp` requires `on_voicemail: Some(OnVoicemail::HangUp)`, and
+the setting only applies to an outbound call to a single recipient with
+`on_voicemail` `HangUp`. It is omitted from the request when `None`.
+
 ```rust
 use inkbox::phone::{CallOrigin, HostedCallPlacementOptions, OnVoicemail};
 
@@ -275,6 +285,20 @@ let call = identity.place_hosted_call_with_options(
     },
 )?;
 println!("{}", call.call.on_voicemail.as_str());
+
+use inkbox::phone::OnScreener;
+
+let screened = identity.place_hosted_call_with_options(
+    "+15551234567",
+    CallOrigin::DedicatedNumber,
+    "Confirm tomorrow's appointment.",
+    &HostedCallPlacementOptions {
+        on_voicemail: Some(OnVoicemail::HangUp),
+        on_screener: Some(OnScreener::HangUp),
+        ..Default::default()
+    },
+)?;
+println!("{}", screened.call.on_screener.as_str());
 ```
 
 ### Discover Voice AI voices

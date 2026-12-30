@@ -32,6 +32,7 @@ Optional fields, only when the user asks:
 - `outbound_greeting_wait_seconds`: 0–60. Leave it out to keep the default wait.
 - `on_voicemail`: `leave_message` (default), `hang_up`, or `ignore`.
 - `voicemail_message`: what to say if voicemail answers, with `leave_message` only.
+- `on_screener`: `answer` (default) or `hang_up`, for when a call screener answers (an automated service that asks who is calling, or asks the caller to press a key, before connecting). `hang_up` ends the call at the screener's next pause and requires `on_voicemail` `hang_up`; the call reports hang-up reason `voicemail`. It has no effect unless `on_voicemail` is `hang_up`.
 
 If the call fails to start, report the error message. Do not place the same call again without the user's go-ahead.
 

@@ -19,6 +19,7 @@ from inkbox.phone.types import (
     PhoneCallConnection,
     PhoneCallWithRateLimit,
     PhoneTranscript,
+    OnScreener,
     OnVoicemail,
     VoicemailDetection,
 )
@@ -191,6 +192,7 @@ class CallsResource:
         voicemail_detection: VoicemailDetection | str | None = None,
         on_voicemail: OnVoicemail | str | None = None,
         voicemail_message: str | None = None,
+        on_screener: OnScreener | str | None = None,
         outbound_greeting_wait_seconds: float | None = None,
         reason: str | None = None,
         caller_id: str | None = None,
@@ -234,6 +236,14 @@ class CallsResource:
                 1000 characters). Valid only with
                 ``on_voicemail=leave_message`` (server 422 otherwise). When
                 omitted the agent composes a short message from ``reason``.
+            on_screener: What to do when a call screener answers (an
+                automated service that asks who is calling, or asks the
+                caller to press a key, before connecting). See
+                :class:`OnScreener`. Omit for ``answer``. ``hang_up`` ends
+                the call at the screener's next pause with
+                ``hangup_reason=voicemail`` and requires
+                ``on_voicemail=hang_up``; any value requires
+                ``mode=hosted_agent`` (server 422 otherwise).
             outbound_greeting_wait_seconds: Seconds to wait for an outbound
                 recipient before opening (0–60). Omit for 1.5 seconds; zero
                 requests an immediate opening. Only valid with hosted-agent mode.
@@ -283,6 +293,12 @@ class CallsResource:
             )
         if voicemail_message is not None:
             body["voicemail_message"] = voicemail_message
+        if on_screener is not None:
+            body["on_screener"] = (
+                on_screener.value
+                if isinstance(on_screener, OnScreener)
+                else on_screener
+            )
         if from_number is not None:
             body["from_number"] = from_number
         if agent_identity_id is not None:

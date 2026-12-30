@@ -9,6 +9,7 @@ import {
   parsePhoneTranscript,
   parseIncomingCallActionConfig,
   CallOrigin,
+  OnScreener,
   OnVoicemail,
   VoicemailDetection,
   IncomingCallAction,
@@ -107,6 +108,7 @@ describe("parsePhoneCall", () => {
     expect(c.origin).toBe(CallOrigin.DEDICATED_NUMBER);
     expect(c.voicemailDetection).toBe(VoicemailDetection.ENABLED);
     expect(c.onVoicemail).toBe(OnVoicemail.HANG_UP);
+    expect(c.onScreener).toBe(OnScreener.ANSWER);
     expect(c.forwardings).toEqual([]);
   });
 
@@ -172,6 +174,28 @@ describe("parsePhoneCall", () => {
     expect(
       parsePhoneCall({ ...RAW_PHONE_CALL, on_voicemail: "something_new" }).onVoicemail,
     ).toBe(OnVoicemail.HANG_UP);
+  });
+
+  it("defaults on_screener to answer and tolerates unknown values", () => {
+    const { on_screener: _ignored, ...legacyPayload } = RAW_PHONE_CALL;
+    void _ignored;
+    // Missing (pre-feature responses) and null both fall back to answer.
+    expect(parsePhoneCall(legacyPayload).onScreener).toBe(OnScreener.ANSWER);
+    expect(parsePhoneCall({ ...RAW_PHONE_CALL, on_screener: null }).onScreener).toBe(
+      OnScreener.ANSWER,
+    );
+    for (const [wire, member] of [
+      ["answer", OnScreener.ANSWER],
+      ["hang_up", OnScreener.HANG_UP],
+    ] as const) {
+      expect(parsePhoneCall({ ...RAW_PHONE_CALL, on_screener: wire }).onScreener).toBe(
+        member,
+      );
+    }
+    // A value this SDK doesn't know must not throw.
+    expect(
+      parsePhoneCall({ ...RAW_PHONE_CALL, on_screener: "something_new" }).onScreener,
+    ).toBe(OnScreener.ANSWER);
   });
 
   it("handles null timestamps", () => {
