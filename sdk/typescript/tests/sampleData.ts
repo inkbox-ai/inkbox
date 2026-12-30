@@ -177,6 +177,7 @@ export const RAW_HOSTED_AGENT_CONFIG = {
   instructions: "Always offer to text a summary after the call.",
   authority_mode: "contact_scoped",
   answer_delay_seconds: null,
+  silence_timeout_minutes: 10,
   default_caller_id: null,
 };
 

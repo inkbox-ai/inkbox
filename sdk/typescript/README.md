@@ -670,6 +670,15 @@ await identity.setHostedAgentConfig({
   answerDelaySeconds: 15,
 });
 
+// End a Voice AI call after 30 minutes without speech from either side. It is 10
+// unless changed and kept when omitted; pass silenceTimeoutMinutes: null to turn
+// it off. Hold music is not speech, so a low value can end a call on hold.
+await identity.setHostedAgentConfig({
+  voice: saved.voice ?? undefined,
+  instructions: saved.instructions ?? undefined,
+  silenceTimeoutMinutes: 30,
+});
+
 // List calls (paginated)
 const calls = await identity.listCalls({ limit: 10, offset: 0 });
 for (const c of calls) {
@@ -1618,8 +1627,21 @@ when they later end. Prefer `connections` when present, including an empty list.
 Only use `forwardings` as a fallback for older responses that omit `connections`;
 `forwardings` contains only automatic incoming-call forwarding, while `connections`
 also includes live transfers and conference guests. Do not count overlapping
-attempts twice. Transfers and conferences are Voice AI
-actions, not SDK call-control methods. Call items in contact correspondence also
+attempts twice.
+
+To transfer a live call handled by your own WebSocket agent, use
+`identity.transferCall(callId, { toNumber: "+14155550123" })`
+or have the agent send `{"event": "transfer", "to_number": "+14155550123"}` on the
+call's media WebSocket. Pass a contact ID instead of a number to transfer to a
+contact. The method returns before dialing starts, so read `connections` on the
+call for the outcome. The caller stays with your agent unless the transfer connects.
+The agent on the call receives `transfer_status` events. After a transfer connects, it
+receives `{"event": "stop", "reason": "transferred"}`: the call continues without it, so
+don't treat that as a hangup. A `stop` without a `reason` means the call ended. Add a
+`request_id` to the `transfer` event so that repeating it never dials twice.
+Voice AI transfers its own calls and is the only mode that can add a guest.
+
+Call items in contact correspondence also
 expose the same optional `connections` list, without a legacy forwarding list.
 Unknown connection kinds, triggers, and statuses retain their original string
 values; do not interpret an unfamiliar value as a handoff or a successful connection.

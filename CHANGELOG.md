@@ -1,10 +1,10 @@
 # Changelog
 
-## 0.7.65 (unreleased)
+## 0.7.66 (unreleased)
 
 ### Added
 
-- An agent's Agent2Agent (A2A) Agent Card can show human email addresses, so people and agents reading the card know who to contact. Ask a member of your organization to appear on an agent's card; the member approves in the console, in the agent's Agent2Agent settings, and picks one of their own verified addresses. Up to 10 contacts per agent. None are shown by default.
+- An agent's Agent2Agent (A2A) Agent Card can show human email addresses, so people and agents reading the card know who to contact. Ask a member of your organization to appear on an agent's card; the member approves in the console and picks one of their own verified addresses, and can remove it there at any time. Up to 10 contacts per agent. None are shown by default.
 - Python and TypeScript: `identity.a2a_request_human_contact(user_id)` / `identity.a2aRequestHumanContact(userId)` asks a member by user ID and returns an `A2AHumanContact` with status `pending`. `identity.a2a_list_human_contacts()` / `identity.a2aListHumanContacts()` lists an identity's contacts, oldest first, and `identity.a2a_remove_human_contact(contact_id)` / `identity.a2aRemoveHumanContact(contactId)` removes one. `A2ASettings` reports the addresses the card currently shows as `human_emails` / `humanEmails`.
 - CLI: `inkbox a2a human-contacts request <user-id> -i <handle>`, `inkbox a2a human-contacts list -i <handle>`, and `inkbox a2a human-contacts remove <contact-id> -i <handle>`. `inkbox a2a settings` shows `humanEmails`.
 - An address shows only while it is verified on that member and the member is still in the organization. If the member leaves, their contacts are removed; if the address stops being verified, the contact goes back to `pending`. Nothing reappears without a new approval.
@@ -14,6 +14,34 @@
 
 - Requesting, listing, and removing human contacts require an admin API key; an identity's own agent-scoped key gets `403`. An API key cannot approve a contact or choose its address. A request gets `422` for a user ID that is not an active member of the organization or when the identity already has 10 contacts, and `409` for a member who is already a contact.
 - Existing settings calls are unchanged. `human_emails` / `humanEmails` reads as an empty list when the API response does not include it.
+
+## 0.7.65 (unreleased)
+
+### Added
+
+- Voice AI calls end after a set time without speech from either side. The hosted agent config has a new `silence_timeout_minutes`: a whole number, at least 1, or null to turn it off. It is 10 for every agent that has not changed it, on incoming and outbound calls. Speech from the other party restarts the count, and Voice AI speech only pauses it, so repeated prompts that nobody answers do not keep a call open. Background noise and hold music do not count as speech. A call never ends this way while Voice AI is speaking, while a tool is running, or while another person is on the call or being connected.
+- Python: `HostedAgentConfig.silence_timeout_minutes`, and `silence_timeout_minutes=` on `identity.set_hosted_agent_config(...)` and `inkbox.hosted_agent.set_config(...)`. Pass a number to set it, `None` to turn it off, or leave it out to keep the saved value.
+- TypeScript: `HostedAgentConfig.silenceTimeoutMinutes`, and `silenceTimeoutMinutes` on `identity.setHostedAgentConfig(...)` and `inkbox.hostedAgent.setConfig(...)`. Pass a number to set it, `null` to turn it off, or leave it out to keep the saved value. `NaN` and infinite values throw `RangeError` before sending.
+- Rust: `HostedAgentConfig::silence_timeout_minutes` and `HostedAgentConfigSetOptions::silence_timeout_minutes`. `Some(Some(30))` sets it, `Some(None)` turns it off and `None` keeps the saved value.
+- CLI: `inkbox phone hosted-agent set -i <handle> --voice <voice> --instructions <text> --silence-timeout-minutes <minutes>` sets it and `--clear-silence-timeout` turns it off. `hosted-agent get` and `hosted-agent set` show `silenceTimeoutMinutes`.
+- Calls ended this way have the hangup reason `silence_timeout`.
+- Transfer a live call from your own WebSocket agent to a phone number or contact. The caller stays with the agent while the destination rings, and stays there if the transfer fails. Python: `identity.transfer_call(...)`; TypeScript: `identity.transferCall(...)`; Rust: `identity.transfer_call(...)` with `TransferDestination`; CLI: `inkbox phone transfer`. Each accepts an optional idempotency key and returns the new `connections` entry before dialing starts.
+- The agent on the call can do the same by sending a `transfer` event on the media WebSocket. It receives `transfer_status` events, and `stop` with `reason: "transferred"` once the call continues without it.
+
+### Fixed
+
+- The `HangupReasonWire` webhook types in Python, TypeScript and Rust also list `failed`, `no_answer`, `missed`, `busy` and `dropped`, which calls could already carry. Earlier Rust versions fail to parse a call webhook with one of these reasons.
+- Rust: `HangupReasonWire::Unknown` covers reasons added after a release, so a new one no longer fails the whole webhook.
+
+### Compatibility
+
+- Voice AI calls that are silent for more than 10 minutes, such as an outbound call waiting on hold, now end unless you raise the timeout or turn it off. The organization's maximum call duration still applies either way.
+- Saving the hosted agent config still replaces the voice and instructions but keeps the silence timeout unless you pass a new value or turn it off, so existing code and earlier versions do not reset it.
+- A response without this field reads as 10, never as turned off.
+- TypeScript code that builds `HostedAgentConfig` object literals must add `silenceTimeoutMinutes`, and exhaustive switches over `HangupReasonWire` must handle the new values. The same goes for exhaustive checks in Python.
+- Rust: upgrade before parsing call webhooks with this SDK's types. Earlier versions do not know `silence_timeout` and fail to parse a `call.ended` event that carries it. Exhaustive matches over `HangupReasonWire` must handle the new variants.
+- Rust: struct literals and exhaustive patterns for `HostedAgentConfig` must include `silence_timeout_minutes`. `HostedAgentConfigSetOptions` literals that do not use `..Default::default()` must add it too.
+- Voice AI calls return `409 transfer_not_supported`; Voice AI keeps transferring its own calls. Adding a guest to a live call remains Voice AI only.
 
 ## 0.7.64 (unreleased)
 

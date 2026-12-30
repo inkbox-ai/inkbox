@@ -73,6 +73,12 @@ HangupReasonWire = Literal[
     "max_duration",
     "voicemail",
     "rejected",
+    "failed",
+    "no_answer",
+    "missed",
+    "busy",
+    "dropped",
+    "silence_timeout",
 ]
 
 CallModeWire = Literal["client_websocket", "hosted_agent"]

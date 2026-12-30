@@ -1,7 +1,7 @@
 """
 inkbox/phone/resources/calls.py
 
-Identity-centered call operations: list, get, transcripts, place.
+Identity-centered call operations: list, get, hang up, transfer, transcripts, place.
 """
 
 from __future__ import annotations
@@ -16,6 +16,7 @@ from inkbox.phone.types import (
     HostedAgentAuthorityMode,
     HostedAgentToolInvocationPage,
     PhoneCall,
+    PhoneCallConnection,
     PhoneCallWithRateLimit,
     PhoneTranscript,
     OnVoicemail,
@@ -110,6 +111,40 @@ class CallsResource:
         """
         data = self._http.post(f"/calls/{call_id}/hangup")
         return PhoneCall._from_dict(data)
+
+    def transfer(
+        self,
+        call_id: UUID | str,
+        *,
+        to_number: str | None = None,
+        contact_id: UUID | str | None = None,
+        idempotency_key: str | None = None,
+    ) -> PhoneCallConnection:
+        """Transfer a live call from your own WebSocket agent to another number.
+
+        The caller stays with the agent while the destination rings. Once the
+        two are connected the agent leaves and the call continues without it;
+        if the transfer fails, the caller stays with the agent. This returns
+        before dialing starts: read ``connections`` on the call for the outcome.
+
+        Voice AI calls are refused with a 409, as Voice AI transfers its own calls.
+
+        Args:
+            call_id: UUID of the call.
+            to_number: E.164 number to transfer to.
+            contact_id: UUID of the contact to transfer to, instead of ``to_number``.
+            idempotency_key: Makes retries return the same transfer instead of
+                starting another. 1–128 printable ASCII characters.
+
+        Raises:
+            ValueError: Unless exactly one of ``to_number`` and ``contact_id`` is given.
+        """
+        if (to_number is None) == (contact_id is None):
+            raise ValueError("Provide exactly one of to_number or contact_id")
+        body = {"to_number": to_number} if to_number is not None else {"contact_id": str(contact_id)}
+        headers = {"Idempotency-Key": idempotency_key} if idempotency_key is not None else None
+        data = self._http.post(f"/calls/{call_id}/transfer", json=body, headers=headers)
+        return PhoneCallConnection._from_dict(data)
 
     def transcripts(self, call_id: UUID | str) -> list[PhoneTranscript]:
         """List all transcript segments for a call, ordered by sequence number.

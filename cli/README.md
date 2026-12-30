@@ -433,6 +433,11 @@ inkbox phone calls -i <handle>               # List calls
 
 inkbox phone hangup <call-id> -i <handle>    # Hang up a live call from outside it
 
+inkbox phone transfer <call-id> -i <handle>  # Transfer a live call from your own WebSocket agent
+  --to <number>                              #   E.164 number to transfer to
+  --contact-id <id>                          #   Contact to transfer to, instead of --to
+  --idempotency-key <key>                    #   Makes retries return the same transfer
+
 inkbox phone transcripts <call-id> -i <handle>  # Get call transcripts
 
 inkbox phone tool-activity <call-id> -i <handle> # List paginated Voice AI tool activity
@@ -464,6 +469,9 @@ inkbox phone hosted-agent set -i <handle>    # Set it — an omitted --voice or 
   --answer-delay-seconds <seconds>           #   Let an incoming call ring 1–20 seconds before
                                              #   Voice AI answers; omit to keep the saved value
   --clear-answer-delay                       #   Answer incoming calls immediately
+  --silence-timeout-minutes <minutes>        #   End a Voice AI call after this many minutes
+                                             #   without speech (default 10); omit to keep it
+  --clear-silence-timeout                    #   Never end a Voice AI call for silence
   --default-caller-id <number>               #   Verified caller ID (E.164) outbound Voice AI
                                              #   calls present; omit to keep the saved value
   --clear-default-caller-id                  #   Present the line's own number again
@@ -492,6 +500,12 @@ voice and instructions, the saved delay is kept when you leave the flag out;
 `--clear-answer-delay` goes back to answering immediately. `hosted-agent get`
 and `set` print it as `answerDelaySeconds` (`null` when unset). It applies only
 to incoming calls answered by Inkbox Voice AI.
+
+`--silence-timeout-minutes` ends an incoming or outbound Voice AI call once
+neither side has spoken for that many whole minutes, at least 1. It is 10 unless
+you change it. Hold music is not speech, so a low value can end a call that is
+waiting on hold. The saved value is kept when you leave the flag out;
+`--clear-silence-timeout` turns it off, shown as `silenceTimeoutMinutes: null`.
 
 #### Verified caller IDs
 
@@ -560,9 +574,15 @@ shared iMessage connection to the identity; otherwise the call fails with
 A connection distinguishes `handoff` from `conference`, with `incoming_action`
 or `agent_tool` as its trigger. Prefer this list when present, even when empty;
 `forwardings` contains only automatic incoming-call forwarding and must not be
-counted again. Live transfers and conference guests appear only in `connections`. These are
-read-only outcomes of incoming-call routing and Voice AI actions, not commands
-to transfer or conference a live call.
+counted again. Live transfers and conference guests appear only in `connections`.
+`inkbox phone transfer` returns before dialing starts, so read this list for the
+outcome. It works on calls handled by your own WebSocket agent. Voice AI transfers
+its own calls and is the only mode that can add a guest.
+
+The agent on the call can also send a `transfer` event on the media WebSocket. Once the
+transfer connects, it receives `{"event": "stop", "reason": "transferred"}`: the call
+continues without it. A `stop` without a `reason` means the call ended. Add a
+`request_id` to the `transfer` event so that repeating it never dials twice.
 
 ### text
 

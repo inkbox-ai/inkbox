@@ -71,7 +71,13 @@ export type HangupReasonWire =
   | "remote"
   | "max_duration"
   | "voicemail"
-  | "rejected";
+  | "rejected"
+  | "failed"
+  | "no_answer"
+  | "missed"
+  | "busy"
+  | "dropped"
+  | "silence_timeout";
 
 // ---- Shared ----------------------------------------------------------
 

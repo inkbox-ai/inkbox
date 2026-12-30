@@ -126,14 +126,15 @@ class HostedAgentConfigResource:
         instructions: str | None = None,
         agent_identity_id: UUID | str | None = None,
         answer_delay_seconds: int | None = _UNSET,  # type: ignore[assignment]
+        silence_timeout_minutes: int | None = _UNSET,  # type: ignore[assignment]
         default_caller_id: str | None = _UNSET,  # type: ignore[assignment]
     ) -> HostedAgentConfig:
         """Set the Inkbox Voice AI config for an identity.
 
-        Every call replaces voice and instructions. The answer delay and the
-        default caller ID are each kept unless you pass a new value or
-        ``None``. The deprecated ``model`` argument remains accepted but is
-        ignored.
+        Every call replaces voice and instructions. The answer delay, the
+        silence timeout and the default caller ID are each kept unless you
+        pass a new value or ``None``. The deprecated ``model`` argument
+        remains accepted but is ignored.
 
         Args:
             voice: Voice override, or ``None`` for the server default.
@@ -146,6 +147,11 @@ class HostedAgentConfigResource:
                 before Voice AI answers, so a person can pick up first.
                 Pass ``None`` to answer immediately or omit to keep the
                 saved value.
+            silence_timeout_minutes: Whole minutes, at least 1, without
+                speech from either side before a Voice AI call ends. Pass
+                ``None`` to turn it off or omit to keep the saved value.
+                Hold music is not speech, so a low value can end a call that
+                is waiting on hold.
             default_caller_id: E.164 verified caller ID (see
                 ``inkbox.caller_ids``) that outbound Voice AI calls present
                 unless the call names its own. Pass ``None`` to present the
@@ -162,6 +168,8 @@ class HostedAgentConfigResource:
             body["instructions"] = instructions
         if answer_delay_seconds is not _UNSET:
             body["answer_delay_seconds"] = answer_delay_seconds
+        if silence_timeout_minutes is not _UNSET:
+            body["silence_timeout_minutes"] = silence_timeout_minutes
         if default_caller_id is not _UNSET:
             body["default_caller_id"] = default_caller_id
         data = self._http.put("/hosted-agent-config", json=body)

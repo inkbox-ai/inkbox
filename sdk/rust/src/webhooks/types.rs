@@ -91,7 +91,7 @@ pub enum CallStatusWire {
     Canceled,
 }
 
-/// Why a call ended.
+/// Why a call ended. `Unknown` covers reasons added after this release.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum HangupReasonWire {
@@ -100,6 +100,14 @@ pub enum HangupReasonWire {
     MaxDuration,
     Voicemail,
     Rejected,
+    Failed,
+    NoAnswer,
+    Missed,
+    Busy,
+    Dropped,
+    SilenceTimeout,
+    #[serde(other)]
+    Unknown,
 }
 
 /// Where a call originated.
@@ -1453,6 +1461,33 @@ pub enum TranscriptionFinishedSource {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn call_ended_parses_every_hangup_reason() {
+        use HangupReasonWire as Reason;
+        let mut payload: serde_json::Value = serde_json::from_str(include_str!(
+            "../../../../tests/fixtures/webhook_payloads/call_ended_hosted.json"
+        ))
+        .unwrap();
+        for (wire, expected) in [
+            ("local", Reason::Local),
+            ("remote", Reason::Remote),
+            ("max_duration", Reason::MaxDuration),
+            ("voicemail", Reason::Voicemail),
+            ("rejected", Reason::Rejected),
+            ("failed", Reason::Failed),
+            ("no_answer", Reason::NoAnswer),
+            ("missed", Reason::Missed),
+            ("busy", Reason::Busy),
+            ("dropped", Reason::Dropped),
+            ("silence_timeout", Reason::SilenceTimeout),
+            ("added_later", Reason::Unknown),
+        ] {
+            payload["data"]["call"]["hangup_reason"] = wire.into();
+            let parsed: CallEndedWebhookPayload = serde_json::from_value(payload.clone()).unwrap();
+            assert_eq!(parsed.data.call.hangup_reason, Some(expected));
+        }
+    }
 
     #[test]
     fn computer_failed_payload_carries_failure_category() {

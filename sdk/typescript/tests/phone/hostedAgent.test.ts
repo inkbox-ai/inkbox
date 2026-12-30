@@ -203,6 +203,28 @@ describe("HostedAgentConfigResource.getConfig", () => {
     expect(config.answerDelaySeconds).toBeNull();
   });
 
+  it.each([1, 45, null])("parses a silence timeout of %s", async (minutes) => {
+    const http = mockHttp();
+    vi.mocked(http.get).mockResolvedValue({
+      ...RAW_HOSTED_AGENT_CONFIG,
+      silence_timeout_minutes: minutes,
+    });
+
+    const config = await new HostedAgentConfigResource(http).getConfig();
+
+    expect(config.silenceTimeoutMinutes).toBe(minutes);
+  });
+
+  it("reads a response without the silence timeout as the default, not as off", async () => {
+    const http = mockHttp();
+    const { silence_timeout_minutes: _omitted, ...legacy } = RAW_HOSTED_AGENT_CONFIG;
+    vi.mocked(http.get).mockResolvedValue(legacy);
+
+    const config = await new HostedAgentConfigResource(http).getConfig();
+
+    expect(config.silenceTimeoutMinutes).toBe(10);
+  });
+
   it("parses the default caller ID", async () => {
     const http = mockHttp();
     vi.mocked(http.get).mockResolvedValue({
@@ -354,6 +376,23 @@ describe("HostedAgentConfigResource.setConfig", () => {
     expect(config.answerDelaySeconds).toBeNull();
   });
 
+  it.each([
+    [{ silenceTimeoutMinutes: 30 }, { silence_timeout_minutes: 30 }],
+    [{ silenceTimeoutMinutes: null }, { silence_timeout_minutes: null }],
+    [{}, {}],
+  ])("sends the silence timeout %o as %o", async (options, sent) => {
+    const http = mockHttp();
+    vi.mocked(http.put).mockResolvedValue(RAW_HOSTED_AGENT_CONFIG);
+    const res = new HostedAgentConfigResource(http);
+
+    await res.setConfig({ voice: "warm-voice", ...options });
+
+    expect(vi.mocked(http.put).mock.calls[0][1]).toStrictEqual({
+      voice: "warm-voice",
+      ...sent,
+    });
+  });
+
   it("sends a default caller ID", async () => {
     const http = mockHttp();
     vi.mocked(http.put).mockResolvedValue({
@@ -420,6 +459,19 @@ describe("HostedAgentConfigResource.setConfig", () => {
 
       await expect(
         res.setConfig({ voice: "warm-voice", answerDelaySeconds: seconds }),
+      ).rejects.toThrow(RangeError);
+      expect(http.put).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([NaN, Infinity, -Infinity])(
+    "rejects a non-finite silence timeout of %s before HTTP",
+    async (minutes) => {
+      const http = mockHttp();
+      const res = new HostedAgentConfigResource(http);
+
+      await expect(
+        res.setConfig({ voice: "warm-voice", silenceTimeoutMinutes: minutes }),
       ).rejects.toThrow(RangeError);
       expect(http.put).not.toHaveBeenCalled();
     },

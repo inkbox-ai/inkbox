@@ -191,6 +191,47 @@ class TestCallsHangup:
         transport.post.assert_called_once_with(f"/calls/{CALL_ID}/hangup")
 
 
+class TestCallsTransfer:
+    CONNECTION = {
+        "id": "22222222-2222-4222-8222-000000000002",
+        "kind": "handoff",
+        "trigger": "agent_tool",
+        "status": "requested",
+        "target_type": "phone",
+        "target": "+14155550123",
+        "requested_at": "2026-12-28T12:00:00Z",
+    }
+
+    def test_posts_number_and_returns_connection(self, client, transport):
+        transport.post.return_value = self.CONNECTION
+
+        connection = client._calls.transfer(CALL_ID, to_number="+14155550123", idempotency_key="retry-1")
+
+        transport.post.assert_called_once_with(
+            f"/calls/{CALL_ID}/transfer",
+            json={"to_number": "+14155550123"},
+            headers={"Idempotency-Key": "retry-1"},
+        )
+        assert connection.status == "requested"
+        assert connection.target == "+14155550123"
+        assert connection.connected_at is None
+
+    def test_posts_contact_without_key(self, client, transport):
+        transport.post.return_value = self.CONNECTION
+
+        client._calls.transfer(UUID(CALL_ID), contact_id=UUID(CALL_ID))
+
+        transport.post.assert_called_once_with(
+            f"/calls/{CALL_ID}/transfer", json={"contact_id": CALL_ID}, headers=None,
+        )
+
+    @pytest.mark.parametrize("destination", [{}, {"to_number": "+14155550123", "contact_id": CALL_ID}])
+    def test_requires_exactly_one_destination(self, client, transport, destination):
+        with pytest.raises(ValueError, match="exactly one"):
+            client._calls.transfer(CALL_ID, **destination)
+        transport.post.assert_not_called()
+
+
 class TestCallsTranscripts:
     def test_returns_transcripts(self, client, transport):
         second = {
