@@ -69,6 +69,7 @@ it("creates and filters username rules without changing the target", async () =>
   const rules = await client().phoneIdentityContactRules.list(f.agent_handle, { matchType: PhoneRuleMatchType.WHATSAPP_USERNAME });
   expect(new URL(String(fetch.mock.calls[1][0])).searchParams.get("match_type")).toBe("whatsapp_username");
   expect(rules.map((row) => row.matchType)).toEqual(["exact_number", "whatsapp_username", "future_match"]);
+  expect(rules.map((row) => row.renamedTo)).toEqual([null, "oak.grove", null]);
 });
 
 it("keeps match types this version does not know", () => {

@@ -1397,6 +1397,10 @@ class PhoneIdentityContactRule:
     ``identity.list_phone_contact_rules()``). Same shape as
     :class:`PhoneContactRule` but keyed by ``agent_identity_id`` instead
     of ``phone_number_id``.
+
+    On a WhatsApp username rule, ``renamed_to`` is the username now used by
+    the person who had ``match_target``. A block still applies to them; an
+    allow does not.
     """
 
     id: UUID
@@ -1409,12 +1413,14 @@ class PhoneIdentityContactRule:
     updated_at: datetime
     contact: Contact | None = None
     direction: ContactRuleDirection = ContactRuleDirection.BOTH
+    renamed_to: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> PhoneIdentityContactRule:
         return cls(
             direction=ContactRuleDirection(d.get("direction", "both")),
             contact=Contact._from_dict(d["contact"]) if d.get("contact") is not None else None,
+            renamed_to=d.get("renamed_to"),
             id=UUID(d["id"]),
             agent_identity_id=UUID(d["agent_identity_id"]),
             action=PhoneRuleAction(d["action"]),

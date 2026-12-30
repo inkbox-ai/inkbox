@@ -113,6 +113,7 @@ def test_rule_lists_keep_unknown_match_types_as_strings():
     assert rules[1].match_type is PhoneRuleMatchType.WHATSAPP_USERNAME
     assert not isinstance(rules[2].match_type, PhoneRuleMatchType)
     assert rules[2].match_target == "example"
+    assert [rule.renamed_to for rule in rules] == [None, "oak.grove", None]
 
     assert PhoneIdentityContactRule._from_dict(F["rules"][2]).match_type == "future_match"
     assert PhoneContactRule._from_dict(F["legacy_future_rule"]).match_type == "future_match"

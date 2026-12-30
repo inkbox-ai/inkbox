@@ -213,7 +213,7 @@
       "agent_identity_id": "10000000-0000-4000-8000-000000000001",
       "action": "block",
       "match_type": "whatsapp_username",
-      "match_target": "oak_tree",
+      "match_target": "oak_tree", "renamed_to": "oak.grove",
       "status": "active",
       "direction": "both",
       "contact": null,

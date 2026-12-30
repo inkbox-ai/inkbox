@@ -191,6 +191,8 @@ fn username_rules_are_created_and_filtered_with_the_target_unchanged() {
         ]
     );
     assert_eq!(rules[2].match_target, "example");
+    assert_eq!(rules[0].renamed_to, None);
+    assert_eq!(rules[1].renamed_to.as_deref(), Some("oak.grove"));
 }
 
 #[test]
