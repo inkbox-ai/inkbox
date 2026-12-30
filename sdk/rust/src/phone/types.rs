@@ -1374,10 +1374,6 @@ pub struct PhoneIdentityContactRule {
     pub action: PhoneRuleAction,
     pub match_type: PhoneRuleMatchType,
     pub match_target: String,
-    /// On a WhatsApp username rule, the username now used by the person who had
-    /// `match_target`. A block still applies to them; an allow does not.
-    #[serde(default)]
-    pub renamed_to: Option<String>,
     /// Defaults to `active` when absent.
     #[serde(default = "default_contact_rule_status_active")]
     pub status: ContactRuleStatus,
