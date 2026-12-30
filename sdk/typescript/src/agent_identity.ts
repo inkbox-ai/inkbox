@@ -97,6 +97,7 @@ import type {
   A2AContextPage,
   A2AHistoryMessage,
   A2AHistoryMessagePage,
+  A2AHumanContact,
   A2AMessageListOptions,
   A2AReplyIntent,
   A2ARuleAction,
@@ -1762,6 +1763,32 @@ export class AgentIdentity {
   /** Delete a directional A2A contact rule (admin-only). */
   a2aDeleteContactRule(ruleId: string): Promise<void> {
     return this._inkbox._a2a.deleteContactRule(this.agentHandle, ruleId);
+  }
+
+  /**
+   * List the members asked to appear on the Agent Card (admin-only).
+   *
+   * Oldest first. A contact is `pending` until its member approves.
+   */
+  a2aListHumanContacts(): Promise<A2AHumanContact[]> {
+    return this._inkbox._a2a.humanContacts(this.agentHandle);
+  }
+
+  /**
+   * Ask an organization member to appear on the Agent Card (admin-only).
+   *
+   * `userId` is the user ID of an active member of the organization. The
+   * contact starts `pending`; the card shows an address once the member,
+   * signed in to the console, picks one of their verified addresses and
+   * approves. At most 10 contacts per identity.
+   */
+  a2aRequestHumanContact(userId: string): Promise<A2AHumanContact> {
+    return this._inkbox._a2a.requestHumanContact(this.agentHandle, userId);
+  }
+
+  /** Remove a human contact from the Agent Card (admin-only). */
+  a2aRemoveHumanContact(contactId: string): Promise<void> {
+    return this._inkbox._a2a.removeHumanContact(this.agentHandle, contactId);
   }
 
   /**

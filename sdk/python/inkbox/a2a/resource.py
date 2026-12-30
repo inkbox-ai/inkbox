@@ -14,6 +14,7 @@ from inkbox.a2a.types import (
     A2AHistoryDirection,
     A2AHistoryMessage,
     A2AHistoryMessagePage,
+    A2AHumanContact,
     A2AMessageRole,
     A2AReplyIntent,
     A2ARuleAction,
@@ -27,6 +28,7 @@ from inkbox.a2a.types import (
     parse_datetime,
     parse_directory_item,
     parse_history_message,
+    parse_human_contact,
     parse_skill,
     parse_task,
 )
@@ -69,6 +71,7 @@ class A2AResource:
             publicly_discoverable=data.get("publicly_discoverable", False),
             allow_public_egress=data.get("allow_public_egress", True),
             accept_unclaimed_callers=data.get("accept_unclaimed_callers", False),
+            human_emails=list(data.get("human_emails") or []),
             filter_mode=data["filter_mode"],
             skills=(
                 [parse_skill(item) for item in data["skills"]]
@@ -88,6 +91,7 @@ class A2AResource:
             publicly_discoverable=data.get("publicly_discoverable", False),
             allow_public_egress=data.get("allow_public_egress", True),
             accept_unclaimed_callers=data.get("accept_unclaimed_callers", False),
+            human_emails=list(data.get("human_emails") or []),
             filter_mode=data["filter_mode"],
             skills=(
                 [parse_skill(item) for item in data["skills"]]
@@ -530,6 +534,25 @@ class A2AResource:
 
     def delete_contact_rule(self, handle: str, rule_id: str) -> None:
         self._http.delete(f"{self._base(handle)}/contact-rules/{rule_id}")
+
+    def human_contacts(self, handle: str) -> list[A2AHumanContact]:
+        data = self._http.get(f"{self._base(handle)}/human-contacts")
+        return [parse_human_contact(item) for item in data.get("items", [])]
+
+    def request_human_contact(
+        self,
+        handle: str,
+        *,
+        user_id: str,
+    ) -> A2AHumanContact:
+        data = self._http.post(
+            f"{self._base(handle)}/human-contacts",
+            json={"user_id": user_id},
+        )
+        return parse_human_contact(data)
+
+    def remove_human_contact(self, handle: str, contact_id: str) -> None:
+        self._http.delete(f"{self._base(handle)}/human-contacts/{contact_id}")
 
     @staticmethod
     def _parse_rule(data: dict[str, Any]) -> A2AContactRule:

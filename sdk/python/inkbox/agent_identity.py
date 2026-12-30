@@ -31,6 +31,7 @@ from inkbox.a2a.types import (
     A2AHistoryDirection,
     A2AHistoryMessage,
     A2AHistoryMessagePage,
+    A2AHumanContact,
     A2AMessageRole,
     A2AReplyIntent,
     A2ARuleAction,
@@ -2347,6 +2348,33 @@ class AgentIdentity:
         self._inkbox._a2a.delete_contact_rule(
             self.agent_handle,
             str(rule_id),
+        )
+
+    def a2a_list_human_contacts(self) -> list[A2AHumanContact]:
+        """List the members asked to appear on the Agent Card (admin-only).
+
+        Oldest first. A contact is ``pending`` until its member approves.
+        """
+        return self._inkbox._a2a.human_contacts(self.agent_handle)
+
+    def a2a_request_human_contact(self, user_id: str) -> A2AHumanContact:
+        """Ask an organization member to appear on the Agent Card (admin-only).
+
+        ``user_id`` is the user ID of an active member of the organization.
+        The contact starts ``pending``; the card shows an address once the
+        member, signed in to the console, picks one of their verified
+        addresses and approves. At most 10 contacts per identity.
+        """
+        return self._inkbox._a2a.request_human_contact(
+            self.agent_handle,
+            user_id=user_id,
+        )
+
+    def a2a_remove_human_contact(self, contact_id: UUID | str) -> None:
+        """Remove a human contact from the Agent Card (admin-only)."""
+        self._inkbox._a2a.remove_human_contact(
+            self.agent_handle,
+            str(contact_id),
         )
 
     def a2a_client(self) -> A2AClient:

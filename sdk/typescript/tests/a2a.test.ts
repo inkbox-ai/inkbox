@@ -54,6 +54,8 @@ describe("A2AResource", () => {
     expect(settings.allowPublicEgress).toBe(false);
     // Responses without the field parse as not accepting unclaimed callers.
     expect(settings.acceptUnclaimedCallers).toBe(false);
+    // Responses without the field parse as showing no human email addresses.
+    expect(settings.humanEmails).toEqual([]);
     expect(http.get).toHaveBeenCalledWith(
       "/identities/helper/a2a/settings",
     );
@@ -88,6 +90,125 @@ describe("A2AResource", () => {
       { accept_unclaimed_callers: true },
     );
   });
+
+  it("parses human_emails from settings", async () => {
+    const http = {
+      get: vi.fn().mockResolvedValue({
+        enabled: true,
+        publicly_discoverable: false,
+        allow_public_egress: true,
+        human_emails: ["ada@example.com"],
+        filter_mode: "blacklist",
+        skills: null,
+        card_url: "https://example.test/a2a/helper/card",
+        updated_at: null,
+      }),
+    } as unknown as HttpTransport;
+    const resource = new A2AResource(http);
+
+    const settings = await resource.settings("helper");
+
+    expect(settings.humanEmails).toEqual(["ada@example.com"]);
+  });
+
+  it("lists pending and approved human contacts", async () => {
+    const http = {
+      get: vi.fn().mockResolvedValue({
+        items: [
+          {
+            id: "11111111-1111-1111-1111-111111111111",
+            agent_handle: "helper",
+            user_id: "user_123",
+            status: "approved",
+            email: "ada@example.com",
+            created_at: "2026-08-01T00:00:00Z",
+            approved_at: "2026-08-02T00:00:00Z",
+          },
+          {
+            id: "22222222-2222-2222-2222-222222222222",
+            agent_handle: "helper",
+            user_id: "user_456",
+            status: "pending",
+            email: null,
+            created_at: "2026-08-03T00:00:00Z",
+            approved_at: null,
+          },
+        ],
+      }),
+    } as unknown as HttpTransport;
+    const resource = new A2AResource(http);
+
+    const contacts = await resource.humanContacts("helper");
+
+    expect(contacts).toEqual([
+      {
+        id: "11111111-1111-1111-1111-111111111111",
+        agentHandle: "helper",
+        userId: "user_123",
+        status: "approved",
+        email: "ada@example.com",
+        createdAt: "2026-08-01T00:00:00Z",
+        approvedAt: "2026-08-02T00:00:00Z",
+      },
+      {
+        id: "22222222-2222-2222-2222-222222222222",
+        agentHandle: "helper",
+        userId: "user_456",
+        status: "pending",
+        email: null,
+        createdAt: "2026-08-03T00:00:00Z",
+        approvedAt: null,
+      },
+    ]);
+    expect(http.get).toHaveBeenCalledWith(
+      "/identities/helper/a2a/human-contacts",
+    );
+  });
+
+  it("requests and removes human contacts through admin routes", async () => {
+    const http = {
+      post: vi.fn().mockResolvedValue({
+        id: "22222222-2222-2222-2222-222222222222",
+        agent_handle: "helper",
+        user_id: "user_456",
+        status: "pending",
+        email: null,
+        created_at: "2026-08-03T00:00:00Z",
+        approved_at: null,
+      }),
+      delete: vi.fn().mockResolvedValue(undefined),
+    } as unknown as HttpTransport;
+    const resource = new A2AResource(http);
+
+    const contact = await resource.requestHumanContact("helper", "user_456");
+    await resource.removeHumanContact("helper", contact.id);
+
+    expect(contact.status).toBe("pending");
+    expect(contact.email).toBeNull();
+    expect(http.post).toHaveBeenCalledWith(
+      "/identities/helper/a2a/human-contacts",
+      { user_id: "user_456" },
+    );
+    expect(http.delete).toHaveBeenCalledWith(
+      "/identities/helper/a2a/human-contacts/22222222-2222-2222-2222-222222222222",
+    );
+  });
+
+  it.each([403, 409, 422])(
+    "preserves a %s refusal of a human contact request",
+    async (statusCode) => {
+      const error = new InkboxAPIError(statusCode, "human contact was refused");
+      const http = {
+        post: vi.fn().mockRejectedValue(error),
+      } as unknown as HttpTransport;
+      const resource = new A2AResource(http);
+
+      await expect(
+        resource.requestHumanContact("helper", "user_456"),
+      ).rejects.toBe(error);
+      expect(error.statusCode).toBe(statusCode);
+    },
+  );
 
   it("preserves the server's refusal when the setting is not allowed", async () => {
     const error = new InkboxAPIError(

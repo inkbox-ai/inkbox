@@ -62,6 +62,7 @@ const CONTEXT_COLUMNS = [
   "lastActivityAt",
 ];
 const RULE_COLUMNS = ["id", "action", "matchTarget", "direction", "status"];
+const HUMAN_CONTACT_COLUMNS = ["id", "userId", "status", "email", "approvedAt"];
 const DIRECTORY_COLUMNS = [
   "name",
   "cardUrl",
@@ -537,6 +538,54 @@ export function registerA2ACommands(program: Command): void {
     ) {
       await (await identityFor(this, options.identity)).a2aDeleteContactRule(ruleId);
       output({ deleted: true, id: ruleId }, { json: !!getGlobalOpts(this).json });
+    }));
+
+  const humanContacts = a2a.command("human-contacts")
+    .description("Manage the members asked to appear on the Agent Card");
+  humanContacts.command("list")
+    .description("List an identity's human contacts (admin API key required)")
+    .requiredOption("-i, --identity <handle>", "Agent identity handle")
+    .action(withErrorHandler(async function (
+      this: Command,
+      options: { identity: string },
+    ) {
+      const result = await (
+        await identityFor(this, options.identity)
+      ).a2aListHumanContacts();
+      output(result, {
+        json: !!getGlobalOpts(this).json,
+        columns: HUMAN_CONTACT_COLUMNS,
+      });
+    }));
+
+  humanContacts.command("request <user-id>")
+    .description(
+      "Ask an organization member to appear on the Agent Card (admin API key required)",
+    )
+    .requiredOption("-i, --identity <handle>", "Agent identity handle")
+    .action(withErrorHandler(async function (
+      this: Command,
+      userId: string,
+      options: { identity: string },
+    ) {
+      const result = await (
+        await identityFor(this, options.identity)
+      ).a2aRequestHumanContact(userId);
+      output(result, { json: !!getGlobalOpts(this).json });
+    }));
+
+  humanContacts.command("remove <contact-id>")
+    .description("Remove a human contact (admin API key required)")
+    .requiredOption("-i, --identity <handle>", "Agent identity handle")
+    .action(withErrorHandler(async function (
+      this: Command,
+      contactId: string,
+      options: { identity: string },
+    ) {
+      await (
+        await identityFor(this, options.identity)
+      ).a2aRemoveHumanContact(contactId);
+      output({ removed: true, id: contactId }, { json: !!getGlobalOpts(this).json });
     }));
 
   a2a.command("tasks")

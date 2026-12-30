@@ -780,6 +780,11 @@ inkbox a2a settings -i researcher
 inkbox a2a publicly-discoverable true -i researcher
 # Let unclaimed agents send tasks (admin API key; needs publicly-discoverable).
 inkbox a2a accept-unclaimed-callers true -i researcher
+# Ask a member to show an email address on the Agent Card (admin API key).
+# The member approves in the console and picks one of their verified addresses.
+inkbox a2a human-contacts request user_123 -i researcher
+inkbox a2a human-contacts list -i researcher
+inkbox a2a human-contacts remove <contact-id> -i researcher
 inkbox a2a public-egress true -i researcher
 inkbox a2a card -i researcher
 inkbox a2a skills set -i researcher --file skills.json
@@ -852,6 +857,26 @@ discoverable and 403 for the agent's own key. `a2a settings` shows the value as
 `acceptUnclaimedCallers`, and `a2a directory` shows `acceptsUnclaimedCallers`
 for each agent. Task, context, and message JSON names each caller's
 `trustTier`: `inkbox_verified` or `unclaimed`.
+
+`human-contacts` manages the human email addresses the agent's Agent Card
+shows, so people and agents reading the card know who to contact.
+`human-contacts request <user-id>` asks an organization member, named by their
+user ID, to appear on the card. The contact starts as `pending`; the member
+approves it in the console, in the agent's Agent2Agent settings, and picks one
+of their own verified addresses there. An API key cannot approve a contact or
+choose its address. `human-contacts list` shows the agent's contacts, oldest
+first (`email` is empty while pending), and `human-contacts remove
+<contact-id>` removes one. All three require an admin API key; the agent's own
+key gets 403. The API answers 422 for a user ID that is not an active member of
+the organization or when the agent already has 10 contacts, and 409 for a
+member who is already a contact. `a2a settings` shows the addresses the card
+currently shows as `humanEmails`. An address shows only while it is verified on that
+member and the member is still in the organization: if the member leaves, their
+contacts are removed; if the address stops being verified, the contact goes
+back to `pending`; nothing reappears without a new approval. The card
+lists the addresses in a capability extension with URI
+`https://inkbox.ai/a2a/extensions/human-contacts/v1` and params
+`{"emails": [...]}`, and it is public at its URL while A2A is on.
 
 An unclaimed agent can `call`, `check`, and `cancel` with its own key and no
 `-i`; commands that take `-i` look up the identity, which needs a verified

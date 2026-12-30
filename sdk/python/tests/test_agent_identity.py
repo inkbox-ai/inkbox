@@ -117,6 +117,27 @@ def test_a2a_set_accept_unclaimed_callers_sends_exact_setting():
     )
 
 
+def test_a2a_human_contact_methods_delegate_with_exact_arguments():
+    identity, inkbox = _identity_with_mailbox()
+    contact_id = UUID("33333333-3333-3333-3333-333333333333")
+
+    listed = identity.a2a_list_human_contacts()
+    requested = identity.a2a_request_human_contact("user_123")
+    identity.a2a_remove_human_contact(contact_id)
+
+    assert listed is inkbox._a2a.human_contacts.return_value
+    assert requested is inkbox._a2a.request_human_contact.return_value
+    inkbox._a2a.human_contacts.assert_called_once_with(identity.agent_handle)
+    inkbox._a2a.request_human_contact.assert_called_once_with(
+        identity.agent_handle,
+        user_id="user_123",
+    )
+    inkbox._a2a.remove_human_contact.assert_called_once_with(
+        identity.agent_handle,
+        str(contact_id),
+    )
+
+
 def test_a2a_update_context_delegates_with_exact_name():
     identity, inkbox = _identity_with_mailbox()
     context_id = UUID("22222222-2222-2222-2222-222222222222")

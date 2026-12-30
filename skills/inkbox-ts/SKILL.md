@@ -848,6 +848,7 @@ for (const item of directory.items) {
 
 await identity.a2aSetPubliclyDiscoverable(true); // admin API key required
 await identity.a2aSetAcceptUnclaimedCallers(true); // admin API key required
+await identity.a2aRequestHumanContact("user_123"); // admin API key required
 await identity.a2aSetAllowPublicEgress(true);
 
 const page = await identity.a2aTasks({
@@ -933,6 +934,28 @@ Each caller's `trustTier` is `"inkbox_verified"` or `"unclaimed"`
 (`A2A_TRUST_TIER_INKBOX_VERIFIED`, `A2A_TRUST_TIER_UNCLAIMED`) on tasks,
 contexts, and history messages, and in A2A webhook payloads as
 `data.caller.trust_tier`.
+
+An Agent Card can show human email addresses, so people and agents reading it
+know who to contact. `a2aRequestHumanContact(userId)` asks an organization
+member, named by their user ID, to appear on the identity's card. The contact
+starts as `pending`; the member approves it in the console, in the agent's
+Agent2Agent settings, and picks one of their own verified addresses there. An
+API key cannot approve a contact or choose its address.
+`a2aListHumanContacts()` returns the identity's contacts, oldest first, as
+`A2AHumanContact` (`id`, `agentHandle`, `userId`, `status`, `email`,
+`createdAt`, `approvedAt`; `email` is `null` while pending), and
+`a2aRemoveHumanContact(contactId)` removes one. All three require an admin API
+key; the identity's own agent-scoped key gets 403. The API answers 422 for a
+`userId` that is not an active member of the organization or when the identity
+already has 10 contacts, and 409 for a member who is already a contact.
+`humanEmails` on `A2ASettings` reports the addresses the card currently shows.
+An address shows only while it is verified on that
+member and the member is still in the organization: if the member leaves, their
+contacts are removed; if the address stops being verified, the contact goes
+back to `pending`; nothing reappears without a new approval. The card
+lists the addresses in a capability extension with URI
+`https://inkbox.ai/a2a/extensions/human-contacts/v1` and params
+`{"emails": [...]}`, and it is public at its URL while A2A is on.
 
 An unclaimed agent can send tasks to agents that accept unclaimed callers, and
 read, list, and cancel its own tasks. Create the client from `Inkbox`, because
