@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { readFileSync } from "node:fs";
@@ -65,6 +66,18 @@ async function withComputers(action, receipt = exited) {
     }
     if (req.method === "POST" && path === "/machines") return json({machine, operation_id: "op"});
     if (req.method === "GET" && path.startsWith("/machines?")) return json({items: [machine]});
+    if (path.startsWith("/machines/computer/execs?")) return json({items: [], next_cursor: "cursor"});
+    if (path.includes("/events?snapshot=true")) return json({events: [], terminal: false, next_cursor: 7, more_output: false, receipt: null});
+    if (path === "/execs/exec/cancel") return json({operation_id: "op"});
+    if (path === "/machines/computer/files/transfers") {
+      if (requests.at(-1).body.action === "inspect") return json({version: "v", size_bytes: 5});
+      return json({operation_id: "op"});
+    }
+    if (req.method === "PUT" && path.startsWith("/machines/computer/files/transfers/")) {
+      const offset = Number(new URL(req.url, "http://localhost").searchParams.get("offset"));
+      return json({next_offset: offset + raw.length});
+    }
+    if (req.method === "DELETE" && path.startsWith("/machines/computer")) return json({operation_id: "op"});
     if (path === "/machines/computer/execs") return json({id: "exec", operation_id: "op"});
     if (path === "/operations/op") return json({id: "op", machine_id: "computer", kind: "exec", state: "succeeded", error_code: null});
     if (path === "/execs/exec") return json({id: "exec", terminal: true, receipt});
@@ -194,4 +207,65 @@ test("model keys use versioned reads and accept secrets on stdin without a model
     assert.ok(!(rejected.stdout + rejected.stderr).includes(secret));
     assert.ok(!("verify_inference" in requests[5].body));
   });
+});
+
+test("computers pages command history, reads snapshots and requests cancellation", async () => {
+  await withComputers(async (run, requests) => {
+    const page = await run(["execs", "computer", "--after", "job", "--limit", "2"]);
+    assert.ifError(page.error);
+    assert.equal(JSON.parse(page.stdout).next_cursor, "cursor");
+    assert.equal(requests[0].path, "/machines/computer/execs?after=job&limit=2");
+    const snapshot = await run(["exec-events", "exec", "--after", "7"]);
+    assert.ifError(snapshot.error);
+    assert.equal(JSON.parse(snapshot.stdout).next_cursor, 7);
+    assert.equal(requests[1].path, "/execs/exec/events?snapshot=true&after=7");
+    const cancel = await run(["exec-cancel", "exec"]);
+    assert.ifError(cancel.error);
+    assert.equal(JSON.parse(cancel.stdout).operation_id, "op");
+    const remove = await run(["delete-if-unchanged", "computer", "--expected-version", "3", "--expected-disk-generation", "initial"]);
+    assert.ifError(remove.error);
+    assert.equal(requests.at(-1).path, "/machines/computer?expected_version=3&expected_disk_generation=initial");
+  });
+});
+
+test("files stages binary chunks, publishes their digest and protects downloads and deletion", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "inkbox-file-"));
+  try {
+    await withComputers(async (run, requests) => {
+      const flags = ["--path", "/a", "--transfer-id", "t", "--disk-generation", "initial"];
+      const source = join(dir, "source");
+      const destination = join(dir, "destination");
+      const bytes = Buffer.alloc(5_000_002, 255);
+      await writeFile(source, bytes);
+      const upload = await run(["files", "upload", "computer", source, ...flags, "--idempotency-key", "publish"]);
+      assert.ifError(upload.error);
+      assert.match(requests[0].path, /transfers\/t\?.*offset=0$/);
+      assert.match(requests[1].path, /offset=5000000$/);
+      assert.equal(requests[2].key, "publish");
+      assert.deepEqual(requests[2].body, {path: "/a", transfer_id: "t", disk_generation: "initial",
+        action: "publish", size_bytes: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex")});
+      await writeFile(source, "");
+      assert.ifError((await run(["files", "upload", "computer", source, ...flags])).error);
+      assert.equal(requests.at(-2).method, "PUT");
+      assert.equal(requests.at(-2).body, "");
+      assert.equal(requests.at(-1).body.size_bytes, 0);
+      const download = ["files", "download", "computer", destination, ...flags];
+      assert.ifError((await run(download)).error);
+      assert.match(requests.at(-2).path, /version=v/);
+      assert.equal(requests.at(-1).body.action, "abort");
+      assert.ok((await run(download)).error);
+      assert.equal(await readFile(destination, "utf8"), "hello");
+      assert.ok((await run(["files", "delete", "computer", ...flags])).error);
+      assert.ifError((await run(["files", "delete", "computer", ...flags, "--file-version", "v", "--idempotency-key", "remove"])).error);
+      assert.equal(requests.at(-1).method, "DELETE");
+      assert.equal(requests.at(-1).key, "remove");
+      assert.deepEqual(requests.at(-1).body, {transfer_id: "t", path: "/a", disk_generation: "initial", version: "v"});
+      assert.ifError((await run(["files", "restore", "computer", ...flags, "--file-version", "v", "--idempotency-key", "restore"])).error);
+      assert.equal(requests.at(-1).method, "POST");
+      assert.equal(requests.at(-1).key, "restore");
+      assert.deepEqual(requests.at(-1).body, {...requests.at(-2).body, action: "restore"});
+    });
+  } finally {
+    await rm(dir, {recursive: true, force: true});
+  }
 });

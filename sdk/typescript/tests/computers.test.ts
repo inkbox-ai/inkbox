@@ -223,3 +223,49 @@ it("accepts computer events in webhook subscriptions", async () => {
     agentIdentityId: "a", url: "https://example.com/h", eventTypes: ["computer.failed"]});
   expect(http.post.mock.calls[0][1].event_types).toEqual(["computer.failed"]);
 });
+
+it("requests a page of commands and snapshots output without opening a stream", async () => {
+  const http = {get: vi.fn(), post: vi.fn(), deleteWithResponse: vi.fn()};
+  const api = resource(http);
+  await api.create({name: "demo", templateId: "t", shapeId: "s", expectedDiskBytes: 42});
+  expect(http.post.mock.calls[0][1].expected_disk_bytes).toBe(42);
+  await api.listExecs("m", {limit: 2, after: "job"});
+  expect(http.get).toHaveBeenCalledWith("/computers/machines/m/execs", {limit: 2, after: "job"});
+  await api.execEvents("e", 7);
+  expect(http.get).toHaveBeenCalledWith("/computers/execs/e/events", {snapshot: "true", after: 7});
+  await api.getExec("e");
+  expect(http.get).toHaveBeenCalledWith("/computers/execs/e");
+  await api.cancelExec("e");
+  expect(http.post).toHaveBeenCalledWith("/computers/execs/e/cancel");
+  await api.deleteIfUnchanged("m", 4, "initial", "delete");
+  expect(http.deleteWithResponse).toHaveBeenCalledWith("/computers/machines/m", {
+    params: {expected_version: 4, expected_disk_generation: "initial"}, headers: {"Idempotency-Key": "delete"},
+  });
+});
+
+it("keeps file bytes binary and binds publication and deletion to the transfer", async () => {
+  const data = Uint8Array.of(0, 255);
+  const http = {post: vi.fn(), getBytes: vi.fn().mockResolvedValue({data}), putRaw: vi.fn(), deleteWithResponse: vi.fn()};
+  const api = resource(http);
+  const file = {transferId: "t", path: "/a", diskGeneration: "initial"};
+  const body = {transfer_id: "t", path: "/a", disk_generation: "initial"};
+  const url = "/computers/machines/m/files/transfers";
+  await api.inspectFile("m", file);
+  expect(http.post).toHaveBeenCalledWith(url, {...body, action: "inspect"});
+  expect(await api.readFileChunk("m", file, "v", 3)).toEqual(data);
+  expect(http.getBytes).toHaveBeenCalledWith(url + "/t", {path: "/a", disk_generation: "initial", version: "v", offset: 3});
+  await api.writeFileChunk("m", file, 0, data);
+  expect(http.putRaw).toHaveBeenCalledWith(url + "/t", data, "application/octet-stream",
+    {params: {path: "/a", disk_generation: "initial", offset: 0}});
+  await api.publishFile("m", file, 2, "a".repeat(64), "publish");
+  expect(http.post).toHaveBeenCalledWith(url, {...body, action: "publish", size_bytes: 2, sha256: "a".repeat(64)},
+    {headers: {"Idempotency-Key": "publish"}});
+  await api.abortFileTransfer("m", file);
+  expect(http.post).toHaveBeenCalledWith(url, {...body, action: "abort"});
+  await api.deleteFile("m", file, "v", "remove");
+  expect(http.deleteWithResponse).toHaveBeenCalledWith("/computers/machines/m/files",
+    {body: {...body, version: "v"}, headers: {"Idempotency-Key": "remove"}});
+  await api.restoreFile("m", file, "v", "restore");
+  expect(http.post).toHaveBeenCalledWith(url, {...body, action: "restore", version: "v"},
+    {headers: {"Idempotency-Key": "restore"}});
+});

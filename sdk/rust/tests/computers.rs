@@ -513,3 +513,106 @@ fn owner_only_url_errors_are_recognized_in_both_error_shapes() {
     assert!(!other.is_url_management_owner_only());
     assert!(other.to_string().contains("forbidden"));
 }
+
+#[test]
+fn command_pages_keep_their_cursors_and_cancellation_is_asynchronous() {
+    let server = MockServer::start();
+    server.mock(|when, then| {
+        when.method(GET).path("/api/v1/computers/machines/m/execs").query_param("after","e").query_param("limit","2");
+        then.status(200).json_body(json!({"items":[{"id":"job","started_at":"2026-01-01T00:00:00Z","state":"running","command_sha256":null}],"next_cursor":"job"}));
+    });
+    server.mock(|when, then| {
+        when.method(GET).path("/api/v1/computers/execs/job/events").query_param("snapshot","true").query_param("after","7");
+        then.status(200).json_body(json!({"events":[],"terminal":false,"receipt":null,"more_output":false,"next_cursor":7}));
+    });
+    server.mock(|when, then| {
+        when.method(POST).path("/api/v1/computers/execs/job/cancel");
+        then.status(202).json_body(json!({"operation_id":"op"}));
+    });
+    let inkbox = client(&server);
+    let api = inkbox.computers();
+    let page = api.list_execs("m", Some("e"), Some(2)).unwrap();
+    assert_eq!(page.next_cursor.as_deref(), Some("job"));
+    let snapshot = api.exec_events(&page.items[0].id, 7).unwrap();
+    assert!(!snapshot.terminal);
+    assert_eq!(snapshot.next_cursor, 7);
+    assert_eq!(api.cancel_exec("job").unwrap().operation_id, "op");
+}
+
+#[test]
+fn versioned_files_preserve_bytes_and_delete_only_the_inspected_version() {
+    let server = MockServer::start();
+    let files = "/api/v1/computers/machines/m/files";
+    server.mock(|when,then|{
+        when.method(POST).path(format!("{files}/transfers")).json_body(json!({"action":"inspect","transfer_id":"t","path":"/a","disk_generation":"initial"}));
+        then.status(200).json_body(json!({"size_bytes":3,"version":"v"}));
+    });
+    server.mock(|when, then| {
+        when.method(GET)
+            .path(format!("{files}/transfers/t"))
+            .query_param("version", "v")
+            .query_param("offset", "1")
+            .query_param("disk_generation", "initial");
+        then.status(200).body(vec![0u8, 255]);
+    });
+    server.mock(|when, then| {
+        when.method(PUT)
+            .path(format!("{files}/transfers/t"))
+            .query_param("offset", "0")
+            .body("abc");
+        then.status(200).json_body(json!({"next_offset":3}));
+    });
+    server.mock(|when,then|{
+        when.method(POST).path(format!("{files}/transfers")).header("idempotency-key","publish").json_body(json!({"action":"publish","transfer_id":"t","path":"/a","disk_generation":"initial","size_bytes":3,"sha256":"a".repeat(64)}));
+        then.status(202).json_body(json!({"operation_id":"created"}));
+    });
+    server.mock(|when, then| {
+        when.method(DELETE)
+            .path(files)
+            .header("idempotency-key", "remove")
+            .json_body(
+                json!({"transfer_id":"t","path":"/a","disk_generation":"initial","version":"v"}),
+            );
+        then.status(202)
+            .json_body(json!({"operation_id":"deleted"}));
+    });
+    let inkbox = client(&server);
+    let api = inkbox.computers();
+    let file = inkbox::computers::ComputerFileTransfer {
+        transfer_id: "t".into(),
+        path: "/a".into(),
+        disk_generation: "initial".into(),
+    };
+    let info = api.inspect_file("m", &file).unwrap();
+    assert_eq!(
+        api.read_file_chunk("m", &file, &info.version, 1).unwrap(),
+        [0, 255]
+    );
+    assert_eq!(
+        api.write_file_chunk("m", &file, 0, b"abc".to_vec())
+            .unwrap(),
+        3
+    );
+    assert_eq!(
+        api.publish_file("m", &file, 3, &"a".repeat(64), Some("publish"))
+            .unwrap()
+            .operation_id,
+        "created"
+    );
+    assert_eq!(
+        api.delete_file("m", &file, &info.version, Some("remove"))
+            .unwrap()
+            .operation_id,
+        "deleted"
+    );
+    server.mock(|when,then|{
+        when.method(POST).path(format!("{files}/transfers")).header("idempotency-key","restore").json_body(json!({"action":"restore","transfer_id":"t","path":"/a","disk_generation":"initial","version":"v"}));
+        then.status(202).json_body(json!({"operation_id":"restored"}));
+    });
+    assert_eq!(
+        api.restore_file("m", &file, &info.version, Some("restore"))
+            .unwrap()
+            .operation_id,
+        "restored"
+    );
+}

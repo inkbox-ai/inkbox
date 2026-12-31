@@ -133,6 +133,7 @@ pub struct ComputerTemplate {
     pub harness: Option<ComputerHarness>,
     pub software: ComputerSoftware,
     pub capabilities: Vec<String>,
+    pub compatible_shape_ids: Option<Vec<String>>,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct HostedTemplateDefaults {
@@ -251,6 +252,7 @@ pub struct Computer {
     pub vcpus: u32,
     pub memory_mib: u64,
     pub disk_bytes: u64,
+    pub disk_generation: Option<String>,
     pub desired: String,
     pub observed: String,
     pub version: i64,
@@ -275,11 +277,71 @@ pub struct ComputerCreated {
     pub operation_id: String,
 }
 #[derive(Clone, Debug, Deserialize)]
+pub struct ComputerExecSummary {
+    pub id: String,
+    pub started_at: String,
+    pub state: String,
+    pub command_sha256: Option<String>,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerExecPage {
+    pub items: Vec<ComputerExecSummary>,
+    pub next_cursor: Option<String>,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerExecStatus {
+    pub id: String,
+    pub machine_id: String,
+    pub terminal: bool,
+    pub receipt: Option<Value>,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerExecEvent {
+    pub seq: u64,
+    pub event: Value,
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerExecSnapshot {
+    pub events: Vec<ComputerExecEvent>,
+    pub terminal: bool,
+    pub receipt: Option<Value>,
+    pub more_output: bool,
+    pub next_cursor: u64,
+}
+#[derive(Clone, Debug, Serialize)]
+pub struct ComputerFileTransfer {
+    pub transfer_id: String,
+    pub path: String,
+    pub disk_generation: String,
+}
+impl ComputerFileTransfer {
+    fn chunk_path(&self, id: &str) -> String {
+        format!(
+            "{}/files/transfers/{}",
+            machine_path(id),
+            path_segment(&self.transfer_id)
+        )
+    }
+    fn query(&self, offset: u64) -> Vec<(&'static str, String)> {
+        vec![
+            ("path", self.path.clone()),
+            ("disk_generation", self.disk_generation.clone()),
+            ("offset", offset.to_string()),
+        ]
+    }
+}
+#[derive(Clone, Debug, Deserialize)]
+pub struct ComputerFileInfo {
+    pub version: String,
+    pub size_bytes: u64,
+}
+#[derive(Clone, Debug, Deserialize)]
 pub struct ComputerOperationStarted {
     pub operation_id: String,
 }
 #[derive(Clone, Debug, Deserialize)]
 pub struct ComputerOperation {
+    pub response: Option<Value>,
     pub id: String,
     pub machine_id: String,
     pub kind: String,
@@ -619,10 +681,22 @@ impl ComputersResource {
         input: &ComputerCreate,
         idempotency_key: Option<&str>,
     ) -> Result<ComputerCreated> {
+        self.create_with_expected_disk_bytes(input, None, idempotency_key)
+    }
+    pub fn create_with_expected_disk_bytes(
+        &self,
+        input: &ComputerCreate,
+        expected_disk_bytes: Option<u64>,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerCreated> {
+        let mut body = json!(input);
+        if let Some(bytes) = expected_disk_bytes {
+            body["expected_disk_bytes"] = json!(bytes);
+        }
         let key = key_header(idempotency_key)?;
         Ok(serde_json::from_value(self.http.post_with_headers(
             "/computers/machines",
-            Some(input),
+            Some(&body),
             NO_QUERY,
             &[("Idempotency-Key", &key)],
         )?)?)
@@ -694,6 +768,64 @@ impl ComputersResource {
                 &[("Idempotency-Key", &key)],
             )?,
         )?)
+    }
+    pub fn delete_if_unchanged(
+        &self,
+        id: &str,
+        expected_version: i64,
+        expected_disk_generation: &str,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerOperationStarted> {
+        let key = key_header(idempotency_key)?;
+        Ok(serde_json::from_value(
+            self.http.delete_with_response_params_and_headers(
+                &machine_path(id),
+                &[
+                    ("expected_version", expected_version.to_string()),
+                    (
+                        "expected_disk_generation",
+                        expected_disk_generation.to_owned(),
+                    ),
+                ],
+                &[("Idempotency-Key", &key)],
+            )?,
+        )?)
+    }
+    pub fn list_execs(
+        &self,
+        id: &str,
+        after: Option<&str>,
+        limit: Option<u32>,
+    ) -> Result<ComputerExecPage> {
+        let mut query = vec![("limit", limit.unwrap_or(50).to_string())];
+        if let Some(after) = after {
+            query.push(("after", after.to_owned()));
+        }
+        Ok(serde_json::from_value(
+            self.http
+                .get(&format!("{}/execs", machine_path(id)), &query)?,
+        )?)
+    }
+    pub fn get_exec(&self, exec_id: &str) -> Result<ComputerExecStatus> {
+        Ok(serde_json::from_value(self.http.get(
+            &format!("/computers/execs/{}", path_segment(exec_id)),
+            NO_QUERY,
+        )?)?)
+    }
+    /// Read available events without waiting for the command to finish.
+    pub fn exec_events(&self, exec_id: &str, after: u64) -> Result<ComputerExecSnapshot> {
+        Ok(serde_json::from_value(self.http.get(
+            &format!("/computers/execs/{}/events", path_segment(exec_id)),
+            &[("snapshot", "true".into()), ("after", after.to_string())],
+        )?)?)
+    }
+    /// Request cancellation. Check get_exec for the final outcome.
+    pub fn cancel_exec(&self, exec_id: &str) -> Result<ComputerOperationStarted> {
+        Ok(serde_json::from_value(self.http.post::<Value>(
+            &format!("/computers/execs/{}/cancel", path_segment(exec_id)),
+            None,
+            NO_QUERY,
+        )?)?)
     }
     pub fn operation(&self, id: &str) -> Result<ComputerOperation> {
         Ok(serde_json::from_value(self.http.get(
@@ -864,6 +996,118 @@ impl ComputersResource {
             &started.operation_id,
             Instant::now() + Duration::from_secs(120),
         )
+    }
+    /// Reuse the transfer ID and returned version for reads or deletion.
+    pub fn inspect_file(&self, id: &str, file: &ComputerFileTransfer) -> Result<ComputerFileInfo> {
+        let mut body = json!(file);
+        body["action"] = json!("inspect");
+        Ok(serde_json::from_value(self.http.post(
+            &format!("{}/files/transfers", machine_path(id)),
+            Some(&body),
+            NO_QUERY,
+        )?)?)
+    }
+    pub fn abort_file_transfer(&self, id: &str, file: &ComputerFileTransfer) -> Result<bool> {
+        #[derive(Deserialize)]
+        struct Abort {
+            aborted: bool,
+        }
+        let mut body = json!(file);
+        body["action"] = json!("abort");
+        let result: Abort = serde_json::from_value(self.http.post(
+            &format!("{}/files/transfers", machine_path(id)),
+            Some(&body),
+            NO_QUERY,
+        )?)?;
+        Ok(result.aborted)
+    }
+    pub fn read_file_chunk(
+        &self,
+        id: &str,
+        file: &ComputerFileTransfer,
+        version: &str,
+        offset: u64,
+    ) -> Result<Vec<u8>> {
+        let mut query = file.query(offset);
+        query.push(("version", version.to_owned()));
+        self.http
+            .get_bytes(&file.chunk_path(id), "application/octet-stream", &query)
+    }
+    /// Returns the next offset for staging.
+    pub fn write_file_chunk(
+        &self,
+        id: &str,
+        file: &ComputerFileTransfer,
+        offset: u64,
+        content: Vec<u8>,
+    ) -> Result<u64> {
+        #[derive(Deserialize)]
+        struct Staged {
+            next_offset: u64,
+        }
+        let result: Staged = serde_json::from_value(self.http.put_bytes(
+            &file.chunk_path(id),
+            content,
+            &file.query(offset),
+            &[],
+        )?)?;
+        Ok(result.next_offset)
+    }
+    /// Publish staged bytes only if the destination does not exist.
+    pub fn publish_file(
+        &self,
+        id: &str,
+        file: &ComputerFileTransfer,
+        size_bytes: u64,
+        sha256: &str,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerOperationStarted> {
+        let key = key_header(idempotency_key)?;
+        let mut body = json!(file);
+        body["action"] = json!("publish");
+        body["size_bytes"] = json!(size_bytes);
+        body["sha256"] = json!(sha256);
+        Ok(serde_json::from_value(self.http.post_with_headers(
+            &format!("{}/files/transfers", machine_path(id)),
+            Some(&body),
+            NO_QUERY,
+            &[("Idempotency-Key", &key)],
+        )?)?)
+    }
+    pub fn delete_file(
+        &self,
+        id: &str,
+        file: &ComputerFileTransfer,
+        version: &str,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerOperationStarted> {
+        let key = key_header(idempotency_key)?;
+        let mut body = json!(file);
+        body["version"] = json!(version);
+        Ok(serde_json::from_value(self.http.delete_json(
+            &format!("{}/files", machine_path(id)),
+            &body,
+            &[("Idempotency-Key", &key)],
+        )?)?)
+    }
+    /// Recover a disputed file with its deletion details and a new idempotency key.
+    pub fn restore_file(
+        &self,
+        id: &str,
+        file: &ComputerFileTransfer,
+        version: &str,
+        idempotency_key: Option<&str>,
+    ) -> Result<ComputerOperationStarted> {
+        let key = key_header(idempotency_key)?;
+        let mut body = json!(file);
+        body["action"] = json!("restore");
+        body["version"] = json!(version);
+        Ok(serde_json::from_value(self.http.post_with_headers(
+            &format!("{}/files/transfers", machine_path(id)),
+            Some(&body),
+            NO_QUERY,
+            &[("Idempotency-Key", &key)],
+        )?)?)
     }
     pub fn snapshots(&self, id: &str) -> Result<Vec<ComputerSnapshot>> {
         #[derive(Deserialize)]

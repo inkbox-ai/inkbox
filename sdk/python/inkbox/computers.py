@@ -100,6 +100,7 @@ class ComputerTemplate(TypedDict):
     harness: HostingHarness | None
     software: ComputerSoftware
     capabilities: list[str]
+    compatible_shape_ids: NotRequired[list[str]]
 
 
 class HostedTemplateDefaults(TypedDict):
@@ -207,6 +208,7 @@ class Computer(TypedDict):
     vcpus: int
     memory_mib: int
     disk_bytes: int
+    disk_generation: NotRequired[str]
     desired: str
     observed: str
     version: int
@@ -226,6 +228,49 @@ class ComputerCreated(TypedDict):
     operation_id: str
 
 
+class ComputerExecSummary(TypedDict):
+    id: str
+    started_at: str
+    state: str
+    command_sha256: str | None
+
+
+class ComputerExecPage(TypedDict):
+    items: list[ComputerExecSummary]
+    next_cursor: str | None
+
+
+class ComputerExecStatus(TypedDict):
+    id: str
+    machine_id: str
+    terminal: bool
+    receipt: dict[str, Any] | None
+
+
+class ComputerExecEvent(TypedDict):
+    seq: int
+    event: dict[str, Any]
+
+
+class ComputerExecSnapshot(TypedDict):
+    events: list[ComputerExecEvent]
+    terminal: bool
+    receipt: dict[str, Any] | None
+    more_output: bool
+    next_cursor: int
+
+
+class ComputerFileTransfer(TypedDict):
+    transfer_id: str
+    path: str
+    disk_generation: str
+
+
+class ComputerFileInfo(TypedDict):
+    version: str
+    size_bytes: int
+
+
 class ComputerOperationStarted(TypedDict):
     operation_id: str
 
@@ -235,6 +280,7 @@ class ComputerOperation(TypedDict):
     machine_id: str
     kind: str
     state: Literal['queued', 'dispatching', 'succeeded', 'failed', 'outcome_unknown']
+    response: NotRequired[dict[str, Any] | None]
     error_code: str | None
     created_at: str
     updated_at: str
@@ -364,7 +410,7 @@ class ComputersResource:
         return f"/computers/machines/{quote(computer_id, safe='')}"
 
     def create(
-        self, *, name: str, template_id: str, shape_id: str,
+        self, *, name: str, template_id: str, shape_id: str, expected_disk_bytes: int | None = None,
         identity_id: str | None = None, idempotency_key: str | None = None,
     ) -> ComputerCreated:
         """Create a computer owned by an agent; it counts against the organization's computer limit.
@@ -378,6 +424,8 @@ class ComputersResource:
         body: dict[str, Any] = {'name': name, 'template_id': template_id, 'shape_id': shape_id}
         if identity_id is not None:
             body['identity_id'] = identity_id
+        if expected_disk_bytes is not None:
+            body['expected_disk_bytes'] = expected_disk_bytes
         return self._http.post('/computers/machines', json=body, headers=_key(idempotency_key))
 
     def list(self, *, after: str | None = None, limit: int = 50) -> list[Computer]:
@@ -421,6 +469,30 @@ class ComputersResource:
         A hosted agent's computer returns 409 ``hosted_computer``; remove hosting instead.
         """
         return self._http.delete_with_response(self._machine(computer_id), headers=_key(idempotency_key))
+
+    def delete_if_unchanged(
+        self, computer_id: str, *, expected_version: int, expected_disk_generation: str,
+        idempotency_key: str | None = None,
+    ) -> ComputerOperationStarted:
+        return self._http.delete_with_response(
+            self._machine(computer_id), headers=_key(idempotency_key),
+            params={'expected_version': expected_version, 'expected_disk_generation': expected_disk_generation},
+        )
+
+    def list_execs(self, computer_id: str, *, after: str | None = None, limit: int = 50) -> ComputerExecPage:
+        return self._http.get(f'{self._machine(computer_id)}/execs', params={'after': after, 'limit': limit})
+
+    def get_exec(self, exec_id: str) -> ComputerExecStatus:
+        return self._http.get(f"/computers/execs/{quote(exec_id, safe='')}")
+
+    def exec_events(self, exec_id: str, *, after: int = 0) -> ComputerExecSnapshot:
+        """Read available events without waiting for the command to finish."""
+        return self._http.get(f"/computers/execs/{quote(exec_id, safe='')}/events",
+                              params={'snapshot': 'true', 'after': after})
+
+    def cancel_exec(self, exec_id: str) -> ComputerOperationStarted:
+        """Request cancellation. Check get_exec for the final outcome."""
+        return self._http.post(f"/computers/execs/{quote(exec_id, safe='')}/cancel")
 
     def operation(self, operation_id: str) -> ComputerOperation:
         return cast(ComputerOperation, self._http.get(f"/computers/operations/{quote(operation_id, safe='')}"))
@@ -478,6 +550,52 @@ class ComputersResource:
                 'stdout': stdout.decode('utf-8', 'replace'), 'stderr': stderr.decode('utf-8', 'replace'),
                 'stdout_truncated': receipt.get('stdout_truncated', False) or len(stdout) < want_out,
                 'stderr_truncated': receipt.get('stderr_truncated', False) or len(stderr) < want_err}
+
+    def inspect_file(self, computer_id: str, file: ComputerFileTransfer) -> ComputerFileInfo:
+        """Reuse the transfer ID and returned version for reads or deletion."""
+        return self._http.post(f'{self._machine(computer_id)}/files/transfers', json={**file, 'action': 'inspect'})
+
+    def abort_file_transfer(self, computer_id: str, file: ComputerFileTransfer) -> dict[str, bool]:
+        return self._http.post(f'{self._machine(computer_id)}/files/transfers', json={**file, 'action': 'abort'})
+
+    def read_file_chunk(self, computer_id: str, file: ComputerFileTransfer, *, version: str, offset: int) -> bytes:
+        transfer = quote(file['transfer_id'], safe='')
+        return self._http.get_bytes(
+            f'{self._machine(computer_id)}/files/transfers/{transfer}', accept='application/octet-stream',
+            params={'path': file['path'], 'disk_generation': file['disk_generation'], 'offset': offset, 'version': version},
+        )
+
+    def write_file_chunk(
+        self, computer_id: str, file: ComputerFileTransfer, content: bytes, *, offset: int,
+    ) -> dict[str, int]:
+        transfer = quote(file['transfer_id'], safe='')
+        return self._http.put_bytes(
+            f'{self._machine(computer_id)}/files/transfers/{transfer}', content=content,
+            params={'path': file['path'], 'disk_generation': file['disk_generation'], 'offset': offset},
+        )
+
+    def publish_file(
+        self, computer_id: str, file: ComputerFileTransfer, *, size_bytes: int, sha256: str,
+        idempotency_key: str | None = None,
+    ) -> ComputerOperationStarted:
+        """Publish staged bytes only if the destination does not exist."""
+        return self._http.post(
+            f'{self._machine(computer_id)}/files/transfers', headers=_key(idempotency_key),
+            json={**file, 'action': 'publish', 'size_bytes': size_bytes, 'sha256': sha256},
+        )
+
+    def delete_file(
+        self, computer_id: str, file: ComputerFileTransfer, *, version: str, idempotency_key: str | None = None,
+    ) -> ComputerOperationStarted:
+        return self._http.delete_with_response(f'{self._machine(computer_id)}/files', json={**file, 'version': version},
+                                               headers=_key(idempotency_key))
+
+    def restore_file(
+        self, computer_id: str, file: ComputerFileTransfer, *, version: str, idempotency_key: str | None = None,
+    ) -> ComputerOperationStarted:
+        """Recover a disputed file with its deletion details and a new idempotency key."""
+        return self._http.post(f'{self._machine(computer_id)}/files/transfers',
+                               json={**file, 'action': 'restore', 'version': version}, headers=_key(idempotency_key))
 
     def read_file(self, computer_id: str, path: str) -> bytes:
         """Read a whole file from a running computer."""

@@ -394,6 +394,14 @@ impl HttpTransport {
         raise_for_status(self.send(rb, &self.url(path))?)?.json_or_null()
     }
 
+    pub(crate) fn delete_json(&self, path: &str, body: &Value, headers: Headers) -> Result<Value> {
+        let rb = self.client.delete(self.url(path)).json(body);
+        let rb = headers
+            .iter()
+            .fold(rb, |request, (name, value)| request.header(*name, *value));
+        raise_for_status(self.send(rb, &self.url(path))?)?.json_value()
+    }
+
     /// POST one file as `multipart/form-data`. Used for media uploads.
     pub fn post_multipart(
         &self,

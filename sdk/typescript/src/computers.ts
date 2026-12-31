@@ -83,6 +83,7 @@ export interface ComputerTemplate {
   harness: HostingHarness | null;
   software: ComputerSoftware;
   capabilities: string[];
+  compatible_shape_ids?: string[];
 }
 export interface ComputerTemplates {
   items: ComputerTemplate[];
@@ -128,6 +129,7 @@ export interface Computer {
   vcpus: number;
   memory_mib: number;
   disk_bytes: number;
+  disk_generation?: string;
   desired: string;
   observed: string;
   version: number;
@@ -146,6 +148,7 @@ export interface ComputerOperationStarted { operation_id: string }
 export interface ComputerOperation {
   id: string; machine_id: string; kind: string;
   state: "queued" | "dispatching" | "succeeded" | "failed" | "outcome_unknown";
+  response?: {path: string; size_bytes?: number; sha256?: string} | null;
   error_code: string | null; created_at: string; updated_at: string;
 }
 export interface ComputerUpdated {
@@ -169,6 +172,7 @@ export interface ComputerFork { workflow_id: string; machine_id: string; operati
 export interface ComputerCreateOptions {
   name: string;
   templateId: string;
+  expectedDiskBytes?: number;
   shapeId: string;
   /** Owning agent; required with an organization key, optional with an agent key. */
   identityId?: string;
@@ -190,13 +194,36 @@ export interface ComputerExecOptions {
   idempotencyKey?: string;
 }
 
-interface ExecReceipt {
-  state?: ComputerExecResult["state"]; exit_code?: number | null; signal?: number | null;
+export interface ComputerExecPage {
+  items: {id: string; started_at: string; state: string; command_sha256: string | null}[];
+  next_cursor: string | null;
+}
+export interface ComputerExecStatus {
+  id: string; machine_id: string; terminal: boolean; receipt: ComputerExecReceipt | null;
+}
+export interface ComputerExecSnapshot {
+  events: {seq: number; event: ExecEvent}[];
+  terminal: boolean; receipt: ComputerExecReceipt | null; more_output: boolean; next_cursor: number;
+}
+export interface ComputerFileTransfer {
+  transferId: string; path: string; diskGeneration: string;
+}
+export interface ComputerFileInfo { version: string; size_bytes: number }
+
+function transferBody(file: ComputerFileTransfer) {
+  return {transfer_id: file.transferId, path: file.path, disk_generation: file.diskGeneration};
+}
+
+export interface ComputerExecReceipt {
+  exec_id?: string;
+  state?: ComputerExecResult["state"] | "admitted" | "running";
+  exit_code?: number | null; signal?: number | null;
   stdout_bytes?: number; stderr_bytes?: number; stdout_truncated?: boolean; stderr_truncated?: boolean;
 }
 interface ExecEvent {
-  stdout?: {data_base64?: string};
-  stderr?: {data_base64?: string};
+  receipt?: ComputerExecReceipt;
+  stdout?: {data_base64?: string; next_offset?: number};
+  stderr?: {data_base64?: string; next_offset?: number};
 }
 
 const POLL_MS = 1000;
@@ -291,6 +318,7 @@ export class ComputersResource {
   create(options: ComputerCreateOptions): Promise<ComputerCreated> {
     const body: Record<string, unknown> = {name: options.name, template_id: options.templateId, shape_id: options.shapeId};
     if (options.identityId !== undefined) body.identity_id = options.identityId;
+    if (options.expectedDiskBytes !== undefined) body.expected_disk_bytes = options.expectedDiskBytes;
     return this.http.post("/computers/machines", body, keyHeader(options.idempotencyKey));
   }
   /** Computers visible to the caller, ordered by ID; pass the last ID as `after`. */
@@ -319,6 +347,27 @@ export class ComputersResource {
   /** Delete a computer and its disk. A hosted agent's computer returns 409 `hosted_computer`; remove hosting instead. */
   delete(id: string, idempotencyKey?: string): Promise<ComputerOperationStarted> {
     return this.http.deleteWithResponse(this.machine(id), keyHeader(idempotencyKey));
+  }
+  deleteIfUnchanged(id: string, expectedVersion: number, expectedDiskGeneration: string,
+    idempotencyKey?: string): Promise<ComputerOperationStarted> {
+    return this.http.deleteWithResponse(this.machine(id), {
+      params: {expected_version: expectedVersion, expected_disk_generation: expectedDiskGeneration},
+      ...keyHeader(idempotencyKey),
+    });
+  }
+  listExecs(id: string, options: {after?: string; limit?: number} = {}): Promise<ComputerExecPage> {
+    return this.http.get(`${this.machine(id)}/execs`, {after: options.after, limit: options.limit ?? 50});
+  }
+  getExec(execId: string): Promise<ComputerExecStatus> {
+    return this.http.get(`/computers/execs/${encodeURIComponent(execId)}`);
+  }
+  /** Read available events without waiting for the command to finish. */
+  execEvents(execId: string, after = 0): Promise<ComputerExecSnapshot> {
+    return this.http.get(`/computers/execs/${encodeURIComponent(execId)}/events`, {snapshot: "true", after});
+  }
+  /** Request cancellation. Check getExec for the final outcome. */
+  cancelExec(execId: string): Promise<ComputerOperationStarted> {
+    return this.http.post(`/computers/execs/${encodeURIComponent(execId)}/cancel`);
   }
   operation(id: string): Promise<ComputerOperation> {
     return this.http.get(`/computers/operations/${encodeURIComponent(id)}`);
@@ -355,7 +404,7 @@ export class ComputersResource {
       return {id: started.id, state: definite ? "failed" : "outcome_unknown", exit_code: null, signal: null,
         stdout: "", stderr: "", stdout_truncated: false, stderr_truncated: false};
     }
-    let final: {terminal: boolean; receipt?: ExecReceipt | null};
+    let final: {terminal: boolean; receipt?: (ComputerExecReceipt & {state?: ComputerExecResult["state"]}) | null};
     while (!(final = await this.http.get(execPath)).terminal) {
       if (Date.now() > deadline) throw new InkboxError(`Exec ${started.id} did not finish`);
       await sleep(POLL_MS);
@@ -380,6 +429,39 @@ export class ComputersResource {
       stdout_truncated: (receipt.stdout_truncated ?? false) || stdout.length < wantOut,
       stderr_truncated: (receipt.stderr_truncated ?? false) || stderr.length < wantErr,
     };
+  }
+  /** Reuse the transfer ID and returned version for reads or deletion. */
+  inspectFile(id: string, file: ComputerFileTransfer): Promise<ComputerFileInfo> {
+    return this.http.post(`${this.machine(id)}/files/transfers`, {action: "inspect", ...transferBody(file)});
+  }
+  abortFileTransfer(id: string, file: ComputerFileTransfer): Promise<{aborted: boolean}> {
+    return this.http.post(`${this.machine(id)}/files/transfers`, {action: "abort", ...transferBody(file)});
+  }
+  async readFileChunk(id: string, file: ComputerFileTransfer, version: string, offset: number): Promise<Uint8Array> {
+    const result = await this.http.getBytes(`${this.machine(id)}/files/transfers/${encodeURIComponent(file.transferId)}`,
+      {path: file.path, disk_generation: file.diskGeneration, version, offset});
+    return result.data;
+  }
+  writeFileChunk(id: string, file: ComputerFileTransfer, offset: number, data: Uint8Array): Promise<{next_offset: number}> {
+    return this.http.putRaw(`${this.machine(id)}/files/transfers/${encodeURIComponent(file.transferId)}`,
+      data, "application/octet-stream", {params: {path: file.path, disk_generation: file.diskGeneration, offset}});
+  }
+  /** Publish staged bytes only if the destination does not exist. */
+  publishFile(id: string, file: ComputerFileTransfer, sizeBytes: number, sha256: string,
+    idempotencyKey?: string): Promise<ComputerOperationStarted> {
+    return this.http.post(`${this.machine(id)}/files/transfers`,
+      {action: "publish", ...transferBody(file), size_bytes: sizeBytes, sha256}, keyHeader(idempotencyKey));
+  }
+  deleteFile(id: string, file: ComputerFileTransfer, version: string,
+    idempotencyKey?: string): Promise<ComputerOperationStarted> {
+    return this.http.deleteWithResponse(`${this.machine(id)}/files`,
+      {body: {...transferBody(file), version}, ...keyHeader(idempotencyKey)});
+  }
+  /** Recover a disputed file with its deletion details and a new idempotency key. */
+  restoreFile(id: string, file: ComputerFileTransfer, version: string,
+    idempotencyKey?: string): Promise<ComputerOperationStarted> {
+    return this.http.post(`${this.machine(id)}/files/transfers`,
+      {action: "restore", ...transferBody(file), version}, keyHeader(idempotencyKey));
   }
   /** Read a whole file from a running computer. */
   async readFile(id: string, path: string): Promise<Uint8Array> {

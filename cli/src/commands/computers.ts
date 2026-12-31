@@ -1,6 +1,8 @@
-import { readFile, writeFile } from "node:fs/promises";
-import { Command, Option } from "commander";
-import type { HostingCapabilitiesOptions, ModelKeyInput } from "@inkbox/sdk";
+import { createHash } from "node:crypto";
+import { createReadStream } from "node:fs";
+import { open, readFile, stat, unlink, writeFile } from "node:fs/promises";
+import { Command, InvalidArgumentError, Option } from "commander";
+import type { ComputerFileTransfer, HostingCapabilitiesOptions, ModelKeyInput } from "@inkbox/sdk";
 import { readSecretFromStdin, redactSecretError } from "../invitation-token.js";
 import { createClient, getGlobalOpts } from "../client.js";
 import { output } from "../output.js";
@@ -26,14 +28,46 @@ export function registerComputersCommands(program: Command): void {
       output(await createClient(getGlobalOpts(this)).computers.hostingCapabilities(options), { json: true });
     }));
   registerModelKeys(computers);
+  registerFiles(computers);
+  computers.command("execs <id>").description("List recent commands on a computer")
+    .option("--after <cursor>", "Continue from next_cursor")
+    .option("--limit <number>", "Maximum commands", integer)
+    .action(withErrorHandler(async function (this: Command, id: string, opts: {after?: string; limit?: number}) {
+      output(await createClient(getGlobalOpts(this)).computers.listExecs(id, opts), {json: true});
+    }));
+  for (const [command, method, description] of [
+    ["exec-get", "getExec", "Read command status and receipt"],
+    ["exec-cancel", "cancelExec", "Request cancellation and return the operation ID"],
+    ["operation", "operation", "Read operation status"],
+  ] as const) {
+    computers.command(`${command} <id>`).description(description)
+      .action(withErrorHandler(async function (this: Command, id: string) {
+        output(await createClient(getGlobalOpts(this)).computers[method](id), {json: true});
+      }));
+  }
+  computers.command("exec-events <exec-id>").description("Read one page of available command events")
+    .option("--after <sequence>", "Continue from next_cursor", integer)
+    .action(withErrorHandler(async function (this: Command, id: string, opts: {after?: number}) {
+      output(await createClient(getGlobalOpts(this)).computers.execEvents(id, opts.after), {json: true});
+    }));
+  computers.command("delete-if-unchanged <id>").description("Delete only the specified computer version and disk")
+    .requiredOption("--expected-version <number>", "Version from get", integer)
+    .requiredOption("--expected-disk-generation <generation>", "Disk generation from get")
+    .option("--idempotency-key <key>", "Reuse when retrying this deletion")
+    .action(withErrorHandler(async function (this: Command, id: string,
+      opts: {expectedVersion: number; expectedDiskGeneration: string; idempotencyKey?: string}) {
+      output(await createClient(getGlobalOpts(this)).computers.deleteIfUnchanged(
+        id, opts.expectedVersion, opts.expectedDiskGeneration, opts.idempotencyKey), {json: true});
+    }));
   computers.command("create").description("Create a stopped computer owned by an agent; once get shows it stopped, start it before exec or cp. It counts against the organization's computer limit")
     .requiredOption("--name <name>", "Computer name")
     .requiredOption("--template <id>", "Template ID from `computers templates`")
     .requiredOption("--shape <id>", "CPU/RAM allocation from `computers shapes`")
+    .option("--expected-disk-bytes <bytes>", "Require this template disk size", integer)
     .option("--identity <id>", "Owning agent identity ID; required with an organization API key")
-    .action(withErrorHandler(async function (this: Command, opts: {name: string; template: string; shape: string; identity?: string}) {
+    .action(withErrorHandler(async function (this: Command, opts: {name: string; template: string; shape: string; expectedDiskBytes?: number; identity?: string}) {
       const global = getGlobalOpts(this);
-      const created = await createClient(global).computers.create({name: opts.name, templateId: opts.template, shapeId: opts.shape, identityId: opts.identity});
+      const created = await createClient(global).computers.create({name: opts.name, templateId: opts.template, shapeId: opts.shape, expectedDiskBytes: opts.expectedDiskBytes, identityId: opts.identity});
       output(global.json ? created : {...created.machine, operation_id: created.operation_id}, {json: !!global.json});
     }));
   computers.command("list").description("List computers you can access")
@@ -102,6 +136,82 @@ export function registerComputersCommands(program: Command): void {
         await writeFile(destination, data);
         output({path: destination, bytes: data.length}, {json: !!global.json});
       }
+    }));
+}
+
+function integer(value: string): number {
+  if (!/^\d+$/.test(value) || !Number.isSafeInteger(Number(value))) throw new InvalidArgumentError("Expected a nonnegative integer");
+  return Number(value);
+}
+
+function registerFiles(computers: Command): void {
+  const files = computers.command("files").description("Transfer and delete versioned files on a running computer");
+  const transfer = (command: string) => files.command(command)
+    .requiredOption("--transfer-id <uuid>", "Unique ID to reuse throughout this transfer")
+    .requiredOption("--disk-generation <generation>", "Disk generation from get")
+    .requiredOption("--path <path>", "Absolute path on the computer");
+
+  transfer("inspect <id>").description("Get the version and size for download or deletion")
+    .action(withErrorHandler(async function (this: Command, id: string, file: ComputerFileTransfer) {
+      output(await createClient(getGlobalOpts(this)).computers.inspectFile(id, file), {json: true});
+    }));
+  transfer("abort <id>").description("Discard a pending transfer")
+    .action(withErrorHandler(async function (this: Command, id: string, file: ComputerFileTransfer) {
+      output(await createClient(getGlobalOpts(this)).computers.abortFileTransfer(id, file), {json: true});
+    }));
+  for (const [command, method, description] of [
+    ["delete", "deleteFile", "Request deletion of an inspected file"],
+    ["restore", "restoreFile", "Recover a disputed file using its original deletion details"],
+  ] as const) {
+    transfer(`${command} <id>`).description(description)
+      .requiredOption("--file-version <version>", "Version from inspect with this transfer ID")
+      .option("--idempotency-key <key>", "Use a new key for each action and reuse it for retries")
+      .action(withErrorHandler(async function (this: Command, id: string,
+        file: ComputerFileTransfer & {fileVersion: string; idempotencyKey?: string}) {
+        output(await createClient(getGlobalOpts(this)).computers[method](id, file, file.fileVersion, file.idempotencyKey), {json: true});
+      }));
+  }
+  transfer("upload <id> <source>").description("Stage a local file and request publication at a new path")
+    .option("--idempotency-key <key>", "Key for the publication request")
+    .action(withErrorHandler(async function (this: Command, id: string, source: string,
+      file: ComputerFileTransfer & {idempotencyKey?: string}) {
+      const api = createClient(getGlobalOpts(this)).computers;
+      if ((await stat(source)).size > 500_000_000) throw new Error("Uploads are limited to 500 MB");
+      const hash = createHash("sha256");
+      let offset = 0;
+      for await (const chunk of createReadStream(source, {highWaterMark: 5_000_000})) {
+        const {next_offset} = await api.writeFileChunk(id, file, offset, chunk);
+        if (next_offset !== offset + chunk.length) throw new Error("Unexpected upload offset");
+        hash.update(chunk);
+        offset = next_offset;
+      }
+      if (!offset) await api.writeFileChunk(id, file, 0, Buffer.alloc(0));
+      output(await api.publishFile(id, file, offset, hash.digest("hex"), file.idempotencyKey), {json: true});
+    }));
+  transfer("download <id> <destination>").description("Download one file version to a new local path")
+    .action(withErrorHandler(async function (this: Command, id: string, destination: string, file: ComputerFileTransfer) {
+      const api = createClient(getGlobalOpts(this)).computers;
+      const {version, size_bytes} = await api.inspectFile(id, file);
+      let offset = 0;
+      try {
+        const target = await open(destination, "wx", 0o600);
+        try {
+          while (offset < size_bytes) {
+            const chunk = await api.readFileChunk(id, file, version, offset);
+            if (!chunk.length || offset + chunk.length > size_bytes) throw new Error("Unexpected download length");
+            await target.writeFile(chunk);
+            offset += chunk.length;
+          }
+        } catch (error) {
+          await unlink(destination);
+          throw error;
+        } finally {
+          await target.close();
+        }
+      } finally {
+        await api.abortFileTransfer(id, file).catch(() => console.error("Could not release the file transfer."));
+      }
+      output({path: destination, bytes: offset, version}, {json: true});
     }));
 }
 

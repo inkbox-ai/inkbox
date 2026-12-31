@@ -616,6 +616,7 @@ export type {WhatsAppWebhookEventType,WhatsAppWebhookReaction,WhatsAppWebhookMes
 
 export type { HostingExecution, HostingExecutionPage, ExecutionMode, HostingConfiguration, HostingQuotaBlocker, HostingUpdate, HostingDelivery, HostingModel, HostingHarness, HostingPort, HostingPortSetting, HostingPorts, HostingPortsUpdate } from "./identities/hosting.js";
 
+export type { ComputerExecPage, ComputerExecReceipt, ComputerExecStatus, ComputerExecSnapshot, ComputerFileTransfer, ComputerFileInfo } from "./computers.js";
 export { ComputersResource } from "./computers.js";
 export type { ComputerShape, ComputerShapes, Computer, ComputerPortSetting, ComputerPort, ComputerCreated, ComputerOperationStarted, ComputerOperation, ComputerUpdated, ComputerExecResult, ComputerSnapshot, ComputerSnapshotStarted, ComputerActivationStarted, ComputerFork, ComputerCreateOptions, ComputerUpdateOptions, ComputerExecOptions } from "./computers.js";
 export type { HostingAdmission, HostingCapabilities, HostingCapabilitiesOptions, HostingCapability, HostingProviderCapability, HostingRoute, HostingFunding, ModelProvider, ModelKey, ModelKeyInput, ModelKeyChange } from "./computers.js";
