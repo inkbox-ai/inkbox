@@ -244,7 +244,10 @@ export interface IMessageConnectionSearchOptions {
   q?: string;
   kind?: "person" | "group";
   status?: "connected" | "no_messages";
+  /** Requires q or participants. */
   includeEnded?: boolean;
+  /** Exact E.164 numbers or email addresses (1–100). Any match counts, including groups they are in. */
+  participants?: string[];
   lineId?: string;
   lineType?: "dedicated" | "organization_shared" | "inkbox_shared";
   agentIdentityId?: string;

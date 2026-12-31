@@ -339,12 +339,13 @@ export function registerIMessageCommands(program: Command): void {
     .command("connections")
     .description("Search people and groups (admin API key only)")
     .option("--q <query>", "Contact name, number or agent handle")
+    .option("--participants <addresses...>", "Match any exact email address or E.164 phone number, including in groups")
     .option("-i, --identity <handle>", "Only this agent identity")
     .option("--line-id <id>", "Only this line")
     .addOption(new Option("--line-type <type>").choices(["dedicated", "organization_shared", "inkbox_shared"]))
     .addOption(new Option("--kind <kind>").choices(["person", "group"]))
     .addOption(new Option("--status <status>").choices(["connected", "no_messages"]))
-    .option("--include-ended", "Also return ended connections after live results (requires --q and connected status)")
+    .option("--include-ended", "Also return ended connections after live results (requires --q or --participants, and connected status)")
     .addOption(new Option("--sort <order>").choices(["newest", "oldest"]))
     .option("--cursor <cursor>", "Continue with the same filters")
     .option("--limit <n>", "Page size, 1–100", "50")
@@ -358,6 +359,7 @@ export function registerIMessageCommands(program: Command): void {
       const identity = opts.identity ? await client.getIdentity(opts.identity) : null;
       const page = await client.imessages.searchConnections({
         q: opts.q, kind: opts.kind, status: opts.status, includeEnded: opts.includeEnded,
+        participants: opts.participants,
         agentIdentityId: identity?.id, lineId: opts.lineId, lineType: opts.lineType,
         sort: opts.sort, cursor: opts.cursor, limit: Number(opts.limit),
       });
@@ -368,6 +370,14 @@ export function registerIMessageCommands(program: Command): void {
         "lastMessageAt", "codeExpiresAt", "endedAt", "endReason", "canDisconnect",
       ] });
       output(summary, { json: false });
+    }));
+
+  imessage
+    .command("get-connection <connection-id>")
+    .description("Read one connection, connected or ended: its number, status and end reason (admin API key only)")
+    .action(withErrorHandler(async function (this: Command, connectionId: string) {
+      const global = getGlobalOpts(this);
+      output(await createClient(global).imessages.getConnection(connectionId), { json: !!global.json });
     }));
 
   imessage

@@ -320,7 +320,11 @@ pub struct IMessageConnectionSearchOptions {
     pub kind: Option<String>,
     /// connected (default) or no_messages.
     pub status: Option<String>,
+    /// Requires q or participants.
     pub include_ended: Option<bool>,
+    /// Exact E.164 numbers or email addresses (1–100). Any match counts,
+    /// including groups they are in.
+    pub participants: Option<Vec<String>>,
     pub line_id: Option<Uuid>,
     pub line_type: Option<String>,
     pub agent_identity_id: Option<Uuid>,

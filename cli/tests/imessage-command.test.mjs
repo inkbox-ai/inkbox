@@ -460,6 +460,7 @@ test("organization lines and cursor search send exact requests and preserve resu
       "POST /api/v1/imessage/lines": f.added,
       [`PATCH /api/v1/imessage/lines/${spare.id}`]: body?.line_type === "dedicated" ? spare : f.shared,
       "GET /api/v1/imessage/connections": f.page,
+      [`GET /api/v1/imessage/connections/${f.page.items[2].id}`]: f.page.items[2],
       "GET /api/v1/imessage/connections/counts": f.counts,
     };
     const result = routes[req.method + " " + url.pathname];
@@ -493,5 +494,8 @@ test("organization lines and cursor search send exact requests and preserve resu
   assert.match(table, /localNumber\s+lineType/);
   assert.match(table, /line_unshared/);
   assert.match(table, /nextCursor\s+page\+\/=/);
+  await run("connections", "--participants", "+12025550101", "--include-ended");
+  assert.deepEqual(calls.at(-1).query, { participants: "+12025550101", include_ended: "true", limit: "50" });
+  assert.equal((await run("get-connection", f.page.items[2].id)).endReason, "line_unshared");
   assert.equal((await run("connection-counts")).agents[0].groupCount, 1);
 });

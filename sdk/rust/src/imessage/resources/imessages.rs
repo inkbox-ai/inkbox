@@ -16,7 +16,7 @@ use crate::error::{InkboxError, Result};
 use crate::filters::DateRangeFilter;
 use crate::http::{validate_idempotency_key, HttpTransport};
 use crate::imessage::types::{
-    IMessage, IMessageAddedLines, IMessageAssignment, IMessageConnectionCounts,
+    IMessage, IMessageAddedLines, IMessageAssignment, IMessageConnection, IMessageConnectionCounts,
     IMessageConnectionPage, IMessageConnectionSearchOptions, IMessageConversation,
     IMessageConversationSummary, IMessageGroupConnection, IMessageLine, IMessageLineList,
     IMessageMarkReadResult, IMessageMediaUpload, IMessageNumber, IMessageReaction,
@@ -315,7 +315,7 @@ impl IMessagesResource {
     }
 
     /// Search people and groups with an admin API key. Only page one includes counts.
-    /// Use a contact name, number or handle for q. Ended rows require a query.
+    /// Use a contact name, number or handle for q. Ended rows require q or participants.
     pub fn search_connections(
         &self,
         options: &IMessageConnectionSearchOptions,
@@ -337,9 +337,12 @@ impl IMessagesResource {
         }
         let status = options.status.as_deref().unwrap_or("connected");
         let include_ended = options.include_ended.unwrap_or(false);
-        if include_ended && options.q.as_deref().unwrap_or("").trim().is_empty() {
+        if include_ended
+            && options.participants.is_none()
+            && options.q.as_deref().unwrap_or("").trim().is_empty()
+        {
             return Err(InkboxError::InvalidArgument(
-                "q is required to search ended connections".into(),
+                "q or participants is required to search ended connections".into(),
             ));
         }
         if include_ended && status != "connected" {
@@ -363,6 +366,10 @@ impl IMessagesResource {
         if let Some(value) = options.include_ended {
             params.push(("include_ended", value.to_string()));
         }
+        if let Some(values) = &options.participants {
+            crate::ConversationParticipantFilter::Participants(values.clone())
+                .apply(&mut params)?;
+        }
         if let Some(id) = options.line_id {
             params.push(("line_id", id.to_string()));
         }
@@ -372,6 +379,16 @@ impl IMessagesResource {
         Ok(serde_json::from_value(
             self.http.get("/connections", &params)?,
         )?)
+    }
+
+    /// Read one connection, connected or ended: its number, status and end
+    /// reason (admin API key). Pass a search result's id, or the assignment id
+    /// returned when you connected a person. Reading never connects anyone.
+    pub fn get_connection(&self, connection_id: &Uuid) -> Result<IMessageConnection> {
+        Ok(serde_json::from_value(self.http.get(
+            &format!("/connections/{connection_id}"),
+            crate::http::NO_QUERY,
+        )?)?)
     }
 
     /// Person and group counts per agent (admin API key).

@@ -2643,7 +2643,7 @@ mod tests {
 
     use super::*;
     use crate::identities::types::AgentIdentityData;
-    use crate::phone::types::{OnVoicemail, VoicemailDetection};
+    use crate::phone::types::{OnScreener, OnVoicemail, VoicemailDetection};
 
     /// The fixture identity's UUID, shared by the scoping assertions below.
     const IDENTITY_ID: &str = "11111111-1111-1111-1111-111111111111";
@@ -3191,6 +3191,7 @@ mod tests {
                     voicemail_detection: Some(VoicemailDetection::Disabled),
                     on_voicemail: None,
                     voicemail_message: None,
+                    on_screener: None,
                     caller_id: None,
                 },
             )
@@ -3227,6 +3228,40 @@ mod tests {
                     outbound_greeting_wait_seconds: Some(0.0),
                     on_voicemail: Some(OnVoicemail::LeaveMessage),
                     voicemail_message: Some("Please call us back.".to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+        mock.assert();
+    }
+
+    #[test]
+    fn hosted_call_with_options_forwards_on_screener() {
+        let server = MockServer::start();
+        let mock = server.mock(|when, then| {
+            when.method(POST)
+                .path("/api/v1/phone/place-call")
+                .json_body(json!({
+                    "to_number": "+15550002222",
+                    "origination": "shared_imessage_number",
+                    "mode": "hosted_agent",
+                    "reason": "Confirm the appointment",
+                    "agent_identity_id": IDENTITY_ID,
+                    "on_voicemail": "hang_up",
+                    "on_screener": "hang_up"
+                }));
+            then.status(200)
+                .json_body(call_json("shared_imessage_number", serde_json::Value::Null));
+        });
+        let identity = identity_at(&server.base_url(), false);
+        identity
+            .place_hosted_call_with_options(
+                "+15550002222",
+                CallOrigin::SharedImessageNumber,
+                "Confirm the appointment",
+                &HostedCallPlacementOptions {
+                    on_voicemail: Some(OnVoicemail::HangUp),
+                    on_screener: Some(OnScreener::HangUp),
                     ..Default::default()
                 },
             )

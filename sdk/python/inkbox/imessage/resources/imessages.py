@@ -25,6 +25,7 @@ from inkbox.imessage.types import (
     IMessageLine,
     IMessageLineList,
     IMessageAddedLines,
+    IMessageConnection,
     IMessageConnectionPage,
     IMessageConnectionCounts,
     IMessageConversation,
@@ -131,6 +132,7 @@ class IMessagesResource:
         kind: Literal["person", "group"] | None = None,
         status: Literal["connected", "no_messages"] | None = None,
         include_ended: bool | None = None,
+        participants: list[str] | None = None,
         line_id: UUID | str | None = None,
         line_type: Literal["dedicated", "organization_shared", "inkbox_shared"]
         | None = None,
@@ -141,9 +143,11 @@ class IMessagesResource:
     ) -> IMessageConnectionPage:
         """Search people and groups with an admin API key, one page at a time.
 
-        Use a contact name, number or handle for q. include_ended adds ended
-        rows after connected ones and requires q. Keep filters unchanged
-        when passing next_cursor as cursor. Counts are first-page only.
+        Use a contact name, number or handle for q. participants matches exact
+        E.164 numbers or email addresses (1–100, any match), including groups
+        they are in. include_ended adds ended rows after connected ones and
+        requires q or participants. Keep filters unchanged when passing
+        next_cursor as cursor. Counts are first-page only.
         """
         if (
             isinstance(limit, bool)
@@ -153,11 +157,14 @@ class IMessagesResource:
             raise ValueError("limit must be an integer from 1 to 100")
         if q is not None and len(q) > 255:
             raise ValueError("q cannot exceed 255 characters")
-        if include_ended and not (q and q.strip()):
-            raise ValueError("q is required to search ended connections")
+        if include_ended and participants is None and not (q and q.strip()):
+            raise ValueError("q or participants is required to search ended connections")
         if include_ended and status not in (None, "connected"):
             raise ValueError("include_ended requires connected status")
-        params: dict[str, Any] = {"limit": limit}
+        params: dict[str, Any] = {
+            "limit": limit,
+            **conversation_filter_params(participants, None),
+        }
         for name, value in (
             ("q", q),
             ("kind", kind),
@@ -173,6 +180,19 @@ class IMessagesResource:
                 params[name] = str(value) if isinstance(value, UUID) else value
         return IMessageConnectionPage._from_dict(
             self._http.get("/connections", params=params)
+        )
+
+    def get_connection(self, connection_id: UUID | str) -> IMessageConnection:
+        """Read one connection, connected or ended. Requires an admin API key.
+
+        Shows its number, status and end reason. Reading never connects anyone.
+
+        Args:
+            connection_id: A search result's id, or the assignment id returned
+                when you connected a person.
+        """
+        return IMessageConnection._from_dict(
+            self._http.get(f"/connections/{UUID(str(connection_id))}")
         )
 
     def get_connection_counts(self) -> IMessageConnectionCounts:

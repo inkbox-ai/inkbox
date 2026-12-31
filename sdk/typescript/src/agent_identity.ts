@@ -43,6 +43,7 @@ import {
   HostedAgentAuthorityMode,
   IncomingCallAction,
   ForwardingTargetType,
+  OnScreener,
   OnVoicemail,
   VoicemailDetection,
 } from "./phone/types.js";
@@ -716,6 +717,9 @@ export class AgentIdentity {
    *   otherwise).
    * @param options.voicemailMessage - What Voice AI says on the voicemail
    *   (max 1000 characters); requires `onVoicemail=leave_message`.
+   * @param options.onScreener - What to do when a call screener answers.
+   *   Omit for `answer`. `hang_up` requires `onVoicemail=hang_up`; any value
+   *   requires `mode=hosted_agent`.
    * @param options.outboundGreetingWaitSeconds - Outbound opening wait in seconds
    *   (0–60); omit for 1.5 seconds, or use zero for an immediate opening. Hosted calls only.
    * @param options.reason - Voice AI's task brief for the call.
@@ -738,6 +742,7 @@ export class AgentIdentity {
     voicemailDetection?: VoicemailDetection;
     onVoicemail?: OnVoicemail;
     voicemailMessage?: string;
+    onScreener?: OnScreener;
     outboundGreetingWaitSeconds?: number;
     reason?: string;
     callerId?: string;
@@ -756,6 +761,7 @@ export class AgentIdentity {
         voicemailDetection: options.voicemailDetection,
         onVoicemail:         options.onVoicemail,
         voicemailMessage:    options.voicemailMessage,
+        onScreener:          options.onScreener,
         outboundGreetingWaitSeconds: options.outboundGreetingWaitSeconds,
         reason:              options.reason,
         callerId:            options.callerId,
@@ -772,6 +778,7 @@ export class AgentIdentity {
       voicemailDetection: options.voicemailDetection,
       onVoicemail:         options.onVoicemail,
       voicemailMessage:    options.voicemailMessage,
+      onScreener:          options.onScreener,
       outboundGreetingWaitSeconds: options.outboundGreetingWaitSeconds,
       reason:              options.reason,
       callerId:            options.callerId,

@@ -46,7 +46,8 @@ it("rejects invalid requests before sending", async () => {
   for (const idempotencyKey of ["", "a".repeat(256)]) {
     await expect(api.addLines({ idempotencyKey })).rejects.toThrow(/idempotencyKey/);
   }
-  await expect(api.searchConnections({ includeEnded: true, q: " " })).rejects.toThrow(/q is required/);
+  await expect(api.searchConnections({ includeEnded: true, q: " " })).rejects.toThrow(/q or participants is required/);
+  await expect(api.searchConnections({ participants: [] })).rejects.toThrow(/between 1 and 100/);
   await expect(api.searchConnections({ q: "agent", status: "no_messages", includeEnded: true })).rejects.toThrow();
   await expect(api.searchConnections({ limit: 101 })).rejects.toThrow();
   expect(fetch).not.toHaveBeenCalled();
@@ -86,6 +87,17 @@ it("keeps query, opaque cursor, page counts and end reasons separate", async () 
     agentIdentityId: filters.agentIdentityId, personCount: 1, groupCount: 1,
   });
   expect(last().url.pathname).toBe("/api/v1/imessage/connections/counts");
+});
+
+it("finds exact addresses with ended rows, and reads one connection by ID", async () => {
+  const ended = f.page.items[2];
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(response(f.page)).mockResolvedValueOnce(response(ended)));
+  await api.searchConnections({ participants: ["+12025550101", "pat@example.com"], includeEnded: true });
+  expect(last().url.searchParams.getAll("participants")).toEqual(["+12025550101", "pat@example.com"]);
+  expect(last().url.searchParams.get("include_ended")).toBe("true");
+  expect(last().url.searchParams.has("q")).toBe(false);
+  expect(await api.getConnection(ended.id)).toMatchObject({ id: ended.id, endReason: "line_unshared" });
+  expect(last().url.pathname).toBe("/api/v1/imessage/connections/" + ended.id);
 });
 
 it.each([402, 403, 409, 503])("surfaces HTTP %i without retrying a claim", async (status) => {

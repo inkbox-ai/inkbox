@@ -1,5 +1,5 @@
 import type {
-  AgentIdentity, Inkbox, IMessageAddedLines, IMessageConnectionCounts, IMessageConnectionPage,
+  AgentIdentity, Inkbox, IMessageAddedLines, IMessageConnection, IMessageConnectionCounts, IMessageConnectionPage,
   IMessageConnectionSearchOptions, IMessageLine, IMessageLineList, IMessageWebhookReaction,
   WhatsAppWebhookPayload, PhoneIncomingCallWebhookPayload, WebhookPhoneCall,
 } from "../dist/index.js";
@@ -12,6 +12,8 @@ const added: Promise<IMessageAddedLines> = client.imessages.addLines({ quantity:
 const shared: Promise<IMessageLine> = client.imessages.shareLine("line-id");
 const spare: Promise<IMessageLine> = client.imessages.stopSharingLine("line-id");
 const page: Promise<IMessageConnectionPage> = client.imessages.searchConnections(options);
+const exact: IMessageConnectionSearchOptions = { participants: ["+12025550101"], includeEnded: true };
+const one: Promise<IMessageConnection> = client.imessages.getConnection("connection-id");
 const counts: Promise<IMessageConnectionCounts> = client.imessages.getConnectionCounts();
 declare const reaction: IMessageWebhookReaction;
 declare const whatsapp: WhatsAppWebhookPayload;
@@ -21,7 +23,7 @@ const metadata: (string | null | undefined)[] = [
   reaction.local_number, reaction.line_type, whatsapp.data.message?.line_type, whatsapp.data.reaction?.local_number,
   incoming.local_phone_number, incoming.origin, incoming.line_type, ended.line_type,
 ];
-void [inventory, added, shared, spare, page, counts, metadata];
+void [inventory, added, shared, spare, page, exact, one, counts, metadata];
 // @ts-expect-error A claim must have a stable key.
 client.imessages.addLines({ quantity: 1 });
 // @ts-expect-error Search is organization-wide, not an identity operation.

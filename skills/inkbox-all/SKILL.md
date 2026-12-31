@@ -271,7 +271,11 @@ agents per line.
 | CLI | `inkbox imessage lines` | `inkbox imessage connections --q @support --include-ended` |
 
 Pass the next cursor with the same filters. Check whether the row can be
-disconnected and read its end reason. Rust uses `client.imessages()` with
+disconnected and read its end reason. For one person, filter by `participants`
+(exact numbers or email addresses) instead of `q`. Check a known connection with
+`get_connection(id)`, `getConnection(id)` in TypeScript, or
+`inkbox imessage get-connection <id>`; never repeat connect to check, since that
+reconnects someone who left. Rust uses `client.imessages()` with
 `add_lines(quantity, &key)`, `share_line(&spare_id)`,
 `stop_sharing_line(&line_id)` and `get_connection_counts()`.
 

@@ -260,6 +260,19 @@ let scoped_call = identity.place_hosted_call_with_authority(
 `voicemail_message` sets what Voice AI says and requires `LeaveMessage`. Both
 are omitted from the request when `None`. `VoicemailDetection` is deprecated.
 
+`on_screener` decides what a Voice AI call does when a call screener (an
+automated service that asks who is calling, or asks the caller to press a key,
+before connecting) answers. A business phone menu is not a screener. `Answer`
+(the default) has the agent give its name and reason, or press the requested
+key when keypad input is available, and wait to be connected. `HangUp` stops
+the agent once it recognizes a screener and ends the call at the screener's
+next pause, with `hangup_reason` `"voicemail"` (the same reason a voicemail
+hang-up reports). `HangUp` requires the call's resolved voicemail action to be
+`HangUp`, or the server answers 422; set
+`on_voicemail: Some(OnVoicemail::HangUp)`. The setting takes effect only on an
+outbound call between the agent and one other party, when the call's
+`on_voicemail` is `HangUp`. It is omitted from the request when `None`.
+
 ```rust
 use inkbox::phone::{CallOrigin, HostedCallPlacementOptions, OnVoicemail};
 
@@ -275,6 +288,20 @@ let call = identity.place_hosted_call_with_options(
     },
 )?;
 println!("{}", call.call.on_voicemail.as_str());
+
+use inkbox::phone::OnScreener;
+
+let screened = identity.place_hosted_call_with_options(
+    "+15551234567",
+    CallOrigin::DedicatedNumber,
+    "Confirm tomorrow's appointment.",
+    &HostedCallPlacementOptions {
+        on_voicemail: Some(OnVoicemail::HangUp),
+        on_screener: Some(OnScreener::HangUp),
+        ..Default::default()
+    },
+)?;
+println!("{}", screened.call.on_screener.as_str());
 ```
 
 ### Discover Voice AI voices
@@ -706,6 +733,17 @@ if page.next_cursor.is_some() {
     filters.cursor = page.next_cursor;
     let next = api.search_connections(&filters)?;
     println!("{:?}", next.items);
+}
+
+// Everything for one exact number, then one connection by ID.
+let person = api.search_connections(&IMessageConnectionSearchOptions {
+    participants: Some(vec!["+15551234567".into()]),
+    include_ended: Some(true),
+    ..Default::default()
+})?;
+for found in person.items {
+    let row = api.get_connection(&found.id)?;
+    println!("{:?} {:?} {:?}", row.status, row.local_number, row.end_reason);
 }
 
 // Separate actions, not a sequence. Use IDs from list_lines().

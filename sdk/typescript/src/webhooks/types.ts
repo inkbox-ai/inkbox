@@ -63,6 +63,7 @@ export type CallModeWire = "client_websocket" | "hosted_agent";
 export type HostedAgentAuthorityModeWire = "contact_scoped" | "yolo";
 export type VoicemailDetectionWire = "enabled" | "disabled";
 export type OnVoicemailWire = "leave_message" | "hang_up" | "ignore";
+export type OnScreenerWire = "answer" | "hang_up";
 
 export type CallOutcomeWire = "completed" | "no_answer" | "declined" | "failed";
 
@@ -689,6 +690,12 @@ export interface WebhookPhoneCall {
   voicemail_detection?: VoicemailDetectionWire | null;
   /** What the call did when voicemail answered; absent on older replays (treat as `hang_up`). */
   on_voicemail?: OnVoicemailWire | null;
+  /**
+   * The call's setting for when a call screener answers; absent on older
+   * replays. This is the raw wire value: treat anything other than `hang_up`
+   * (missing, null, or unknown) as `answer`.
+   */
+  on_screener?: OnScreenerWire | null;
   /** Chronological forwarding attempts; absent on older webhook replays. */
   forwardings?: WebhookPhoneCallForwarding[];
   /** Canonical history; omitted by older webhook replays. */

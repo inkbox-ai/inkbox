@@ -98,6 +98,44 @@ fn failed_claims_are_not_repeated() {
 }
 
 #[test]
+fn exact_addresses_and_one_ended_connection() {
+    let f = fixture();
+    let ended = &f["page"]["items"][2];
+    let id = Uuid::parse_str(ended["id"].as_str().unwrap()).unwrap();
+    let server = MockServer::start();
+    let search = server.mock(|when, then| {
+        when.method(GET)
+            .path("/api/v1/imessage/connections")
+            .query_param("participants", "+12025550101")
+            .query_param("participants", "pat@example.com")
+            .query_param("include_ended", "true");
+        then.json_body(f["page"].clone());
+    });
+    let read = server.mock(|when, then| {
+        when.method(GET)
+            .path(format!("/api/v1/imessage/connections/{id}"));
+        then.json_body(ended.clone());
+    });
+    let c = client(&server);
+    let api = c.imessages();
+    let mut options = IMessageConnectionSearchOptions {
+        participants: Some(vec!["+12025550101".into(), "pat@example.com".into()]),
+        include_ended: Some(true),
+        ..Default::default()
+    };
+    api.search_connections(&options).unwrap();
+    let row = api.get_connection(&id).unwrap();
+    assert_eq!(row.end_reason.as_deref(), Some("line_unshared"));
+    options.participants = Some(vec![]);
+    assert!(matches!(
+        api.search_connections(&options),
+        Err(InkboxError::InvalidArgument(_))
+    ));
+    search.assert();
+    read.assert();
+}
+
+#[test]
 fn connection_filters_counts_and_opaque_cursor() {
     let f = fixture();
     let server = MockServer::start();

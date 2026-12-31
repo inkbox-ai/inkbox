@@ -568,7 +568,7 @@ call = identity.place_call(
 print(call.status, call.rate_limit.calls_remaining)
 
 # Let Voice AI handle the call using this identity's saved authority.
-from inkbox import CallMode, HostedAgentAuthorityMode, OnVoicemail
+from inkbox import CallMode, HostedAgentAuthorityMode, OnScreener, OnVoicemail
 
 # Discover voices for your organization; no identity argument is needed.
 catalog = inkbox.hosted_agent.list_voices()
@@ -617,6 +617,25 @@ hosted_call = identity.place_call(
     voicemail_message="Hi, this is Ava calling about your appointment. Please call us back.",
 )
 print(hosted_call.on_voicemail)  # OnVoicemail.LEAVE_MESSAGE
+
+# on_screener decides what happens when a call screener (an automated service
+# that asks who is calling, or asks the caller to press a key, before
+# connecting) answers. A business phone menu is not a screener. answer (the
+# default) has the agent give its name and reason, or press the requested key
+# when keypad input is available, and wait to be connected. hang_up stops the
+# agent once it recognizes a screener and ends the call at the screener's next
+# pause, with hangup_reason="voicemail" (the same reason a voicemail hang-up
+# reports). It requires on_voicemail=hang_up and takes effect only on an
+# outbound call between the agent and one other party, when the call's
+# on_voicemail is hang_up.
+screened_call = identity.place_call(
+    to_number="+15551234567",
+    mode=CallMode.HOSTED_AGENT,
+    reason="Confirm tomorrow's appointment.",
+    on_voicemail=OnVoicemail.HANG_UP,
+    on_screener=OnScreener.HANG_UP,
+)
+print(screened_call.on_screener)  # OnScreener.HANG_UP
 
 # Set the saved default for future inbound and outbound Voice AI calls.
 # Changing the saved default requires an admin API key.
@@ -893,6 +912,13 @@ if page.next_cursor:
     page = inkbox.imessages.search_connections(
         q="@support", include_ended=True, cursor=page.next_cursor
     )
+
+# Everything for one exact number, then one connection by ID.
+for row in inkbox.imessages.search_connections(
+    participants=["+15551234567"], include_ended=True
+).items:
+    row = inkbox.imessages.get_connection(row.id)
+    print(row.status, row.local_number, row.end_reason)
 
 # Separate actions, not a sequence. Use IDs from list_lines().
 key = str(uuid4())  # Generate once for this request.

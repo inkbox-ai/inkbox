@@ -71,6 +71,7 @@ def test_invalid_claims_and_search_do_not_send():
         {"include_ended": True, "q": " "},
         {"include_ended": True, "status": "no_messages", "q": "agent"},
         {"limit": 101},
+        {"participants": []},
     ):
         with pytest.raises(ValueError):
             resource.search_connections(**options)
@@ -131,6 +132,28 @@ def test_search_pages_keep_filters_and_distinguish_groups_and_ended_rows():
     ) == (None, "future_line", "future_status", "future_reason")
     assert resource.get_connection_counts().agents[0].agent_identity_id == UUID(agent)
     http.get.assert_called_with("/connections/counts")
+
+
+def test_exact_addresses_can_include_ended_rows_without_a_query():
+    http = MagicMock()
+    http.get.return_value = F["page"]
+    people = ["+12025550101", "pat@example.com"]
+    IMessagesResource(http).search_connections(participants=people, include_ended=True)
+    http.get.assert_called_once_with(
+        "/connections",
+        params={"limit": 50, "participants": people, "include_ended": True},
+    )
+
+
+def test_one_connection_reads_back_after_it_ended():
+    http = MagicMock()
+    ended = F["page"]["items"][2]
+    http.get.return_value = ended
+    row = IMessagesResource(http).get_connection(ended["id"])
+    http.get.assert_called_once_with(f"/connections/{ended['id']}")
+    assert (row.id, row.end_reason) == (UUID(ended["id"]), "line_unshared")
+    with pytest.raises(ValueError):
+        IMessagesResource(http).get_connection("counts")
 
 
 @pytest.mark.parametrize("status", [402, 403, 409, 503])

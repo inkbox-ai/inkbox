@@ -22,6 +22,7 @@ from inkbox.phone.types import (
     ForwardingTargetType,
     IncomingCallAction,
     IncomingCallActionConfig,
+    OnScreener,
     OnVoicemail,
     PhoneNumber,
     PhoneCall,
@@ -207,6 +208,42 @@ class TestPhoneCallParsing:
                 {**PHONE_CALL_DICT, "on_voicemail": "something_new"}
             ).on_voicemail
             is OnVoicemail.HANG_UP
+        )
+
+    def test_on_screener_defaults_parses_and_tolerates_unknown(self):
+        legacy = {
+            key: value
+            for key, value in PHONE_CALL_DICT.items()
+            if key != "on_screener"
+        }
+        # Missing (pre-feature responses) falls back to answer.
+        assert PhoneCall._from_dict(legacy).on_screener is OnScreener.ANSWER
+        # Null is treated like missing.
+        assert (
+            PhoneCall._from_dict({**PHONE_CALL_DICT, "on_screener": None}).on_screener
+            is OnScreener.ANSWER
+        )
+        for wire, member in (
+            ("answer", OnScreener.ANSWER),
+            ("hang_up", OnScreener.HANG_UP),
+        ):
+            assert (
+                PhoneCall._from_dict({**PHONE_CALL_DICT, "on_screener": wire}).on_screener
+                is member
+            )
+        # A value this SDK doesn't know must not raise.
+        assert (
+            PhoneCall._from_dict(
+                {**PHONE_CALL_DICT, "on_screener": "something_new"}
+            ).on_screener
+            is OnScreener.ANSWER
+        )
+        # PhoneCallWithRateLimit carries the parsed value through.
+        assert (
+            PhoneCallWithRateLimit._from_dict(
+                {**PHONE_CALL_DICT, "on_screener": "hang_up"}
+            ).on_screener
+            is OnScreener.HANG_UP
         )
 
     def test_origin_dedicated_explicit(self):

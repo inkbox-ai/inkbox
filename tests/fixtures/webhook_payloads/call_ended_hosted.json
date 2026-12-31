@@ -20,6 +20,7 @@
       "hosted_agent_authority_mode": "yolo",
       "voicemail_detection": "enabled",
       "on_voicemail": "leave_message",
+      "on_screener": "answer",
       "reason": "Call the dental office and book a cleaning next week, mornings preferred"
     },
     "contacts": [

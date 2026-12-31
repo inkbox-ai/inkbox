@@ -764,6 +764,13 @@ finish the video in the console before retrying.
 | Rust | `client.imessages().list_lines()?` | `client.imessages().search_connections(&filters)?` with `IMessageConnectionSearchOptions` |
 | CLI | `inkbox imessage lines` | `inkbox imessage connections --q @support --include-ended` |
 
+For one person, pass their exact number or email address as `participants`,
+which also works with ended rows. To check a connection you already know, use
+`get_connection(id)` in Python or Rust, `getConnection(id)` in TypeScript, or
+`inkbox imessage get-connection <id>`. The ID is the search row's `id`, or the
+assignment ID returned when you connected someone. Do not repeat connect to
+check: it connects a person who has since disconnected.
+
 For per-agent counts, use `get_connection_counts()` in Python or Rust,
 `getConnectionCounts()` in TypeScript, or `inkbox imessage connection-counts`.
 See the [Python](sdk/python/README.md#organization-shared-lines-and-connections),
@@ -774,7 +781,7 @@ See the [Python](sdk/python/README.md#organization-shared-lines-and-connections)
 Search by contact name, number or handle. An exact handle starts with `@`.
 The default lists connected people and groups, including pending groups.
 Use `no_messages` for connections without messages. Ended results require a
-query and come after the live rows. Only the first
+query or `participants` and come after the live rows. Only the first
 page includes counts. Check `can_disconnect` before disconnecting a person
 or group. A missing `end_reason` means unknown; `line_unshared` means your
 organization stopped sharing that line.

@@ -6,11 +6,34 @@
 
 - Manage organization shared iMessage lines in Python, TypeScript, Rust and the CLI. List owned lines, add 1–10 within your allowance, share a spare or stop sharing it.
 - Search iMessage connections across people and groups, page through results, read why connections ended and get counts per agent. Line management and search require an admin API key.
+- Find connections by exact phone number or email address with `participants`, and read one by ID with `get_connection` (`getConnection` in TypeScript, `inkbox imessage get-connection` in the CLI). The ID is the assignment ID returned when you connect someone, so you can check their number and whether they are still connected without calling connect again.
 
 ### Changed
 
 - iMessage and WhatsApp records and webhooks now show the local number and line type when available. Calls keep their existing origin and can show a shared number too.
 - In Rust, the incoming call webhook's local number is now optional so older deliveries with a missing or null number can be read. Include the new optional fields when constructing records directly.
+
+## 0.7.69 (unreleased)
+
+### Added
+
+- A new per-call setting `on_screener` decides what an outbound Voice AI call does when a call screener answers: an automated service that answers for the person and asks who is calling, or asks the caller to press a key, before connecting. A business phone menu is not a call screener. `answer` (the default) has the agent try to get through: it gives its name and reason, or presses the requested key when keypad input is available, and waits to be connected. `hang_up` has the agent stop speaking once it recognizes a screener; the call ends at the screener's next pause with hangup reason `voicemail`, the same reason a voicemail hang-up reports. `hang_up` requires the call's voicemail action to be `hang_up`; set `on_voicemail="hang_up"`. The setting takes effect only on an outbound call between the agent and one other party, when the call's `on_voicemail` is `hang_up`; otherwise it has no effect.
+- Python: `OnScreener` and `on_screener=` on `identity.place_call(...)` and `inkbox.calls.place(...)`. `PhoneCall.on_screener` reports the setting. Webhook types: `OnScreenerWire` and `on_screener` on the `call.ended` call.
+- TypeScript: `OnScreener` and `onScreener` on `identity.placeCall(...)` and `inkbox.calls.place(...)`. `PhoneCall.onScreener` reports the setting. Webhook types: `OnScreenerWire` and `on_screener` on the `call.ended` call.
+- Rust: `phone::OnScreener` and `on_screener` in `HostedCallPlacementOptions`, used by `place_hosted_with_options` and `place_hosted_call_with_options`. `PhoneCall::on_screener` and the webhook call's `on_screener` report the setting.
+- CLI: `inkbox phone call --hosted --on-voicemail hang_up --on-screener <answer|hang_up>`. `phone call` shows `onScreener` next to `onVoicemail`.
+
+### Compatibility
+
+- Leaving `on_screener` out behaves exactly like `answer`, which is how calls behaved before. It is left out of the request when unset.
+- The server answers `422` when `on_screener` is set on a call that is not a Voice AI call, or when it is `hang_up` and the call's voicemail action is not `hang_up`. The CLI checks both before sending.
+- CLI: `--no-voicemail-detection` together with an explicit `--on-voicemail` other than `ignore` now fails before sending, instead of reaching the server's `422`.
+- A call response without `on_screener`, or with a value this SDK does not know, reads as `answer`. The Rust webhook call does the same. The Python and TypeScript webhook types are raw wire values, so a missing key stays missing and an unknown string passes through; treat anything other than `hang_up` as `answer` to get the same fallback.
+- No new hangup reason is added: a call that hangs up on a screener ends with `voicemail`, like a voicemail hang-up. The transcript may help tell a screener from a voicemail greeting.
+- Python's new field has a default and `PhoneCall.on_screener` is keyword-only, so existing constructors, including positional `PhoneCallWithRateLimit(...)` calls, bind as before.
+- TypeScript code that builds `PhoneCall` object literals must add `onScreener`.
+- Rust: `PhoneCall` and the webhook call add a public `on_screener` field, and `HostedCallPlacementOptions` adds one optional field. JSON deserialization stays backward-compatible, but struct literals that list every field must now include it; literals that end with `..Default::default()` are unchanged.
+
 
 ## 0.7.67 (unreleased)
 

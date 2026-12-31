@@ -26,6 +26,9 @@ import {
   IMessageAddedLines,
   RawIMessageAddedLines,
   parseIMessageAddedLines,
+  IMessageConnection,
+  RawIMessageConnection,
+  parseIMessageConnection,
   IMessageConnectionPage,
   RawIMessageConnectionPage,
   parseIMessageConnectionPage,
@@ -125,25 +128,35 @@ export class IMessagesResource {
 
   /**
    * Search people and groups (admin API key). Pass nextCursor as cursor with
-   * unchanged filters. Ended rows require a search; counts are first-page only.
+   * unchanged filters. Ended rows require q or participants; counts are first-page only.
    */
   async searchConnections(options: IMessageConnectionSearchOptions = {}): Promise<IMessageConnectionPage> {
-    const { q, kind, status, includeEnded, lineId, lineType, agentIdentityId, sort, cursor, limit = 50 } = options;
+    const { q, kind, status, includeEnded, participants, lineId, lineType, agentIdentityId, sort, cursor, limit = 50 } = options;
     if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
       throw new RangeError("limit must be an integer from 1 to 100");
     }
     if (q && Array.from(q).length > 255) throw new RangeError("q cannot exceed 255 characters");
-    if (includeEnded && !q?.trim()) {
-      throw new Error("q is required to search ended connections");
+    if (includeEnded && participants === undefined && !q?.trim()) {
+      throw new Error("q or participants is required to search ended connections");
     }
     if (includeEnded && status && status !== "connected") {
       throw new Error("includeEnded requires connected status");
     }
     const data = await this.http.get<RawIMessageConnectionPage>("/connections", {
       q, kind, status, include_ended: includeEnded, line_id: lineId, line_type: lineType,
-      agent_identity_id: agentIdentityId, sort, cursor, limit,
+      agent_identity_id: agentIdentityId, sort, cursor, limit, ...conversationFilterParams({ participants }),
     });
     return parseIMessageConnectionPage(data);
+  }
+
+  /**
+   * Read one connection, connected or ended: its number, status and end reason (admin API key).
+   * Pass a search result's id, or the assignment id returned when you connected a person.
+   * Reading never connects anyone.
+   */
+  async getConnection(connectionId: string): Promise<IMessageConnection> {
+    const data = await this.http.get<RawIMessageConnection>(`/connections/${encodeURIComponent(connectionId)}`);
+    return parseIMessageConnection(data);
   }
 
   /** Person and group counts per agent (admin API key). */
