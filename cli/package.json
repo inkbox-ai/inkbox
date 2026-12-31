@@ -1,6 +1,6 @@
 {
   "name": "@inkbox/cli",
-  "version": "0.7.67",
+  "version": "0.7.70",
   "description": "CLI for Inkbox: agent computers, email, phone, iMessage, and WhatsApp",
   "license": "MIT",
   "type": "module",
@@ -18,7 +18,7 @@
     "prepublishOnly": "npm run build"
   },
   "dependencies": {
-    "@inkbox/sdk": "^0.7.67",
+    "@inkbox/sdk": "^0.7.70",
     "commander": "^13.0.0",
     "undici": "^7.28.0"
   },
