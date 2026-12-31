@@ -155,6 +155,10 @@ export class IMessagesResource {
    * Reading never connects anyone.
    */
   async getConnection(connectionId: string): Promise<IMessageConnection> {
+    // Anything else could match another path, such as /connections/counts.
+    if (!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(connectionId)) {
+      throw new Error("connectionId must be a UUID");
+    }
     const data = await this.http.get<RawIMessageConnection>(`/connections/${encodeURIComponent(connectionId)}`);
     return parseIMessageConnection(data);
   }

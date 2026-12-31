@@ -50,6 +50,7 @@ it("rejects invalid requests before sending", async () => {
   await expect(api.searchConnections({ participants: [] })).rejects.toThrow(/between 1 and 100/);
   await expect(api.searchConnections({ q: "agent", status: "no_messages", includeEnded: true })).rejects.toThrow();
   await expect(api.searchConnections({ limit: 101 })).rejects.toThrow();
+  for (const id of ["", "counts"]) await expect(api.getConnection(id)).rejects.toThrow(/UUID/);
   expect(fetch).not.toHaveBeenCalled();
 });
 

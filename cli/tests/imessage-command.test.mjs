@@ -497,5 +497,6 @@ test("organization lines and cursor search send exact requests and preserve resu
   await run("connections", "--participants", "+12025550101", "--include-ended");
   assert.deepEqual(calls.at(-1).query, { participants: "+12025550101", include_ended: "true", limit: "50" });
   assert.equal((await run("get-connection", f.page.items[2].id)).endReason, "line_unshared");
+  await assert.rejects(run("get-connection", "counts"));
   assert.equal((await run("connection-counts")).agents[0].groupCount, 1);
 });

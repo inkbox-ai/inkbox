@@ -755,8 +755,8 @@ for found in person.items {
 
 Search by contact name, number or handle. An exact handle starts with `@`.
 The default lists connected people and groups, including pending groups.
-Use `no_messages` for connections without messages. Ended results require a
-query and come after the live rows. Only the first
+Use `no_messages` for connections without messages. Ended results require
+`q` or `participants` and come after the live rows. Only the first
 page includes counts. Check `can_disconnect` before disconnecting a person
 or group. A missing `end_reason` means unknown; `line_unshared` means your
 organization stopped sharing that line.
