@@ -870,8 +870,6 @@ pub struct ThreadedIMessageWebhookPayload {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhoneIncomingCallWebhookPayload {
     pub id: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub origin: Option<CallOriginWire>,
     pub local_phone_number: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub line_type: Option<String>,

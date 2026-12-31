@@ -368,7 +368,6 @@ export function registerPhoneCommands(program: Command): void {
         output(
           {
             id: call.id,
-            localPhoneNumber: call.localPhoneNumber,
             lineType: call.lineType,
             from: call.localPhoneNumber,
             to: call.remotePhoneNumber,
