@@ -302,7 +302,10 @@ export function registerIMessageCommands(program: Command): void {
       const result = await createClient(global).imessages.listLines();
       if (global.json) return output(result, { json: true });
       output(result.lines, { json: false, columns: LINE_COLUMNS });
-      printStatus("Inkbox shared: %d agents, %d people", result.inkboxShared.agentCount, result.inkboxShared.personCount);
+      const ownsShared = result.lines.some((line) => line.lineType === "organization_shared");
+      // Once an organization shares its own lines, only earlier connections stay on Inkbox numbers.
+      if (ownsShared) printStatus("Inkbox shared: %d people", result.inkboxShared.personCount);
+      else printStatus("Inkbox shared: %d agents, %d people", result.inkboxShared.agentCount, result.inkboxShared.personCount);
     }));
 
   imessage
