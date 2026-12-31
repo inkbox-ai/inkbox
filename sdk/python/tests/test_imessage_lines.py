@@ -68,7 +68,6 @@ def test_invalid_claims_and_search_do_not_send():
         with pytest.raises(ValueError):
             resource.add_lines(idempotency_key=key)
     for options in (
-        {"status": "ended"},
         {"include_ended": True, "q": " "},
         {"include_ended": True, "status": "no_messages", "q": "agent"},
         {"limit": 101},

@@ -688,13 +688,13 @@ key="$(uuidgen)"  # Generate once for this request.
 ```
 
 Filter with `--identity <handle>`, `--line-id`, `--line-type`, `--kind person|group`,
-`--status connected|no_messages|ended` and `--sort newest|oldest`. Use the
+`--status connected|no_messages` and `--sort newest|oldest`. Use the
 returned `nextCursor` with the same filters for the next page.
 
 Search by contact name, number or handle. An exact handle starts with `@`.
 The default lists connected people and groups, including pending groups.
 Use `no_messages` for connections without messages. Ended results require a
-query: request `ended` alone or include them after live rows. Only the first
+query and come after the live rows. Only the first
 page includes counts. Check `canDisconnect` before disconnecting a person
 or group. A missing `endReason` means unknown; `line_unshared` means your
 organization stopped sharing that line.

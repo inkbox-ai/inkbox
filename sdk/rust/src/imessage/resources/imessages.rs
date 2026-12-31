@@ -337,9 +337,7 @@ impl IMessagesResource {
         }
         let status = options.status.as_deref().unwrap_or("connected");
         let include_ended = options.include_ended.unwrap_or(false);
-        if (status == "ended" || include_ended)
-            && options.q.as_deref().unwrap_or("").trim().is_empty()
-        {
+        if include_ended && options.q.as_deref().unwrap_or("").trim().is_empty() {
             return Err(InkboxError::InvalidArgument(
                 "q is required to search ended connections".into(),
             ));

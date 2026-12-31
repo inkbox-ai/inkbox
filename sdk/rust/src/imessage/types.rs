@@ -318,7 +318,7 @@ pub struct IMessageConnectionSearchOptions {
     pub q: Option<String>,
     /// person or group.
     pub kind: Option<String>,
-    /// connected (default), no_messages or ended.
+    /// connected (default) or no_messages.
     pub status: Option<String>,
     pub include_ended: Option<bool>,
     pub line_id: Option<Uuid>,

@@ -340,7 +340,7 @@ export function registerIMessageCommands(program: Command): void {
     .option("--line-id <id>", "Only this line")
     .addOption(new Option("--line-type <type>").choices(["dedicated", "organization_shared", "inkbox_shared"]))
     .addOption(new Option("--kind <kind>").choices(["person", "group"]))
-    .addOption(new Option("--status <status>", "Ended requires --q").choices(["connected", "no_messages", "ended"]))
+    .addOption(new Option("--status <status>").choices(["connected", "no_messages"]))
     .option("--include-ended", "Also return ended connections after live results (requires --q and connected status)")
     .addOption(new Option("--sort <order>").choices(["newest", "oldest"]))
     .option("--cursor <cursor>", "Continue with the same filters")

@@ -46,7 +46,7 @@ it("rejects invalid requests before sending", async () => {
   for (const idempotencyKey of ["", "a".repeat(256)]) {
     await expect(api.addLines({ idempotencyKey })).rejects.toThrow(/idempotencyKey/);
   }
-  await expect(api.searchConnections({ status: "ended", q: " " })).rejects.toThrow(/q is required/);
+  await expect(api.searchConnections({ includeEnded: true, q: " " })).rejects.toThrow(/q is required/);
   await expect(api.searchConnections({ q: "agent", status: "no_messages", includeEnded: true })).rejects.toThrow();
   await expect(api.searchConnections({ limit: 101 })).rejects.toThrow();
   expect(fetch).not.toHaveBeenCalled();

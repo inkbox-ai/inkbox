@@ -129,7 +129,7 @@ class IMessagesResource:
         *,
         q: str | None = None,
         kind: Literal["person", "group"] | None = None,
-        status: Literal["connected", "no_messages", "ended"] | None = None,
+        status: Literal["connected", "no_messages"] | None = None,
         include_ended: bool | None = None,
         line_id: UUID | str | None = None,
         line_type: Literal["dedicated", "organization_shared", "inkbox_shared"]
@@ -141,8 +141,8 @@ class IMessagesResource:
     ) -> IMessageConnectionPage:
         """Search people and groups with an admin API key, one page at a time.
 
-        Use a contact name, number or handle for q. Ended rows require q;
-        include_ended adds them after connected rows. Keep filters unchanged
+        Use a contact name, number or handle for q. include_ended adds ended
+        rows after connected ones and requires q. Keep filters unchanged
         when passing next_cursor as cursor. Counts are first-page only.
         """
         if (
@@ -153,7 +153,7 @@ class IMessagesResource:
             raise ValueError("limit must be an integer from 1 to 100")
         if q is not None and len(q) > 255:
             raise ValueError("q cannot exceed 255 characters")
-        if (status == "ended" or include_ended) and not (q and q.strip()):
+        if include_ended and not (q and q.strip()):
             raise ValueError("q is required to search ended connections")
         if include_ended and status not in (None, "connected"):
             raise ValueError("include_ended requires connected status")

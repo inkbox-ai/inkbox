@@ -243,7 +243,7 @@ export function parseIMessageAddedLines(r: RawIMessageAddedLines): IMessageAdded
 export interface IMessageConnectionSearchOptions {
   q?: string;
   kind?: "person" | "group";
-  status?: "connected" | "no_messages" | "ended";
+  status?: "connected" | "no_messages";
   includeEnded?: boolean;
   lineId?: string;
   lineType?: "dedicated" | "organization_shared" | "inkbox_shared";

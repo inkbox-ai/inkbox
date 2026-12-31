@@ -133,7 +133,7 @@ export class IMessagesResource {
       throw new RangeError("limit must be an integer from 1 to 100");
     }
     if (q && Array.from(q).length > 255) throw new RangeError("q cannot exceed 255 characters");
-    if ((status === "ended" || includeEnded) && !q?.trim()) {
+    if (includeEnded && !q?.trim()) {
       throw new Error("q is required to search ended connections");
     }
     if (includeEnded && status && status !== "connected") {
