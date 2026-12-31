@@ -184,6 +184,8 @@ test("phone help exposes authority controls", () => {
   assert.match(help("phone", "call"), /--on-voicemail <action>/);
   assert.match(help("phone", "call"), /leave_message,\s+hang_up, or ignore/);
   assert.match(help("phone", "call"), /--voicemail-message <text>/);
+  assert.match(help("phone", "call"), /--on-screener <action>/);
+  assert.match(help("phone", "call"), /answer\s+\(default\)\s+or\s+hang_up/);
   assert.match(help("phone", "call"), /dedicated_imessage_number/);
   assert.match(help("phone", "tool-activity"), /--limit <n>/);
   assert.match(help("phone", "tool-activity"), /--offset <n>/);
@@ -458,6 +460,100 @@ test("buildPlaceCallOptions rejects --voicemail-message without leave_message", 
       reason: "Coordinate the appointment",
       onVoicemail,
       voicemailMessage: "Please call us back.",
+    }), expected);
+  }
+});
+
+test("buildPlaceCallOptions forwards every --on-screener action verbatim", () => {
+  for (const onScreener of ["answer", "hang_up"]) {
+    const result = buildPlaceCallOptions({
+      identity: "support-bot",
+      to: "+15551234567",
+      hosted: true,
+      reason: "Coordinate the appointment",
+      onVoicemail: "hang_up",
+      onScreener,
+    });
+
+    assert.deepEqual(result, {
+      callOptions: {
+        toNumber: "+15551234567",
+        mode: "hosted_agent",
+        reason: "Coordinate the appointment",
+        onVoicemail: "hang_up",
+        onScreener,
+      },
+    });
+  }
+});
+
+test("buildPlaceCallOptions allows --on-screener answer with any voicemail handling", () => {
+  const result = buildPlaceCallOptions({
+    identity: "support-bot",
+    to: "+15551234567",
+    hosted: true,
+    reason: "Coordinate the appointment",
+    onScreener: "answer",
+  });
+
+  assert.deepEqual(result, {
+    callOptions: {
+      toNumber: "+15551234567",
+      mode: "hosted_agent",
+      reason: "Coordinate the appointment",
+      onScreener: "answer",
+    },
+  });
+});
+
+test("buildPlaceCallOptions rejects an unknown --on-screener action", () => {
+  const result = buildPlaceCallOptions({
+    identity: "support-bot",
+    to: "+15551234567",
+    hosted: true,
+    reason: "Coordinate the appointment",
+    onScreener: "ignore",
+  });
+
+  assert.deepEqual(result, {
+    error: "--on-screener must be answer or hang_up.",
+  });
+});
+
+test("buildPlaceCallOptions rejects --on-screener without --hosted", () => {
+  const result = buildPlaceCallOptions({
+    identity: "support-bot",
+    to: "+15551234567",
+    wsUrl: "wss://agent.example.com/audio",
+    onVoicemail: "hang_up",
+    onScreener: "answer",
+  });
+
+  assert.deepEqual(result, {
+    error: "--on-screener requires --hosted.",
+  });
+});
+
+test("buildPlaceCallOptions rejects --on-screener hang_up without --on-voicemail hang_up", () => {
+  const expected = {
+    error: "--on-screener hang_up requires --on-voicemail hang_up.",
+  };
+  // Missing --on-voicemail entirely (Voice AI calls default to leave_message).
+  assert.deepEqual(buildPlaceCallOptions({
+    identity: "support-bot",
+    to: "+15551234567",
+    hosted: true,
+    reason: "Coordinate the appointment",
+    onScreener: "hang_up",
+  }), expected);
+  for (const onVoicemail of ["leave_message", "ignore"]) {
+    assert.deepEqual(buildPlaceCallOptions({
+      identity: "support-bot",
+      to: "+15551234567",
+      hosted: true,
+      reason: "Coordinate the appointment",
+      onVoicemail,
+      onScreener: "hang_up",
     }), expected);
   }
 });
@@ -764,6 +860,8 @@ test("phone call forwards voicemail opt-out and prints the persisted value", asy
     assert.equal(JSON.parse(result.stdout).voicemailDetection, "disabled");
     // Legacy responses without on_voicemail print the hang_up fallback.
     assert.equal(JSON.parse(result.stdout).onVoicemail, "hang_up");
+    // Responses without on_screener print the answer fallback.
+    assert.equal(JSON.parse(result.stdout).onScreener, "answer");
   } finally {
     mock.server.close();
   }
@@ -1507,6 +1605,110 @@ for (const [name, flags, sent, presented] of [
     }
   });
 }
+
+test("phone call forwards --on-screener and prints the persisted value", async () => {
+  const requests = [];
+  const mock = await listen(async (req, res) => {
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    requests.push({ method: req.method, url: req.url, body: body ? JSON.parse(body) : null });
+    res.writeHead(200, { "Content-Type": "application/json" });
+    if (req.url === "/api/v1/identities/support-bot") {
+      res.end(JSON.stringify(IDENTITY));
+      return;
+    }
+    res.end(JSON.stringify({
+      ...PLACED_CALL,
+      client_websocket_url: null,
+      mode: "hosted_agent",
+      reason: "Confirm the appointment",
+      on_voicemail: "hang_up",
+      on_screener: "hang_up",
+    }));
+  });
+  try {
+    const result = await runCli([
+      "--api-key", "test-key", "--base-url", `http://127.0.0.1:${mock.port}`,
+      "--json", "phone", "call", "-i", "support-bot", "--to", "+15551234567",
+      "--hosted", "--reason", "Confirm the appointment",
+      "--on-voicemail", "hang_up", "--on-screener", "hang_up",
+    ]);
+    assert.ifError(result.error);
+    assert.equal(result.stderr, "");
+    assert.deepEqual(requests.at(-1), {
+      method: "POST",
+      url: "/api/v1/phone/place-call",
+      body: {
+        from_number: "+15550000001",
+        to_number: "+15551234567",
+        mode: "hosted_agent",
+        reason: "Confirm the appointment",
+        origination: "dedicated_number",
+        on_voicemail: "hang_up",
+        on_screener: "hang_up",
+      },
+    });
+    const printed = JSON.parse(result.stdout);
+    assert.equal(printed.onVoicemail, "hang_up");
+    assert.equal(printed.onScreener, "hang_up");
+  } finally {
+    mock.server.close();
+  }
+});
+
+test("phone call rejects --no-voicemail-detection with an explicit non-ignore --on-voicemail before any request", async () => {
+  const result = await runCli([
+    "--api-key", "test-key",
+    "--base-url", "http://127.0.0.1:9",
+    "phone", "call",
+    "-i", "support-bot",
+    "--to", "+15551234567",
+    "--hosted",
+    "--reason", "Confirm the appointment",
+    "--on-voicemail", "hang_up",
+    "--on-screener", "hang_up",
+    "--no-voicemail-detection",
+  ]);
+
+  assert.equal(result.error?.code, 1);
+  assert.match(
+    result.stderr,
+    /--on-voicemail hang_up conflicts with --no-voicemail-detection\./,
+  );
+});
+
+test("buildPlaceCallOptions accepts --no-voicemail-detection with --on-voicemail ignore", () => {
+  const result = buildPlaceCallOptions({
+    identity: "support-bot",
+    to: "+15551234567",
+    onVoicemail: "ignore",
+    voicemailDetection: false,
+  });
+
+  assert.deepEqual(result, {
+    callOptions: {
+      toNumber: "+15551234567",
+      voicemailDetection: "disabled",
+      onVoicemail: "ignore",
+    },
+  });
+});
+
+test("phone call rejects --on-screener hang_up without --on-voicemail hang_up before any request", async () => {
+  const result = await runCli([
+    "--api-key", "test-key",
+    "--base-url", "http://127.0.0.1:9",
+    "phone", "call",
+    "-i", "support-bot",
+    "--to", "+15551234567",
+    "--hosted",
+    "--reason", "Confirm the appointment",
+    "--on-screener", "hang_up",
+  ]);
+
+  assert.equal(result.error?.code, 1);
+  assert.match(result.stderr, /--on-screener hang_up requires --on-voicemail hang_up\./);
+});
 
 const TRANSFER_CALL_ID = "22222222-2222-2222-2222-222222222222";
 

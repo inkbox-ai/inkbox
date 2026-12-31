@@ -16,6 +16,7 @@ from inkbox.phone.types import (
     CallMode,
     CallOrigin,
     HostedAgentAuthorityMode,
+    OnScreener,
     OnVoicemail,
     PhoneCall,
     PhoneCallWithRateLimit,
@@ -406,6 +407,39 @@ class TestCallsPlace:
         assert kwargs["json"]["on_voicemail"] == "leave_message"
         assert kwargs["json"]["voicemail_message"] == "Please call us back."
         assert "voicemail_detection" not in kwargs["json"]
+
+    def test_on_screener_forwarded_only_when_set(self, client, transport):
+        transport.post.return_value = PHONE_CALL_DICT
+
+        client._calls.place(
+            to_number="+15551234567",
+            mode=CallMode.HOSTED_AGENT,
+            reason="Confirm the appointment.",
+            on_voicemail=OnVoicemail.HANG_UP,
+            on_screener=OnScreener.HANG_UP,
+        )
+
+        _, kwargs = transport.post.call_args
+        assert kwargs["json"]["on_screener"] == "hang_up"
+        assert kwargs["json"]["on_voicemail"] == "hang_up"
+
+        client._calls.place(to_number="+15551234567")
+
+        _, kwargs = transport.post.call_args
+        assert "on_screener" not in kwargs["json"]
+
+    def test_on_screener_string_passed_verbatim(self, client, transport):
+        transport.post.return_value = PHONE_CALL_DICT
+
+        client._calls.place(
+            to_number="+15551234567",
+            mode="hosted_agent",
+            reason="Confirm the appointment.",
+            on_screener="answer",
+        )
+
+        _, kwargs = transport.post.call_args
+        assert kwargs["json"]["on_screener"] == "answer"
 
     def test_on_voicemail_string_passed_verbatim(self, client, transport):
         transport.post.return_value = PHONE_CALL_DICT

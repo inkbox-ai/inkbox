@@ -611,6 +611,7 @@ by 1024 and label the result GiB/MiB.
 import {
   CallMode,
   HostedAgentAuthorityMode,
+  OnScreener,
   OnVoicemail,
 } from "@inkbox/sdk";
 
@@ -634,6 +635,25 @@ const hostedCall = await identity.placeCall({
   voicemailMessage: "Hi, this is Ava calling about your appointment. Please call us back.",
 });
 console.log(hostedCall.onVoicemail); // "leave_message"
+
+// onScreener decides what happens when a call screener (an automated service
+// that asks who is calling, or asks the caller to press a key, before
+// connecting) answers. A business phone menu is not a screener. answer (the
+// default) has the agent give its name and reason, or press the requested key
+// when keypad input is available, and wait to be connected. hang_up stops the
+// agent once it recognizes a screener and ends the call at the screener's next
+// pause, with hangupReason "voicemail" (the same reason a voicemail hang-up
+// reports). It requires onVoicemail=hang_up and takes effect only on an
+// outbound call between the agent and one other party, when the call's
+// onVoicemail is hang_up.
+const screenedCall = await identity.placeCall({
+  toNumber: "+15551234567",
+  mode: CallMode.HOSTED_AGENT,
+  reason: "Confirm tomorrow's appointment.",
+  onVoicemail: OnVoicemail.HANG_UP,
+  onScreener: OnScreener.HANG_UP,
+});
+console.log(screenedCall.onScreener); // "hang_up"
 
 // Set the saved default for future inbound and outbound Voice AI calls.
 // Changing the saved default requires an admin API key.

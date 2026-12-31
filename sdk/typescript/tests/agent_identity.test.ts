@@ -7,6 +7,7 @@ import {
   CallOrigin,
   HostedAgentAuthorityMode,
   IncomingCallAction,
+  OnScreener,
   OnVoicemail,
   VoicemailDetection,
 } from "../src/phone/types.js";
@@ -650,6 +651,50 @@ describe("AgentIdentity phone helpers", () => {
         agentIdentityId: identity.id,
         onVoicemail: OnVoicemail.HANG_UP,
         voicemailMessage: undefined,
+      }),
+    );
+  });
+
+  it("placeCall forwards onScreener on the dedicated branch", async () => {
+    const ink = mockInkbox();
+    vi.mocked(ink._calls.place).mockResolvedValue({ id: "call-1" } as never);
+    const identity = new AgentIdentity(makeData(), ink);
+
+    await identity.placeCall({
+      toNumber: "+15551234567",
+      mode: CallMode.HOSTED_AGENT,
+      reason: "Confirm the appointment",
+      onVoicemail: OnVoicemail.HANG_UP,
+      onScreener: OnScreener.HANG_UP,
+    });
+
+    expect(ink._calls.place).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fromNumber: "+18335794607",
+        onVoicemail: OnVoicemail.HANG_UP,
+        onScreener: OnScreener.HANG_UP,
+      }),
+    );
+  });
+
+  it("placeCall forwards onScreener on the iMessage branch", async () => {
+    const ink = mockInkbox();
+    vi.mocked(ink._calls.place).mockResolvedValue({ id: "call-1" } as never);
+    const identity = new AgentIdentity(makeData({ phoneNumber: null }), ink);
+
+    await identity.placeCall({
+      toNumber: "+15551234567",
+      origination: CallOrigin.SHARED_IMESSAGE_NUMBER,
+      mode: CallMode.HOSTED_AGENT,
+      reason: "Confirm the appointment",
+      onVoicemail: OnVoicemail.HANG_UP,
+      onScreener: OnScreener.ANSWER,
+    });
+
+    expect(ink._calls.place).toHaveBeenCalledWith(
+      expect.objectContaining({
+        agentIdentityId: identity.id,
+        onScreener: OnScreener.ANSWER,
       }),
     );
   });

@@ -288,6 +288,7 @@ which discovers the organization-scoped voice catalog without an identity, and
 inkbox phone call -i <handle> --to +15551234567 --ws-url wss://example.com/ws
 inkbox phone call -i <handle> --to +15551234567 --hosted --reason "Confirm tomorrow's 3pm appointment"
 inkbox phone call -i <handle> --to +15551234567 --hosted --reason "..." --on-voicemail leave_message --voicemail-message "Please call us back."
+inkbox phone call -i <handle> --to +15551234567 --hosted --reason "..." --on-voicemail hang_up --on-screener hang_up
 inkbox phone call -i <handle> --to +15551234567 --origination shared_imessage_number
 inkbox phone calls -i <handle> --limit 10 --offset 0
 inkbox phone hangup <call-id> -i <handle>
@@ -327,6 +328,17 @@ voicemail answers; omit it for the default (`leave_message` with `--hosted`,
 `hang_up` otherwise). `--voicemail-message <text>` sets what Voice AI says
 and requires `--on-voicemail leave_message`. `--no-voicemail-detection` is
 deprecated (same as `--on-voicemail ignore`).
+
+`--on-screener <answer|hang_up>` controls what a `--hosted` call does when a
+call screener answers: an automated service that asks who is calling, or asks
+the caller to press a key, before connecting; a business phone menu is not a
+screener. `answer` (the default) has the agent give its name and reason, or
+press the requested key when keypad input is available, and wait to be
+connected. `hang_up` stops the agent once it recognizes a screener and ends
+the call at the screener's next pause, with `hangup_reason` `voicemail` (the
+same reason a voicemail hang-up reports). `hang_up` requires
+`--on-voicemail hang_up`, and the flag takes effect only on an outbound call
+between the agent and one other party, with `--on-voicemail hang_up`.
 
 For outbound Voice AI calls, `--outbound-greeting-wait-seconds 5` waits up to
 five seconds for the recipient before the agent opens. Accepts 0–60 seconds;

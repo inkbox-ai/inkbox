@@ -85,6 +85,7 @@ CallModeWire = Literal["client_websocket", "hosted_agent"]
 HostedAgentAuthorityModeWire = Literal["contact_scoped", "yolo"]
 VoicemailDetectionWire = Literal["enabled", "disabled"]
 OnVoicemailWire = Literal["leave_message", "hang_up", "ignore"]
+OnScreenerWire = Literal["answer", "hang_up"]
 
 CallOutcomeWire = Literal["completed", "no_answer", "declined", "failed"]
 
@@ -730,6 +731,10 @@ class WebhookPhoneCall(TypedDict):
     # What the call did when voicemail answered. Omitted by replays that
     # predate the setting; treat a missing value as ``hang_up``.
     on_voicemail: NotRequired[OnVoicemailWire | None]
+    # The call's setting for when a call screener answers. Omitted by replays
+    # that predate the setting. This is the raw wire value: treat anything
+    # other than ``hang_up`` (missing, null, or unknown) as ``answer``.
+    on_screener: NotRequired[OnScreenerWire | None]
     # Chronological forwarding attempts; omitted by older webhook replays.
     forwardings: NotRequired[list[WebhookPhoneCallForwarding]]
     # Canonical history; omitted by older webhook replays.

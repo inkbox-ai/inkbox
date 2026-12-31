@@ -191,9 +191,10 @@ pub enum OnVoicemail {
     /// Wait for the beep, let Voice AI leave a message, then end the call
     /// (`hangup_reason=voicemail`). The server default for hosted-agent calls.
     LeaveMessage,
-    /// End the call as soon as a voicemail beep is detected. The server
-    /// default for client-driven calls, and the SDK default for missing
-    /// values.
+    /// End the call as soon as a voicemail beep is detected. On a Voice AI
+    /// call, the call also ends once a recognized voicemail greeting
+    /// finishes. The server default for client-driven calls, and the SDK
+    /// default for missing values.
     #[default]
     HangUp,
     /// Skip detection and treat whatever answers as a person.
@@ -216,6 +217,49 @@ impl OnVoicemail {
             "leave_message" => Some(OnVoicemail::LeaveMessage),
             "hang_up" => Some(OnVoicemail::HangUp),
             "ignore" => Some(OnVoicemail::Ignore),
+            _ => None,
+        }
+    }
+}
+
+/// What an outbound Voice AI call does when a call screener answers.
+///
+/// A call screener is an automated service that answers for the person and
+/// asks who is calling, or asks the caller to press a key, before connecting.
+/// A business phone menu is not a screener. The setting takes effect only on
+/// an outbound Voice AI call between the agent and one other party, when the
+/// call's `on_voicemail` is `hang_up`; otherwise it has no effect.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "snake_case")]
+pub enum OnScreener {
+    /// The agent tries to get through: it gives its name and reason, or
+    /// presses the requested key when keypad input is available, and waits
+    /// to be connected. The server default, and the SDK default for missing
+    /// values.
+    #[default]
+    Answer,
+    /// The agent stops speaking once it recognizes a screener, and the call
+    /// ends at the screener's next pause with `hangup_reason=voicemail`, the
+    /// same reason a voicemail hang-up reports. The call's resolved voicemail
+    /// action must be `HangUp`, or the server answers 422; set
+    /// `on_voicemail = Some(OnVoicemail::HangUp)`.
+    HangUp,
+}
+
+impl OnScreener {
+    /// The wire string value (`"answer"` / `"hang_up"`).
+    pub fn as_str(&self) -> &'static str {
+        match self {
+            OnScreener::Answer => "answer",
+            OnScreener::HangUp => "hang_up",
+        }
+    }
+
+    /// Parse a wire value, returning `None` for values this SDK doesn't know.
+    pub fn from_wire(value: &str) -> Option<Self> {
+        match value {
+            "answer" => Some(OnScreener::Answer),
+            "hang_up" => Some(OnScreener::HangUp),
             _ => None,
         }
     }
@@ -262,6 +306,11 @@ pub struct HostedCallPlacementOptions {
     /// with `on_voicemail = Some(OnVoicemail::LeaveMessage)`; when omitted
     /// the agent composes a short message from the call's reason.
     pub voicemail_message: Option<String>,
+    /// What to do when a call screener answers. Omit for the server default
+    /// (`answer`). `Some(OnScreener::HangUp)` requires the call's resolved
+    /// voicemail action to be `HangUp`; set
+    /// `on_voicemail = Some(OnVoicemail::HangUp)`.
+    pub on_screener: Option<OnScreener>,
     /// E.164 number the recipient sees instead of the line's own. Must be a
     /// verified caller ID of your organization; the server answers 422
     /// otherwise. Omit to present the identity's saved default caller ID, or
@@ -491,6 +540,20 @@ where
         .unwrap_or_default())
 }
 
+/// Lenient `on_screener` parser: null and unknown values fall back to
+/// `Answer` so a newer server value never fails deserialization.
+pub(crate) fn deserialize_on_screener_lenient<'de, D>(
+    deserializer: D,
+) -> Result<OnScreener, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    Ok(Option::<String>::deserialize(deserializer)?
+        .as_deref()
+        .and_then(OnScreener::from_wire)
+        .unwrap_or_default())
+}
+
 // ---------------------------------------------------------------------------
 // Phone structs.
 // ---------------------------------------------------------------------------
@@ -657,6 +720,10 @@ pub struct PhoneCall {
     /// values fall back to `HangUp`, matching the legacy `enabled` behavior.
     #[serde(default, deserialize_with = "deserialize_on_voicemail_lenient")]
     pub on_voicemail: OnVoicemail,
+    /// What the call does when a call screener answers. Missing, null, or
+    /// unknown values fall back to `Answer`.
+    #[serde(default, deserialize_with = "deserialize_on_screener_lenient")]
+    pub on_screener: OnScreener,
     /// Open action items Voice AI recorded, `seq`-ascending. Empty for
     /// client-driven calls and Voice AI calls with no open items.
     #[serde(default)]
@@ -1661,6 +1728,34 @@ mod tests {
         v["on_voicemail"] = json!("something_new");
         let call: PhoneCall = serde_json::from_value(v).unwrap();
         assert_eq!(call.on_voicemail, OnVoicemail::HangUp);
+    }
+
+    #[test]
+    fn on_screener_parses_values_and_falls_back_to_answer() {
+        for (wire, expected) in [
+            ("answer", OnScreener::Answer),
+            ("hang_up", OnScreener::HangUp),
+        ] {
+            let mut v = call_json();
+            v["on_screener"] = json!(wire);
+            let call: PhoneCall = serde_json::from_value(v).unwrap();
+            assert_eq!(call.on_screener, expected);
+            assert_eq!(expected.as_str(), wire);
+        }
+
+        // Missing (pre-feature responses) and null both fall back to answer.
+        let call: PhoneCall = serde_json::from_value(call_json()).unwrap();
+        assert_eq!(call.on_screener, OnScreener::Answer);
+        let mut v = call_json();
+        v["on_screener"] = serde_json::Value::Null;
+        let call: PhoneCall = serde_json::from_value(v).unwrap();
+        assert_eq!(call.on_screener, OnScreener::Answer);
+
+        // A value this SDK doesn't know must not fail the whole parse.
+        let mut v = call_json();
+        v["on_screener"] = json!("something_new");
+        let call: PhoneCall = serde_json::from_value(v).unwrap();
+        assert_eq!(call.on_screener, OnScreener::Answer);
     }
 
     #[test]
