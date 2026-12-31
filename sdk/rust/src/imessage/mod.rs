@@ -1,9 +1,9 @@
-//! Inkbox iMessage messaging and dedicated line management.
+//! Inkbox iMessage messaging, line management and connection search.
 //!
 //! Messages and conversations are identity-scoped. One-to-one conversations may
 //! carry assignment state; groups use the agent's own line or a shared line
 //! belonging to its organization.
-//! Organization-owned dedicated lines are listed and claimed through
+//! Organization-owned lines are listed and claimed through
 //! [`IMessagesResource`].
 
 pub mod resources;
@@ -11,12 +11,14 @@ pub mod types;
 
 pub use resources::{IMessageContactRulesResource, IMessageRecipients, IMessagesResource};
 pub use types::{
-    ContactRuleStatus, IMessage, IMessageAssignment, IMessageAssignmentStatus, IMessageContactRule,
+    ContactRuleStatus, IMessage, IMessageAddedLines, IMessageAgentConnectionCount,
+    IMessageAssignment, IMessageAssignmentStatus, IMessageConnection, IMessageConnectionCounts,
+    IMessageConnectionPage, IMessageConnectionSearchOptions, IMessageContactRule,
     IMessageConversation, IMessageConversationSummary, IMessageDeliveryStatus,
-    IMessageGroupConnection, IMessageGroupCreationStatus, IMessageMarkReadResult,
-    IMessageMediaItem, IMessageMediaUpload, IMessageMessageReaction, IMessageNumber,
-    IMessageNumberStatus, IMessageReaction, IMessageReactionType, IMessageRecipient,
-    IMessageRuleAction, IMessageRuleMatchType, IMessageSendStyle, IMessageService, IMessageThread,
-    IMessageThreadListOptions, IMessageTriageNumber, IdentityIMessageNumber, ThreadedIMessage,
-    WithIMessageThread,
+    IMessageGroupConnection, IMessageGroupCreationStatus, IMessageInkboxShared, IMessageLine,
+    IMessageLineList, IMessageMarkReadResult, IMessageMediaItem, IMessageMediaUpload,
+    IMessageMessageReaction, IMessageNumber, IMessageNumberStatus, IMessageReaction,
+    IMessageReactionType, IMessageRecipient, IMessageRuleAction, IMessageRuleMatchType,
+    IMessageSendStyle, IMessageService, IMessageThread, IMessageThreadListOptions,
+    IMessageTriageNumber, IdentityIMessageNumber, ThreadedIMessage, WithIMessageThread,
 };

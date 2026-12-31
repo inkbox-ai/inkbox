@@ -134,10 +134,9 @@ pub enum TextMessageOrigin {
 /// Where an outbound (or observed) call originates.
 ///
 /// `dedicated_number` rides an identity's own provisioned phone number;
-/// `shared_imessage_number` rides the shared iMessage line;
+/// `shared_imessage_number` uses an Inkbox shared or organization shared line;
 /// `dedicated_imessage_number` rides the identity's dedicated iMessage line.
-/// Both iMessage origins are scoped by agent identity; only the shared origin
-/// omits `local_phone_number`. Defaults to `dedicated_number`.
+/// Both iMessage origins are scoped by agent identity. Defaults to `dedicated_number`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum CallOrigin {
@@ -603,10 +602,11 @@ pub struct PhoneNumber {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhoneCall {
     pub id: Uuid,
-    /// `None` when `origin == shared_imessage_number` (the shared line has no
-    /// dedicated local number). Defaults to `None` when absent.
+    /// The number used on this call, including shared lines when available.
     #[serde(default)]
     pub local_phone_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub remote_phone_number: String,
     pub direction: String,
     pub status: String,
@@ -1373,8 +1373,18 @@ mod tests {
     }
 
     #[test]
-    fn phone_call_shared_has_null_local_number() {
-        // Shared-line calls have no dedicated local number on the wire.
+    fn phone_call_shared_preserves_number_and_line_type() {
+        let mut v = call_json();
+        v["origin"] = json!("shared_imessage_number");
+        v["line_type"] = json!("organization_shared");
+        let call: PhoneCall = serde_json::from_value(v).unwrap();
+        assert_eq!(call.local_phone_number.as_deref(), Some("+15550001111"));
+        assert_eq!(call.line_type.as_deref(), Some("organization_shared"));
+        assert_eq!(call.origin, CallOrigin::SharedImessageNumber);
+    }
+
+    #[test]
+    fn legacy_shared_call_has_null_local_number() {
         let mut v = call_json();
         v["local_phone_number"] = serde_json::Value::Null;
         v["origin"] = json!("shared_imessage_number");

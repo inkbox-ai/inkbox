@@ -3,7 +3,7 @@ import { basename } from "node:path";
 import { Command, Option } from "commander";
 import { addDirectionalRuleOptions, directionalRuleOptions } from "../contact-rules.js";
 import { printStatus } from "../output.js";
-import type { AgentIdentity } from "@inkbox/sdk";
+import type { AgentIdentity, IMessageConnectionSearchOptions } from "@inkbox/sdk";
 import { createClient, getGlobalOpts } from "../client.js";
 import { output, outputContactRules } from "../output.js";
 import { withErrorHandler } from "../errors.js";
@@ -23,6 +23,8 @@ const IMESSAGE_LIST_COLUMNS = [
   "direction",
   "conversationId",
   "remoteNumber",
+  "localNumber",
+  "lineType",
   "service",
   "content",
   "isRead",
@@ -34,6 +36,8 @@ const IMESSAGE_GROUP_LIST_COLUMNS = [
   "direction",
   "conversationId",
   "remoteNumber",
+  "localNumber",
+  "lineType",
   "senderNumber",
   "participants",
   "isGroup",
@@ -46,6 +50,8 @@ const IMESSAGE_GROUP_LIST_COLUMNS = [
 const IMESSAGE_CONVERSATION_COLUMNS = [
   "id",
   "remoteNumber",
+  "localNumber",
+  "lineType",
   "latestText",
   "latestDirection",
   "latestHasMedia",
@@ -57,6 +63,8 @@ const IMESSAGE_CONVERSATION_COLUMNS = [
 const IMESSAGE_GROUP_CONVERSATION_COLUMNS = [
   "id",
   "remoteNumber",
+  "localNumber",
+  "lineType",
   "participants",
   "isGroup",
   "groupCreationStatus",
@@ -66,6 +74,10 @@ const IMESSAGE_GROUP_CONVERSATION_COLUMNS = [
   "unreadCount",
   "totalCount",
   "latestMessageAt",
+];
+
+const LINE_COLUMNS = [
+  "id", "number", "lineType", "status", "agentHandle", "agentCount", "personCount", "groupCount",
 ];
 
 const GROUP_CONNECTION_COLUMNS = [
@@ -280,7 +292,91 @@ function registerContactRuleCommands(parent: Command): void {
 export function registerIMessageCommands(program: Command): void {
   const imessage = program
     .command("imessage")
-    .description("Send and manage iMessages and group connections");
+    .description("Send iMessages and manage lines and connections");
+
+  imessage
+    .command("lines")
+    .description("List owned lines and Inkbox shared usage (admin API key only)")
+    .action(withErrorHandler(async function (this: Command) {
+      const global = getGlobalOpts(this);
+      const result = await createClient(global).imessages.listLines();
+      if (global.json) return output(result, { json: true });
+      output(result.lines, { json: false, columns: LINE_COLUMNS });
+      printStatus("Inkbox shared: %d agents, %d people", result.inkboxShared.agentCount, result.inkboxShared.personCount);
+    }));
+
+  imessage
+    .command("add-lines")
+    .description("Add organization shared lines within quota (admin API key only; watch the short video in the Inkbox console first)")
+    .option("--quantity <n>", "Number of new lines, 1–10", "1")
+    .requiredOption("--idempotency-key <key>", "Generate once; reuse with the same quantity on retries")
+    .action(withErrorHandler(async function (this: Command, opts: { quantity: string; idempotencyKey: string }) {
+      const global = getGlobalOpts(this);
+      if (!/^(?:[1-9]|10)$/.test(opts.quantity)) throw new Error("Quantity must be an integer from 1 to 10.");
+      const result = await createClient(global).imessages.addLines({
+        quantity: Number(opts.quantity), idempotencyKey: opts.idempotencyKey,
+      });
+      output(global.json ? result : result.lines, { json: !!global.json, columns: LINE_COLUMNS });
+    }));
+
+  for (const [name, description, method] of [
+    ["share-line", "Share a spare line among your agents", "shareLine"],
+    ["stop-sharing-line", "Disconnect everyone on this line and keep it as a spare; billing stays unchanged", "stopSharingLine"],
+  ] as const) {
+    imessage
+      .command(name + " <line-id>")
+      .description(description + " (admin API key only)")
+      .action(withErrorHandler(async function (this: Command, lineId: string) {
+        const global = getGlobalOpts(this);
+        output(await createClient(global).imessages[method](lineId), { json: !!global.json });
+      }));
+  }
+
+  imessage
+    .command("connections")
+    .description("Search people and groups (admin API key only)")
+    .option("--q <query>", "Contact name, number or agent handle")
+    .option("-i, --identity <handle>", "Only this agent identity")
+    .option("--line-id <id>", "Only this line")
+    .addOption(new Option("--line-type <type>").choices(["dedicated", "organization_shared", "inkbox_shared"]))
+    .addOption(new Option("--kind <kind>").choices(["person", "group"]))
+    .addOption(new Option("--status <status>", "Ended requires --q").choices(["connected", "no_messages", "ended"]))
+    .option("--include-ended", "Also return ended connections after live results (requires --q and connected status)")
+    .addOption(new Option("--sort <order>").choices(["newest", "oldest"]))
+    .option("--cursor <cursor>", "Continue with the same filters")
+    .option("--limit <n>", "Page size, 1–100", "50")
+    .action(withErrorHandler(async function (
+      this: Command,
+      opts: Omit<IMessageConnectionSearchOptions, "limit" | "agentIdentityId"> & { identity?: string; limit: string },
+    ) {
+      const global = getGlobalOpts(this);
+      if (!/^[0-9]+$/.test(opts.limit)) throw new Error("Limit must be an integer from 1 to 100.");
+      const client = createClient(global);
+      const identity = opts.identity ? await client.getIdentity(opts.identity) : null;
+      const page = await client.imessages.searchConnections({
+        q: opts.q, kind: opts.kind, status: opts.status, includeEnded: opts.includeEnded,
+        agentIdentityId: identity?.id, lineId: opts.lineId, lineType: opts.lineType,
+        sort: opts.sort, cursor: opts.cursor, limit: Number(opts.limit),
+      });
+      if (global.json) return output(page, { json: true });
+      const { items, ...summary } = page;
+      output(items, { json: false, columns: [
+        "id", "kind", "status", "participants", "agentHandle", "localNumber", "lineType",
+        "lastMessageAt", "codeExpiresAt", "endedAt", "endReason", "canDisconnect",
+      ] });
+      output(summary, { json: false });
+    }));
+
+  imessage
+    .command("connection-counts")
+    .description("Count people and groups per agent (admin API key only)")
+    .action(withErrorHandler(async function (this: Command) {
+      const global = getGlobalOpts(this);
+      const result = await createClient(global).imessages.getConnectionCounts();
+      output(global.json ? result : result.agents, {
+        json: !!global.json, columns: ["agentIdentityId", "personCount", "groupCount"],
+      });
+    }));
 
   imessage
     .command("triage-number")
@@ -410,6 +506,8 @@ export function registerIMessageCommands(program: Command): void {
         output(
           {
             id: msg.id,
+            localNumber: msg.localNumber,
+            lineType: msg.lineType,
             direction: msg.direction,
             remote: msg.remoteNumber,
             sender: msg.senderNumber,
@@ -504,7 +602,7 @@ export function registerIMessageCommands(program: Command): void {
         });
         output(rows, {
           json: !!opts.json,
-          columns: ["id", "remoteNumber", "status", "createdAt"],
+          columns: ["id", "remoteNumber", "localNumber", "lineType", "status", "createdAt"],
         });
       }),
     );
@@ -659,6 +757,8 @@ export function registerIMessageCommands(program: Command): void {
         output(
           {
             id: reaction.id,
+            localNumber: reaction.localNumber,
+            lineType: reaction.lineType,
             assignmentId: reaction.assignmentId,
             reaction: reaction.reaction,
             targetMessageId: reaction.targetMessageId,

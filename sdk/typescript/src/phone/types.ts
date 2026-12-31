@@ -92,8 +92,8 @@ export enum TextMessageOrigin {
  *
  * - `dedicated_number` — placed from the identity's own dedicated phone
  *   number (requires `fromNumber`).
- * - `shared_imessage_number` — placed over the shared iMessage-number
- *   pool (requires `agentIdentityId`, no `fromNumber`).
+ * - `shared_imessage_number` — placed over an Inkbox shared or organization
+ *   shared line (requires `agentIdentityId`, no `fromNumber`).
  * - `dedicated_imessage_number` — placed over the identity's dedicated
  *   iMessage line (requires `agentIdentityId`, no `fromNumber`).
  */
@@ -534,12 +534,9 @@ export interface SenderNumberMoveResult {
 
 export interface PhoneCall {
   id: string;
-  /**
-   * The org-owned local number on this call. `null` when
-   * `origin === shared_imessage_number` (the call rode the shared pool,
-   * so no dedicated local number is attributed).
-   */
+  /** The number used on this call, including shared lines when available. */
   localPhoneNumber: string | null;
+  lineType?: string | null;
   remotePhoneNumber: string;
   /** "outbound" | "inbound" */
   direction: string;
@@ -961,8 +958,8 @@ export interface RawSenderNumberMoveResult {
 
 export interface RawPhoneCall {
   id: string;
-  // Nullable: absent/null when the call rode the shared iMessage pool.
-  local_phone_number: string | null;
+  local_phone_number?: string | null;
+  line_type?: string | null;
   remote_phone_number: string;
   direction: string;
   status: string;
@@ -1329,6 +1326,7 @@ export function parsePhoneCall(r: RawPhoneCall): PhoneCall {
   return {
     id: r.id,
     localPhoneNumber: r.local_phone_number ?? null,
+    lineType: r.line_type ?? null,
     remotePhoneNumber: r.remote_phone_number,
     direction: r.direction,
     status: r.status,

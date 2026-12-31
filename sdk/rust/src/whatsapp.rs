@@ -185,6 +185,10 @@ pub enum WhatsAppReactionStatus {
 /// A versioned receipt. Queued and uncertain reactions are not applied live state.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WhatsAppReaction {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub id: Uuid,
     pub target_message_id: Uuid,
     pub conversation_id: Uuid,
@@ -233,9 +237,13 @@ fn valid_phone(value: &str) -> bool {
             && digits.bytes().all(|char| char.is_ascii_digit())
     })
 }
-/// An agent's shared-number assignment; the shared number is not exposed.
+/// An agent's shared-number assignment.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WhatsAppAssignment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub id: Uuid,
     pub agent_identity_id: Uuid,
     pub remote_number: String,
@@ -344,6 +352,8 @@ pub struct WhatsAppMention {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WhatsAppMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     #[serde(default)]
     pub logical_conversation_id: Option<Uuid>,
     pub id: Uuid,
@@ -394,6 +404,8 @@ pub struct WhatsAppMessage {
 }
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WhatsAppConversation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     #[serde(default)]
     pub active_conversation_id: Option<Uuid>,
     pub id: Uuid,

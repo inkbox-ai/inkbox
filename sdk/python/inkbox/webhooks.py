@@ -577,6 +577,8 @@ class IMessageWebhookMessage(TypedDict):
     """
 
     id: str
+    local_number: NotRequired[str | None]
+    line_type: NotRequired[str | None]
     sender_access: NotRequired[SenderAccess]
     conversation_id: str
     assignment_id: str | None
@@ -614,6 +616,8 @@ class IMessageWebhookReaction(TypedDict):
     """
 
     id: str
+    local_number: NotRequired[str | None]
+    line_type: NotRequired[str | None]
     conversation_id: str
     assignment_id: str | None
     target_message_id: str
@@ -670,7 +674,9 @@ class PhoneIncomingCallWebhookPayload(TypedDict):
     """
 
     id: str
-    local_phone_number: str
+    origin: NotRequired[CallOriginWire]
+    local_phone_number: NotRequired[str | None]
+    line_type: NotRequired[str | None]
     remote_phone_number: str
     direction: Literal["inbound"]
     status: CallStatusWire
@@ -700,9 +706,7 @@ class WebhookPhoneCall(TypedDict):
     Stored phone call embedded in a call-lifecycle webhook payload.
 
     Mirrors ``PhoneCallResponse`` minus ``is_blocked`` (blocked calls never
-    reach the webhook). ``local_phone_number`` is ``None`` and ``origin`` is
-    ``"shared_imessage_number"`` on shared-line calls (the pool line is never
-    surfaced). ``duration_seconds`` is the connected length in whole seconds,
+    reach the webhook). ``duration_seconds`` is the connected length in whole seconds,
     or ``None`` when the call never connected. ``mode`` says who drove the
     call and ``reason`` carries the outbound Voice AI task brief (``None``
     inbound and on ``client_websocket`` calls); both are ``NotRequired`` only
@@ -711,7 +715,8 @@ class WebhookPhoneCall(TypedDict):
 
     id: str
     origin: CallOriginWire
-    local_phone_number: str | None
+    local_phone_number: NotRequired[str | None]
+    line_type: NotRequired[str | None]
     remote_phone_number: str
     direction: CallDirectionWire
     status: CallStatusWire
@@ -1031,10 +1036,11 @@ class WhatsAppWebhookMention(TypedDict):
 
 class WhatsAppWebhookMessage(TypedDict):
     id: str
+    local_number: NotRequired[str | None]
+    line_type: NotRequired[str | None]
     agent_identity_id: str
     conversation_id: str
     direction: str
-    local_number: str | None
     remote_number: str | None
     sender_number: str | None
     participants: list[str]
@@ -1068,6 +1074,8 @@ class WhatsAppWebhookMessage(TypedDict):
 
 class WhatsAppWebhookReaction(TypedDict):
     id: str
+    local_number: NotRequired[str | None]
+    line_type: NotRequired[str | None]
     target_message_id: str
     conversation_id: str
     agent_identity_id: str

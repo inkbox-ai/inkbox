@@ -205,11 +205,16 @@ fn assignment_delete_typing_and_all_read_use_current_wire() {
     );
     let mut hidden = f["connect"].clone();
     hidden["assigned_number"] = Value::Null;
-    assert!(
-        serde_json::from_value::<inkbox::WhatsAppConnectResult>(hidden)
-            .unwrap()
-            .assigned_number
-            .is_none()
+    hidden["assignment"] = f["assignment"].clone();
+    let connected = serde_json::from_value::<inkbox::WhatsAppConnectResult>(hidden).unwrap();
+    assert!(connected.assigned_number.is_none());
+    assert_eq!(
+        connected.assignment.local_number.as_deref(),
+        Some("+15555550180")
+    );
+    assert_eq!(
+        connected.assignment.line_type.as_deref(),
+        Some("inkbox_shared")
     );
     delete.assert();
     typing.assert();

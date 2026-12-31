@@ -32,6 +32,7 @@ def test_send_owner_query_and_acceptance_not_delivery():
         agent_identity_id=OWNER,
         idempotency_key="logical-send",
     )
+    assert message.line_type == "dedicated"
     assert message.status == WhatsAppMessageStatus.SENT
     assert message.delivery_state == WhatsAppDeliveryState.UNKNOWN
     assert message.failed_at is None

@@ -443,3 +443,55 @@ test("group connection commands create, read, list, change number, and disconnec
     assert.ok((await help(command)).includes("(admin API key only)"), command);
   }
 });
+
+test("organization lines and cursor search send exact requests and preserve result envelopes", async (t) => {
+  const f = JSON.parse(readFileSync(new URL("../../tests/fixtures/imessage-lines.json", import.meta.url), "utf8"));
+  const calls = [];
+  const spare = f.inventory.lines[1];
+  const server = createServer(async (req, res) => {
+    const url = new URL(req.url, "http://localhost");
+    let raw = "";
+    for await (const chunk of req) raw += chunk;
+    const body = raw ? JSON.parse(raw) : null;
+    calls.push({ method: req.method, path: url.pathname, query: Object.fromEntries(url.searchParams),
+      body, key: req.headers["idempotency-key"] });
+    const routes = {
+      "GET /api/v1/imessage/lines": f.inventory,
+      "POST /api/v1/imessage/lines": f.added,
+      [`PATCH /api/v1/imessage/lines/${spare.id}`]: body?.line_type === "dedicated" ? spare : f.shared,
+      "GET /api/v1/imessage/connections": f.page,
+      "GET /api/v1/imessage/connections/counts": f.counts,
+    };
+    const result = routes[req.method + " " + url.pathname];
+    res.writeHead(result ? (req.method === "POST" ? 201 : 200) : 404, { "content-type": "application/json" });
+    res.end(JSON.stringify(result));
+  });
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+  t.after(async () => { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); });
+  const base = [cli, "--api-key", "test-only", "--base-url", `http://127.0.0.1:${server.address().port}`];
+  const options = { env: { ...process.env, NODE_USE_ENV_PROXY: "0" }, timeout: 10000 };
+  const run = async (...args) => JSON.parse((await exec(process.execPath, [...base, "--json", "imessage", ...args], options)).stdout);
+  assert.equal((await run("lines")).inkboxShared.personCount, 0);
+  await assert.rejects(run("add-lines", "--quantity", "2oops", "--idempotency-key", "claim"));
+  await assert.rejects(run("add-lines"));
+  assert.equal(calls.length, 1);
+  const added = await run("add-lines", "--quantity", "1", "--idempotency-key", "claim");
+  assert.equal(added.lines[0].lineType, "organization_shared");
+  assert.deepEqual(calls.at(-1), { method: "POST", path: "/api/v1/imessage/lines",
+    query: {}, body: { quantity: 1 }, key: "claim" });
+  assert.equal((await run("share-line", spare.id)).lineType, "organization_shared");
+  assert.deepEqual(calls.at(-1).body, { line_type: "organization_shared" });
+  assert.equal((await run("stop-sharing-line", spare.id)).lineType, "dedicated");
+  assert.deepEqual(calls.at(-1).body, { line_type: "dedicated" });
+  const page = await run("connections", "--q", "+1 (202)", "--include-ended", "--cursor", "page+/=",
+    "--line-id", spare.id, "--line-type", "organization_shared", "--sort", "oldest", "--kind", "group", "--limit", "4");
+  assert.deepEqual(calls.at(-1).query, { q: "+1 (202)", include_ended: "true", cursor: "page+/=",
+    line_id: spare.id, line_type: "organization_shared", sort: "oldest", kind: "group", limit: "4" });
+  assert.equal(page.items[2].endReason, "line_unshared");
+  assert.equal(page.nextCursor, "page+/=");
+  const table = (await exec(process.execPath, [...base, "imessage", "connections", "--q", "agent", "--include-ended"], options)).stdout;
+  assert.match(table, /localNumber\s+lineType/);
+  assert.match(table, /line_unshared/);
+  assert.match(table, /nextCursor\s+page\+\/=/);
+  assert.equal((await run("connection-counts")).agents[0].groupCount, 1);
+});

@@ -368,6 +368,8 @@ export function registerPhoneCommands(program: Command): void {
         output(
           {
             id: call.id,
+            localPhoneNumber: call.localPhoneNumber,
+            lineType: call.lineType,
             from: call.localPhoneNumber,
             to: call.remotePhoneNumber,
             origin: call.origin,
@@ -422,6 +424,8 @@ export function registerPhoneCommands(program: Command): void {
             "id",
             "direction",
             "remotePhoneNumber",
+            "localPhoneNumber",
+            "lineType",
             "status",
             "createdAt",
           ],
@@ -503,6 +507,8 @@ export function registerPhoneCommands(program: Command): void {
         output(
           {
             id: call.id,
+            localPhoneNumber: call.localPhoneNumber,
+            lineType: call.lineType,
             // Hangup applies to inbound calls too, so label the peer as the
             // remote party (with direction) rather than a destination "to".
             direction: call.direction,

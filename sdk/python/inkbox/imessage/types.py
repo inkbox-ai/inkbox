@@ -171,6 +171,168 @@ class IMessageNumber:
 
 
 @dataclass
+class IMessageLine:
+    """An owned line. A dedicated line without an agent is spare."""
+
+    id: UUID
+    number: str | None
+    line_type: str | None
+    status: str | None
+    agent_identity_id: UUID | None
+    agent_handle: str | None
+    agent_count: int
+    person_count: int
+    group_count: int
+    created_at: datetime
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> IMessageLine:
+        return cls(
+            id=UUID(d["id"]),
+            number=d.get("number"),
+            line_type=d.get("line_type"),
+            status=d.get("status"),
+            agent_identity_id=UUID(d["agent_identity_id"])
+            if d.get("agent_identity_id")
+            else None,
+            agent_handle=d.get("agent_handle"),
+            agent_count=d["agent_count"],
+            person_count=d["person_count"],
+            group_count=d["group_count"],
+            created_at=datetime.fromisoformat(d["created_at"]),
+        )
+
+
+@dataclass
+class IMessageInkboxShared:
+    agent_count: int
+    person_count: int
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> IMessageInkboxShared:
+        return cls(
+            agent_count=d["agent_count"],
+            person_count=d["person_count"],
+        )
+
+
+@dataclass
+class IMessageLineList:
+    lines: list[IMessageLine]
+    inkbox_shared: IMessageInkboxShared
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> IMessageLineList:
+        return cls(
+            lines=[IMessageLine._from_dict(row) for row in d["lines"]],
+            inkbox_shared=IMessageInkboxShared._from_dict(d["inkbox_shared"]),
+        )
+
+
+@dataclass
+class IMessageAddedLines:
+    lines: list[IMessageLine]
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> IMessageAddedLines:
+        return cls(
+            lines=[IMessageLine._from_dict(row) for row in d["lines"]],
+        )
+
+
+@dataclass
+class IMessageConnection:
+    """One person or group. Only disconnect a row when can_disconnect is true."""
+
+    id: UUID
+    kind: str
+    status: str | None
+    can_disconnect: bool
+    agent_identity_id: UUID
+    agent_handle: str | None
+    participants: list[str]
+    conversation_id: UUID | None
+    line_id: UUID | None
+    local_number: str | None
+    line_type: str | None
+    connected_at: datetime | None
+    last_message_at: datetime | None
+    code_expires_at: datetime | None
+    ended_at: datetime | None
+    end_reason: str | None
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> IMessageConnection:
+        return cls(
+            id=UUID(d["id"]),
+            kind=d["kind"],
+            status=d.get("status"),
+            can_disconnect=d["can_disconnect"],
+            agent_identity_id=UUID(d["agent_identity_id"]),
+            agent_handle=d.get("agent_handle"),
+            participants=d["participants"],
+            conversation_id=UUID(d["conversation_id"])
+            if d.get("conversation_id")
+            else None,
+            line_id=UUID(d["line_id"]) if d.get("line_id") else None,
+            local_number=d.get("local_number"),
+            line_type=d.get("line_type"),
+            connected_at=_dt(d.get("connected_at")),
+            last_message_at=_dt(d.get("last_message_at")),
+            code_expires_at=_dt(d.get("code_expires_at")),
+            ended_at=_dt(d.get("ended_at")),
+            end_reason=d.get("end_reason"),
+        )
+
+
+@dataclass
+class IMessageConnectionPage:
+    items: list[IMessageConnection]
+    next_cursor: str | None
+    connected_count: int | None
+    no_messages_count: int | None
+    has_groups: bool
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> IMessageConnectionPage:
+        return cls(
+            items=[IMessageConnection._from_dict(row) for row in d["items"]],
+            next_cursor=d.get("next_cursor"),
+            connected_count=d.get("connected_count"),
+            no_messages_count=d.get("no_messages_count"),
+            has_groups=d["has_groups"],
+        )
+
+
+@dataclass
+class IMessageAgentConnectionCount:
+    agent_identity_id: UUID
+    person_count: int
+    group_count: int
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> IMessageAgentConnectionCount:
+        return cls(
+            agent_identity_id=UUID(d["agent_identity_id"]),
+            person_count=d["person_count"],
+            group_count=d["group_count"],
+        )
+
+
+@dataclass
+class IMessageConnectionCounts:
+    agents: list[IMessageAgentConnectionCount]
+
+    @classmethod
+    def _from_dict(cls, d: dict[str, Any]) -> IMessageConnectionCounts:
+        return cls(
+            agents=[
+                IMessageAgentConnectionCount._from_dict(row) for row in d["agents"]
+            ],
+        )
+
+
+@dataclass
 class IMessageMediaItem:
     """Media attachment on an iMessage."""
 
@@ -294,6 +456,8 @@ class IMessage:
     reply_to_message_id: UUID | None = None
     thread_id: UUID | None = None
     thread_root_message_id: UUID | None = None
+    local_number: str | None = None
+    line_type: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> IMessage:
@@ -303,6 +467,8 @@ class IMessage:
         raw_send_style = d.get("send_style")
         raw_status = d.get("status")
         return cls(
+            local_number=d.get("local_number"),
+            line_type=d.get("line_type"),
             id=UUID(d["id"]),
             conversation_id=UUID(d["conversation_id"]),
             assignment_id=(UUID(d["assignment_id"]) if d.get("assignment_id") else None),
@@ -385,10 +551,14 @@ class IMessageConversation:
     is_group: bool = False
     # None for one-to-one conversations and responses from older deployments.
     group_creation_status: IMessageGroupCreationStatus | None = None
+    local_number: str | None = None
+    line_type: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> IMessageConversation:
         return cls(
+            local_number=d.get("local_number"),
+            line_type=d.get("line_type"),
             id=UUID(d["id"]),
             assignment_id=(UUID(d["assignment_id"]) if d.get("assignment_id") else None),
             remote_number=d.get("remote_number"),
@@ -427,10 +597,14 @@ class IMessageConversationSummary:
     is_group: bool = False
     # None for one-to-one conversations and responses from older deployments.
     group_creation_status: IMessageGroupCreationStatus | None = None
+    local_number: str | None = None
+    line_type: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> IMessageConversationSummary:
         return cls(
+            local_number=d.get("local_number"),
+            line_type=d.get("line_type"),
             id=UUID(d["id"]),
             assignment_id=(UUID(d["assignment_id"]) if d.get("assignment_id") else None),
             remote_number=d.get("remote_number"),
@@ -475,10 +649,14 @@ class IMessageReaction:
     # Literal emoji when reaction is "custom"; None for named reactions.
     custom_emoji: str | None = None
     part_index: int = 0
+    local_number: str | None = None
+    line_type: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> IMessageReaction:
         return cls(
+            local_number=d.get("local_number"),
+            line_type=d.get("line_type"),
             id=UUID(d["id"]),
             conversation_id=UUID(d["conversation_id"]),
             assignment_id=(UUID(d["assignment_id"]) if d.get("assignment_id") else None),
@@ -537,10 +715,14 @@ class IMessageAssignment:
     created_at: datetime
     updated_at: datetime
     released_at: datetime | None = None
+    local_number: str | None = None
+    line_type: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> IMessageAssignment:
         return cls(
+            local_number=d.get("local_number"),
+            line_type=d.get("line_type"),
             id=UUID(d["id"]),
             remote_number=d["remote_number"],
             agent_identity_id=UUID(d["agent_identity_id"]),

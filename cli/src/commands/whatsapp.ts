@@ -60,7 +60,7 @@ export function buildWhatsAppListOptions(options: {
 }
 
 const WHATSAPP_MESSAGE_COLUMNS = [
-  "id", "conversationId", "direction", "groupName", "remoteNumber", "senderNumber", "content", "status", "deliveryState",
+  "id", "conversationId", "direction", "groupName", "remoteNumber", "localNumber", "lineType", "senderNumber", "content", "status", "deliveryState",
 ];
 
 export function registerWhatsAppCommands(program: Command): void {
@@ -174,7 +174,7 @@ export function registerWhatsAppCommands(program: Command): void {
       const global = getGlobalOpts(this), client = createClient(global);
       const identity = await client.getIdentity(opts.identity);
       output(await client.whatsapp.listAssignments({ agentIdentityId: identity.id, limit: Number(opts.limit), offset: Number(opts.offset) }), { json: !!global.json,
-        columns: ["id", "remoteNumber", "status", "updatedAt"] });
+        columns: ["id", "remoteNumber", "localNumber", "lineType", "status", "updatedAt"] });
     }));
 
   const GROUP_CONNECTION_COLUMNS = ["id", "agentIdentityId", "number", "code", "status", "groupName", "expiresAt"];
@@ -389,6 +389,8 @@ export function registerWhatsAppCommands(program: Command): void {
               "id",
               "groupName",
               "remoteNumber",
+              "localNumber",
+              "lineType",
               "participants",
               "latestText",
               "unreadCount",

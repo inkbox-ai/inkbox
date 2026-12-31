@@ -131,6 +131,16 @@ class TestPhoneCallParsing:
         c = PhoneCall._from_dict({**PHONE_CALL_DICT, "origin": None})
         assert c.origin is CallOrigin.DEDICATED_NUMBER
 
+    def test_shared_call_preserves_number_and_line_type(self):
+        call = PhoneCall._from_dict({
+            **PHONE_CALL_DICT,
+            "origin": "shared_imessage_number",
+            "line_type": "organization_shared",
+        })
+        assert call.origin is CallOrigin.SHARED_IMESSAGE_NUMBER
+        assert call.local_phone_number == PHONE_CALL_DICT["local_phone_number"]
+        assert call.line_type == "organization_shared"
+
     def test_shared_origin_has_null_local_number(self):
         d = {
             **PHONE_CALL_DICT,

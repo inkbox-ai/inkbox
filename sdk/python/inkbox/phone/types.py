@@ -123,8 +123,7 @@ class CallOrigin(StrEnum):
     """How a call is placed / which line it rides.
 
     ``dedicated_number`` uses the identity's own provisioned phone number;
-    ``shared_imessage_number`` rides the shared iMessage service line and
-    has no surfaced ``local_phone_number``; ``dedicated_imessage_number``
+    ``shared_imessage_number`` uses either kind of shared iMessage line; ``dedicated_imessage_number``
     rides the identity's dedicated iMessage line.
     """
 
@@ -430,8 +429,7 @@ class PhoneCall:
     """
 
     id: UUID
-    # Null when ``origin`` is ``shared_imessage_number`` — a shared-line call
-    # has no dedicated local number.
+    # Older calls may omit the number, even when the line type is known.
     local_phone_number: str | None
     remote_phone_number: str
     direction: str
@@ -478,10 +476,12 @@ class PhoneCall:
     # number; None when it presented the line's number. Keyword-only, so
     # positional construction of this class and its subclasses is unchanged.
     caller_id: str | None = field(default=None, kw_only=True)
+    line_type: str | None = field(default=None, kw_only=True)
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> PhoneCall:
         return cls(
+            line_type=d.get("line_type"),
             id=UUID(d["id"]),
             local_phone_number=d.get("local_phone_number"),
             remote_phone_number=d["remote_phone_number"],

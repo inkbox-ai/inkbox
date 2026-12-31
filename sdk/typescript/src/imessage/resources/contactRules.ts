@@ -3,7 +3,7 @@
  *
  * Per-identity iMessage contact rules (allow/block) + org-wide list.
  *
- * Shared iMessage pool numbers are global infrastructure, so the policy
+ * On both Inkbox shared and organization shared lines, the policy
  * owner is the agent identity being reached — rules are addressed by
  * `agentHandle`, not by a phone-number id.
  */

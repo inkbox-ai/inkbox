@@ -534,6 +534,8 @@ export interface IMessageMessageReactionWire {
  * be non-phone, receive-only sender addresses.
  */
 export interface IMessageWebhookMessage {
+  local_number?: string | null;
+  line_type?: string | null;
   reply_to_message_id?: string | null;
   thread_id?: string | null;
   thread_root_message_id?: string | null;
@@ -571,6 +573,8 @@ export interface IMessageWebhookMessage {
  * `"custom"`; `null` for named reactions.
  */
 export interface IMessageWebhookReaction {
+  local_number?: string | null;
+  line_type?: string | null;
   id: string;
   conversation_id: string;
   assignment_id: string | null;
@@ -623,7 +627,9 @@ export interface IMessageWebhookPayload {
  */
 export interface PhoneIncomingCallWebhookPayload {
   id: string;
-  local_phone_number: string;
+  origin?: CallOriginWire;
+  local_phone_number?: string | null;
+  line_type?: string | null;
   remote_phone_number: string;
   direction: "inbound";
   status: CallStatusWire;
@@ -655,9 +661,7 @@ export type CallLifecycleWebhookEventType = "call.ended";
  * Stored phone call embedded in a call-lifecycle webhook payload.
  *
  * Mirrors `PhoneCallResponse` minus `is_blocked` (blocked calls never reach
- * the webhook). `local_phone_number` is `null` and `origin` is
- * `"shared_imessage_number"` on shared-line calls (the pool line is never
- * surfaced). `duration_seconds` is the connected length in whole seconds, or
+ * the webhook). `duration_seconds` is the connected length in whole seconds, or
  * `null` when the call never connected. `mode` says who drove the call and
  * `reason` carries the outbound Voice AI task brief (`null` inbound and on
  * `client_websocket` calls); both are optional only so payloads predating
@@ -666,7 +670,8 @@ export type CallLifecycleWebhookEventType = "call.ended";
 export interface WebhookPhoneCall {
   id: string;
   origin: CallOriginWire;
-  local_phone_number: string | null;
+  local_phone_number?: string | null;
+  line_type?: string | null;
   remote_phone_number: string;
   direction: CallDirectionWire;
   status: CallStatusWire;

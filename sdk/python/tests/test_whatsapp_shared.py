@@ -146,8 +146,11 @@ def test_assignment_delete_typing_and_optional_read_boundary_use_current_wire():
     http.post.return_value = {"conversation_id": conversation, "updated_count": 2, "read_receipts_sent": True}
     assert resource.mark_read(conversation, agent_identity_id=OWNER).read_receipts_sent
     http.post.assert_called_with("/mark-read", json={"conversation_id": conversation}, params={"agent_identity_id": OWNER})
-    http.post.return_value = {**S["connect"], "assigned_number": None}
-    assert resource.connect(agent_identity_id=OWNER, recipient_number=RECIPIENT, idempotency_key="global").assigned_number is None
+    http.post.return_value = {**S["connect"], "assigned_number": None, "assignment": S["assignment"]}
+    connected = resource.connect(agent_identity_id=OWNER, recipient_number=RECIPIENT, idempotency_key="global")
+    assert connected.assigned_number is None
+    assert connected.assignment.local_number == S["assignment"]["local_number"]
+    assert connected.assignment.line_type == "inkbox_shared"
 
 
 def test_identity_enablement_creation_and_update_preserve_false_and_omission():

@@ -1150,7 +1150,7 @@ export class AgentIdentity {
   /**
    * Send an outbound iMessage as this identity.
    *
-   * Standard shared service requires a recipient to connect first.
+   * On Inkbox shared lines, a recipient must connect first.
    * An agent can start a group on its dedicated line or, without one,
    * on a shared line belonging to its organization. A dedicated line
    * can also start one-to-one conversations, subject to consent and rate limits.
@@ -1507,7 +1507,7 @@ export class AgentIdentity {
    * @param options.contactSharingEnabled - Toggle automatic name and optional
    *   photo sharing for an attached dedicated iMessage line.
    * @param options.imessageNumberId - Attach an already-owned dedicated line,
-   *   or pass `null` to return to shared service.
+   *   or pass `null` to leave a spare and use organization shared lines (Inkbox shared if none).
    * @param options.claimIMessageNumber - Claim and atomically attach or swap to
    *   a new dedicated iMessage line.
    * @param options.idempotencyKey - Stable caller-generated key required with

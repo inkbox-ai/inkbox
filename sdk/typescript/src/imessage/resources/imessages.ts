@@ -16,6 +16,22 @@ import {
   IMessage,
   IMessageThread,
   IMessageAssignment,
+  IMessageConnectionSearchOptions,
+  IMessageLine,
+  RawIMessageLine,
+  parseIMessageLine,
+  IMessageLineList,
+  RawIMessageLineList,
+  parseIMessageLineList,
+  IMessageAddedLines,
+  RawIMessageAddedLines,
+  parseIMessageAddedLines,
+  IMessageConnectionPage,
+  RawIMessageConnectionPage,
+  parseIMessageConnectionPage,
+  IMessageConnectionCounts,
+  RawIMessageConnectionCounts,
+  parseIMessageConnectionCounts,
   IMessageConversation,
   IMessageConversationSummary,
   IMessageGroupConnection,
@@ -68,6 +84,72 @@ function validateSendableReaction(reaction: IMessageReactionType | string): stri
 
 export class IMessagesResource {
   constructor(private readonly http: HttpTransport) {}
+
+  /** List owned lines and Inkbox shared usage (admin API key). */
+  async listLines(): Promise<IMessageLineList> {
+    return parseIMessageLineList(await this.http.get<RawIMessageLineList>("/lines"));
+  }
+
+  /**
+   * Claim 1–10 organization shared lines within quota, all or none (admin API key).
+   * Before the first shared line, someone must watch the short video in the Inkbox console.
+   * Generate a key once and reuse it with the same quantity on retries.
+   */
+  async addLines({ quantity = 1, idempotencyKey }: {
+    quantity?: number; idempotencyKey: string;
+  }): Promise<IMessageAddedLines> {
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 10) {
+      throw new RangeError("quantity must be an integer from 1 to 10");
+    }
+    validateIdempotencyKey(idempotencyKey);
+    const result = await this.http.post<RawIMessageAddedLines>("/lines", { quantity }, {
+      headers: { "Idempotency-Key": idempotencyKey },
+    });
+    return parseIMessageAddedLines(result);
+  }
+
+  /** Share a spare line (admin API key, same video requirement as addLines). */
+  shareLine(lineId: string): Promise<IMessageLine> {
+    return this.setLineType(lineId, "organization_shared");
+  }
+
+  /** Disconnect everyone and keep the line as a spare. History and billing stay unchanged (admin API key). */
+  stopSharingLine(lineId: string): Promise<IMessageLine> {
+    return this.setLineType(lineId, "dedicated");
+  }
+
+  private async setLineType(lineId: string, lineType: "organization_shared" | "dedicated"): Promise<IMessageLine> {
+    const line = await this.http.patch<RawIMessageLine>(`/lines/${encodeURIComponent(lineId)}`, { line_type: lineType });
+    return parseIMessageLine(line);
+  }
+
+  /**
+   * Search people and groups (admin API key). Pass nextCursor as cursor with
+   * unchanged filters. Ended rows require a search; counts are first-page only.
+   */
+  async searchConnections(options: IMessageConnectionSearchOptions = {}): Promise<IMessageConnectionPage> {
+    const { q, kind, status, includeEnded, lineId, lineType, agentIdentityId, sort, cursor, limit = 50 } = options;
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
+      throw new RangeError("limit must be an integer from 1 to 100");
+    }
+    if (q && Array.from(q).length > 255) throw new RangeError("q cannot exceed 255 characters");
+    if ((status === "ended" || includeEnded) && !q?.trim()) {
+      throw new Error("q is required to search ended connections");
+    }
+    if (includeEnded && status && status !== "connected") {
+      throw new Error("includeEnded requires connected status");
+    }
+    const data = await this.http.get<RawIMessageConnectionPage>("/connections", {
+      q, kind, status, include_ended: includeEnded, line_id: lineId, line_type: lineType,
+      agent_identity_id: agentIdentityId, sort, cursor, limit,
+    });
+    return parseIMessageConnectionPage(data);
+  }
+
+  /** Person and group counts per agent (admin API key). */
+  async getConnectionCounts(): Promise<IMessageConnectionCounts> {
+    return parseIMessageConnectionCounts(await this.http.get<RawIMessageConnectionCounts>("/connections/counts"));
+  }
 
   /** Read a chronological thread page using any visible message in it. */
   async getThread(messageId: string, options?: {
@@ -135,7 +217,7 @@ export class IMessagesResource {
    * ambiguous request. A new key can claim another number.
    *
    * @throws {DedicatedIMessageNumberQuotaExceededError} 402 when the
-   *   organization has reached its dedicated-line quota.
+   *   organization has reached its iMessage line quota.
    * @throws {DedicatedIMessageNumberInventoryPendingError} 503 when number
    *   inventory is pending; inspect `retryAfterSeconds` before retrying.
    * @throws {IdempotencyKeyReusedError} 409 when the key was already used
@@ -154,7 +236,7 @@ export class IMessagesResource {
   /**
    * Send an outbound iMessage.
    *
-   * Standard shared service requires a recipient to connect first.
+   * On Inkbox shared lines, a recipient must connect first.
    * An agent can start a group on its dedicated line or, without one,
    * on a shared line belonging to its organization. A dedicated line
    * can also start one-to-one conversations, subject to consent and rate limits.
