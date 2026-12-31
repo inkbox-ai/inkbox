@@ -923,15 +923,84 @@ await inkbox.smsOptIns.optOut("+15551234567");
 
 ## iMessage
 
-iMessage is **opt-in per identity** (`imessageEnabled`). On standard shared
-service a human connects first. Personal lines may initiate conversations,
+iMessage is **opt-in per identity** (`imessageEnabled`). On Inkbox shared
+lines, a human connects first. Personal lines may initiate conversations,
 subject to consent and rate limits.
+
+### Organization shared lines and connections
+
+**0.7.70+** · Sign in to the Inkbox console or use an **admin API key**. An
+agent's own key can read its assignments, but cannot search connections,
+manage lines or disconnect anyone. Before adding or sharing your first
+organization shared line, someone in your organization must watch the short
+video under **iMessage → Lines** in the Inkbox console.
+
+On Startup or Enterprise, dedicate a number to one agent or share it only
+among your agents. Each person can text one of your agents per line.
+People still connect through the router. Once you have an organization
+shared line, agents without a dedicated line use your lines automatically
+for new connections. Existing connections keep their numbers. Full lines
+do not overflow to Inkbox shared lines.
+
+A spare is a dedicated line with no agent. Share a spare or add 1–10 new
+lines within your existing allowance, all or none. Adding does not buy more
+allowance. Save the key before submitting and reuse it with the same quantity
+on retries. **Stop sharing** disconnects everyone on the line, including
+groups. You keep the history and the number as a spare. Billing and quota
+usage do not change. If you see `imessage_shared_lines_intro_required`,
+finish the video in the console before retrying.
+
+The existing `listNumbers` method lists dedicated lines only.
+
+```ts
+const inventory = await inkbox.imessages.listLines();
+for (const line of inventory.lines) {
+  console.log(line.id, line.number, line.lineType, line.status);
+}
+console.log((await inkbox.imessages.getConnectionCounts()).agents);
+
+const filters = { q: "@support", includeEnded: true };
+const page = await inkbox.imessages.searchConnections(filters);
+for (const row of page.items) {
+  console.log(row.participants, row.localNumber, row.lineType, row.endReason);
+}
+if (page.nextCursor) {
+  const next = await inkbox.imessages.searchConnections({ ...filters, cursor: page.nextCursor });
+  console.log(next.items);
+}
+
+// Separate actions, not a sequence. Use IDs from listLines().
+const key = crypto.randomUUID(); // Generate once for this request.
+// const added = await inkbox.imessages.addLines({ quantity: 1, idempotencyKey: key });
+// const shared = await inkbox.imessages.shareLine(spareId);
+// const spare = await inkbox.imessages.stopSharingLine(sharedId);
+```
+
+Search by contact name, number or handle. An exact handle starts with `@`.
+The default lists connected people and groups, including pending groups.
+Use `no_messages` for connections without messages. Ended results require a
+query: request `ended` alone or include them after live rows. Only the first
+page includes counts. Check `canDisconnect` before disconnecting a person
+or group. A missing `endReason` means unknown; `line_unshared` means your
+organization stopped sharing that line.
+
+On connect, `409 imessage_recipient_connections_full` means this person is
+already connected on every eligible line. `409 imessage_pool_unavailable`
+means no line is available at all.
+
+On iMessage and WhatsApp assignments, conversations, messages and reactions,
+read `localNumber` and `lineType` when present. Calls use
+`localPhoneNumber` and `lineType`; `origin` still describes how the call
+was placed. Types include `dedicated`, `organization_shared` and `inkbox_shared`.
+A number can be missing even when the type is known. These fields describe
+the connection, not a number you can select for sending.
+Webhook payloads use `local_number`, `local_phone_number` and `line_type`.
 
 ### iMessage groups
 
 **Start a group** with an agent or admin API key. The agent uses its
 personal line or, without one, a shared line belonging to its organization.
-Standard shared lines remain one-to-one. Pass 2–20 distinct E.164 numbers
+Inkbox shared lines remain one-to-one. Pass 2–20 distinct E.164 numbers
 and the first message. An exact match reuses the group; if several match,
 choose the conversation ID explicitly.
 
@@ -1125,9 +1194,9 @@ console.log(current.groupCreationStatus);
 // Groups accept the same 13 IMessageSendStyle values as one-to-one sends on
 // both creation and conversationId replies, with or without the media URL.
 
-// Claim and atomically attach/swap during update. To attach an already-owned
+// Claim and attach during update. To attach an already-owned
 // number, pass imessageNumberId instead. Pass imessageNumberId: null to move
-// back to shared service. claimIMessageNumber and imessageNumberId cannot be
+// back to automatic routing and keep the old line as a spare. The two options cannot be
 // combined in one update.
 await identity.update({
   claimIMessageNumber: true,
@@ -1579,7 +1648,7 @@ const placed = await inkbox.calls.place({
   clientWebsocketUrl: "wss://example.com/ws",
 });
 
-// Place an outbound call over the shared iMessage-number pool
+// Place an outbound call over an existing shared iMessage connection
 import { CallOrigin } from "@inkbox/sdk";
 const shared = await inkbox.calls.place({
   toNumber: "+15551234567",
@@ -2785,7 +2854,8 @@ const result = await client.whatsapp.connect({
   agentIdentityId: identity.id, recipientNumber: "+15555550101",
   idempotencyKey: crypto.randomUUID(),
 });
-console.log(result.assignedNumber); // null for global shared assignments
+console.log(result.assignedNumber); // null for Inkbox shared assignments
+console.log(result.assignment.localNumber, result.assignment.lineType);
 const connections = await client.whatsapp.listAssignments({ agentIdentityId: identity.id });
 await client.whatsapp.disconnect({
   agentIdentityId: identity.id, recipientNumber: "+15555550101",

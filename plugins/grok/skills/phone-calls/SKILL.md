@@ -15,8 +15,8 @@ Grok Bot cannot take an incoming call itself. Calls to the agent's number follow
 1. Call `inkbox_identity_get`, `inkbox_channel_status_get`, and `inkbox_call_settings_get` to see which lines can place calls.
 2. Choose where the call comes from with `origination`:
    - `dedicated_number` (the default): the identity's own phone number. Dedicated phone numbers need the Developer plan.
-   - `dedicated_imessage_number`: the identity's dedicated iMessage number. Dedicated iMessage numbers need the Startup plan.
-   - `shared_imessage_number`: the shared iMessage line. It works only for a person who has already connected to this agent over iMessage, and Free plan minutes are limited.
+   - `dedicated_imessage_number`: the identity's dedicated iMessage number. Available on Startup or Enterprise.
+   - `shared_imessage_number`: an Inkbox shared or organization shared iMessage line. It works only for a person who has already connected to this agent over iMessage, and Free plan minutes are limited.
    If no line can place the call, say so and point the user to the [Inkbox Console](https://inkbox.ai/console) or [pricing](https://inkbox.ai/pricing).
 3. Find the recipient with `inkbox_contacts_list` when the user gives a name. Use an E.164 number.
 4. Write a short `reason` that Voice AI can follow: who to speak with, what to accomplish, and what a finished call looks like. Leave out private details the other party does not need.

@@ -10,7 +10,7 @@ user-invocable: true
 2. Call `inkbox_channel_status_get`. Check each channel separately: a working mailbox does not mean texting, iMessage, or WhatsApp is ready.
 3. Tell the user the identity's email address, its phone number if it has one, and which channels are ready.
 4. For a channel the user wants that is not ready, get the current instructions:
-   - **iMessage (shared line):** call `inkbox_imessage_onboarding_get`. If it says the connection instructions need to be set up or refreshed, call `inkbox_imessage_onboarding_setup` once, then read again. Each person connects their own phone by sending the prefilled message. Until they do, the agent cannot message them. If a connection has expired, the person repeats this step.
+   - **iMessage (Inkbox shared or organization shared):** call `inkbox_imessage_onboarding_get`. If it says the connection instructions need to be set up or refreshed, call `inkbox_imessage_onboarding_setup` once, then read again. Each person connects their own phone by sending the prefilled message. Until they do, the agent cannot message them. If an Inkbox shared connection expires, the person repeats this step.
    - **SMS:** needs a dedicated phone number on the identity. `inkbox_sms_onboarding_get` returns the link a recipient uses to opt in. Without a number, point the user to the [Inkbox Console](https://inkbox.ai/console).
    - **WhatsApp:** call `inkbox_whatsapp_onboarding_get`. It returns a link and QR code only when the agent has a dedicated WhatsApp number. If there is no link, call `inkbox_whatsapp_onboarding_setup` once and show the router number, connect command, link, and QR code it returns. Each person connects by sending the prefilled message from their own phone. Stop only if setup says WhatsApp is not enabled; say so and do not retry.
    - **Slack:** `inkbox_slack_connections_list` shows connected workspaces. Connect a new one in the Console.
@@ -20,9 +20,9 @@ user-invocable: true
 
 ## What each plan includes
 
-- **Free:** agent email, a shared iMessage line, a one-time allowance of call minutes over shared iMessage, and A2A.
+- **Free:** agent email, Inkbox shared iMessage, a one-time allowance of call minutes over shared iMessage, and A2A.
 - **Developer:** adds a dedicated phone number for calls and SMS, and shared WhatsApp.
-- **Startup:** adds a dedicated iMessage number. It can message people first and run iMessage group chats.
+- **Startup:** includes one iMessage line. Dedicate it to one agent or share it among your agents. Each person can text one of your agents per line.
 
 When a channel needs a different plan, say which plan and point the user to [pricing](https://inkbox.ai/pricing). Do not promise a channel the current plan does not include.
 
