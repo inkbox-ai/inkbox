@@ -345,9 +345,12 @@ const hosted = await identity.placeCall({
   // AI says; requires leave_message). VoicemailDetection is deprecated.
   // Optional: onScreener (OnScreener.ANSWER | HANG_UP; default answer):
   // what to do when a call screener answers (asks who is calling, or to
-  // press a key, before connecting). HANG_UP ends the call at the
-  // screener's next pause with hangupReason "voicemail"; it requires
-  // onVoicemail=HANG_UP and applies only when onVoicemail is HANG_UP.
+  // press a key, before connecting). ANSWER has the agent give its name and
+  // reason, or press the requested key when keypad input is available.
+  // HANG_UP ends the call at the screener's next pause with hangupReason
+  // "voicemail", like a voicemail hang-up; it requires onVoicemail=HANG_UP
+  // and takes effect only on an outbound call between the agent and one
+  // other party.
 });
 console.log(hosted.mode, hosted.reason, hosted.onVoicemail, hosted.onScreener);
 // where Voice AI isn't available (or is at capacity), the server's

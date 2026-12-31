@@ -639,11 +639,13 @@ console.log(hostedCall.onVoicemail); // "leave_message"
 // onScreener decides what happens when a call screener (an automated service
 // that asks who is calling, or asks the caller to press a key, before
 // connecting) answers. A business phone menu is not a screener. answer (the
-// default) has the agent give its name and reason, or press the key, and wait
-// to be connected. hang_up stops the agent once it recognizes a screener and
-// ends the call at the screener's next pause, with hangupReason "voicemail".
-// It requires onVoicemail=hang_up and only applies to an outbound call to a
-// single recipient with onVoicemail=hang_up.
+// default) has the agent give its name and reason, or press the requested key
+// when keypad input is available, and wait to be connected. hang_up stops the
+// agent once it recognizes a screener and ends the call at the screener's next
+// pause, with hangupReason "voicemail" (the same reason a voicemail hang-up
+// reports). It requires onVoicemail=hang_up and takes effect only on an
+// outbound call between the agent and one other party, when the call's
+// onVoicemail is hang_up.
 const screenedCall = await identity.placeCall({
   toNumber: "+15551234567",
   mode: CallMode.HOSTED_AGENT,

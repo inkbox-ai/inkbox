@@ -1656,6 +1656,44 @@ test("phone call forwards --on-screener and prints the persisted value", async (
   }
 });
 
+test("phone call rejects --no-voicemail-detection with an explicit non-ignore --on-voicemail before any request", async () => {
+  const result = await runCli([
+    "--api-key", "test-key",
+    "--base-url", "http://127.0.0.1:9",
+    "phone", "call",
+    "-i", "support-bot",
+    "--to", "+15551234567",
+    "--hosted",
+    "--reason", "Confirm the appointment",
+    "--on-voicemail", "hang_up",
+    "--on-screener", "hang_up",
+    "--no-voicemail-detection",
+  ]);
+
+  assert.equal(result.error?.code, 1);
+  assert.match(
+    result.stderr,
+    /--on-voicemail hang_up conflicts with --no-voicemail-detection\./,
+  );
+});
+
+test("buildPlaceCallOptions accepts --no-voicemail-detection with --on-voicemail ignore", () => {
+  const result = buildPlaceCallOptions({
+    identity: "support-bot",
+    to: "+15551234567",
+    onVoicemail: "ignore",
+    voicemailDetection: false,
+  });
+
+  assert.deepEqual(result, {
+    callOptions: {
+      toNumber: "+15551234567",
+      voicemailDetection: "disabled",
+      onVoicemail: "ignore",
+    },
+  });
+});
+
 test("phone call rejects --on-screener hang_up without --on-voicemail hang_up before any request", async () => {
   const result = await runCli([
     "--api-key", "test-key",

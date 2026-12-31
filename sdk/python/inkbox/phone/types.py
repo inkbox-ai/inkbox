@@ -199,14 +199,15 @@ class OnScreener(StrEnum):
     A call screener is an automated service that answers for the person and
     asks who is calling, or asks the caller to press a key, before
     connecting. A business phone menu is not a screener. ``answer`` (the
-    default) has Voice AI try to get through: the agent gives its name and
-    reason, or presses the requested key, and waits to be connected.
-    ``hang_up`` has the agent stop speaking once it recognizes a screener;
-    the call ends at the screener's next pause with
-    ``hangup_reason=voicemail``. ``hang_up`` requires
-    ``on_voicemail=hang_up``. The setting takes effect only on an outbound
-    Voice AI call to a single recipient whose ``on_voicemail`` is
-    ``hang_up``; otherwise it has no effect.
+    default) has the agent try to get through: it gives its name and reason,
+    or presses the requested key when keypad input is available, and waits
+    to be connected. ``hang_up`` has the agent stop speaking once it
+    recognizes a screener; the call ends at the screener's next pause with
+    ``hangup_reason=voicemail``, the same reason a voicemail hang-up
+    reports. ``hang_up`` requires ``on_voicemail=hang_up``. The setting
+    takes effect only on an outbound Voice AI call between the agent and one
+    other party, when the call's ``on_voicemail`` is ``hang_up``; otherwise
+    it has no effect.
     """
 
     ANSWER = "answer"

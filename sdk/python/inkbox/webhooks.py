@@ -732,7 +732,8 @@ class WebhookPhoneCall(TypedDict):
     # predate the setting; treat a missing value as ``hang_up``.
     on_voicemail: NotRequired[OnVoicemailWire | None]
     # The call's setting for when a call screener answers. Omitted by replays
-    # that predate the setting; treat a missing value as ``answer``.
+    # that predate the setting. This is the raw wire value: treat anything
+    # other than ``hang_up`` (missing, null, or unknown) as ``answer``.
     on_screener: NotRequired[OnScreenerWire | None]
     # Chronological forwarding attempts; omitted by older webhook replays.
     forwardings: NotRequired[list[WebhookPhoneCallForwarding]]

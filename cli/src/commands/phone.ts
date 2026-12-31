@@ -98,6 +98,17 @@ export function buildPlaceCallOptions(
   if (cmdOpts.voicemailMessage !== undefined && cmdOpts.voicemailDetection === false) {
     return { error: "--voicemail-message conflicts with --no-voicemail-detection." };
   }
+  // The deprecated opt-out means "ignore"; any other explicit action
+  // contradicts it, and the server would reject the pair.
+  if (
+    cmdOpts.voicemailDetection === false
+    && cmdOpts.onVoicemail !== undefined
+    && cmdOpts.onVoicemail !== OnVoicemail.IGNORE
+  ) {
+    return {
+      error: `--on-voicemail ${cmdOpts.onVoicemail} conflicts with --no-voicemail-detection.`,
+    };
+  }
   if (
     cmdOpts.onScreener !== undefined
     && !Object.values(OnScreener).includes(cmdOpts.onScreener as OnScreener)

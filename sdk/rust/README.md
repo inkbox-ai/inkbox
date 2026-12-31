@@ -263,12 +263,15 @@ are omitted from the request when `None`. `VoicemailDetection` is deprecated.
 `on_screener` decides what a Voice AI call does when a call screener (an
 automated service that asks who is calling, or asks the caller to press a key,
 before connecting) answers. A business phone menu is not a screener. `Answer`
-(the default) has the agent give its name and reason, or press the key, and
-wait to be connected. `HangUp` stops the agent once it recognizes a screener
-and ends the call at the screener's next pause, with `hangup_reason`
-`"voicemail"`. `HangUp` requires `on_voicemail: Some(OnVoicemail::HangUp)`, and
-the setting only applies to an outbound call to a single recipient with
-`on_voicemail` `HangUp`. It is omitted from the request when `None`.
+(the default) has the agent give its name and reason, or press the requested
+key when keypad input is available, and wait to be connected. `HangUp` stops
+the agent once it recognizes a screener and ends the call at the screener's
+next pause, with `hangup_reason` `"voicemail"` (the same reason a voicemail
+hang-up reports). `HangUp` requires the call's resolved voicemail action to be
+`HangUp`, or the server answers 422; set
+`on_voicemail: Some(OnVoicemail::HangUp)`. The setting takes effect only on an
+outbound call between the agent and one other party, when the call's
+`on_voicemail` is `HangUp`. It is omitted from the request when `None`.
 
 ```rust
 use inkbox::phone::{CallOrigin, HostedCallPlacementOptions, OnVoicemail};

@@ -193,9 +193,8 @@ pub enum OnVoicemail {
     LeaveMessage,
     /// End the call as soon as a voicemail beep is detected. On a Voice AI
     /// call, the call also ends once a recognized voicemail greeting
-    /// finishes. The server
-    /// default for client-driven calls, and the SDK default for missing
-    /// values.
+    /// finishes. The server default for client-driven calls, and the SDK
+    /// default for missing values.
     #[default]
     HangUp,
     /// Skip detection and treat whatever answers as a person.
@@ -228,20 +227,22 @@ impl OnVoicemail {
 /// A call screener is an automated service that answers for the person and
 /// asks who is calling, or asks the caller to press a key, before connecting.
 /// A business phone menu is not a screener. The setting takes effect only on
-/// an outbound Voice AI call to a single recipient whose `on_voicemail` is
-/// `hang_up`; otherwise it has no effect.
+/// an outbound Voice AI call between the agent and one other party, when the
+/// call's `on_voicemail` is `hang_up`; otherwise it has no effect.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "snake_case")]
 pub enum OnScreener {
-    /// Let Voice AI try to get through the screener: the agent gives its name
-    /// and reason, or presses the requested key, and waits to be connected.
-    /// The server default, and the SDK default for missing values.
+    /// The agent tries to get through: it gives its name and reason, or
+    /// presses the requested key when keypad input is available, and waits
+    /// to be connected. The server default, and the SDK default for missing
+    /// values.
     #[default]
     Answer,
     /// The agent stops speaking once it recognizes a screener, and the call
-    /// ends at the screener's next pause (`hangup_reason=voicemail`). Requires
-    /// `on_voicemail = Some(OnVoicemail::HangUp)`; the server rejects other
-    /// combinations with 422.
+    /// ends at the screener's next pause with `hangup_reason=voicemail`, the
+    /// same reason a voicemail hang-up reports. The call's resolved voicemail
+    /// action must be `HangUp`, or the server answers 422; set
+    /// `on_voicemail = Some(OnVoicemail::HangUp)`.
     HangUp,
 }
 
@@ -306,7 +307,8 @@ pub struct HostedCallPlacementOptions {
     /// the agent composes a short message from the call's reason.
     pub voicemail_message: Option<String>,
     /// What to do when a call screener answers. Omit for the server default
-    /// (`answer`). `Some(OnScreener::HangUp)` requires
+    /// (`answer`). `Some(OnScreener::HangUp)` requires the call's resolved
+    /// voicemail action to be `HangUp`; set
     /// `on_voicemail = Some(OnVoicemail::HangUp)`.
     pub on_screener: Option<OnScreener>,
     /// E.164 number the recipient sees instead of the line's own. Must be a

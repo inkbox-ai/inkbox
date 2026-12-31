@@ -207,8 +207,9 @@ export class CallsResource {
    * @param options.onScreener - What to do when a call screener answers (an
    *   automated service that asks who is calling, or asks the caller to press
    *   a key, before connecting). Omit for `answer`. `hang_up` ends the call
-   *   at the screener's next pause with `hangup_reason=voicemail` and requires `onVoicemail=hang_up`; any
-   *   value requires `mode=hosted_agent` (server 422 otherwise).
+   *   at the screener's next pause with `hangup_reason=voicemail` and
+   *   requires `onVoicemail=hang_up`; any value requires `mode=hosted_agent`
+   *   (server 422 otherwise).
    * @param options.outboundGreetingWaitSeconds - Outbound opening wait in seconds
    *   (0–60); omit for 1.5 seconds, or use zero for an immediate opening. Hosted calls only.
    * @param options.reason - Voice AI's task brief for the call.

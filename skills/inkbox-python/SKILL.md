@@ -345,9 +345,12 @@ call = identity.place_call(
     # AI says; requires leave_message). VoicemailDetection is deprecated.
     # Optional: on_screener (OnScreener.ANSWER | HANG_UP; default answer):
     # what to do when a call screener answers (asks who is calling, or to
-    # press a key, before connecting). HANG_UP ends the call at the
-    # screener's next pause with hangup_reason "voicemail"; it requires
-    # on_voicemail=HANG_UP and applies only when on_voicemail is HANG_UP.
+    # press a key, before connecting). ANSWER has the agent give its name and
+    # reason, or press the requested key when keypad input is available.
+    # HANG_UP ends the call at the screener's next pause with hangup_reason
+    # "voicemail", like a voicemail hang-up; it requires on_voicemail=HANG_UP
+    # and takes effect only on an outbound call between the agent and one
+    # other party.
 )
 print(call.mode, call.reason, call.on_voicemail, call.on_screener)
 # where Voice AI isn't available (or is at capacity), the server's

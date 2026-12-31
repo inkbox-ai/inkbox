@@ -333,11 +333,12 @@ deprecated (same as `--on-voicemail ignore`).
 call screener answers: an automated service that asks who is calling, or asks
 the caller to press a key, before connecting; a business phone menu is not a
 screener. `answer` (the default) has the agent give its name and reason, or
-press the key, and wait to be connected. `hang_up` stops the agent once it
-recognizes a screener and ends the call at the screener's next pause, with
-`hangup_reason` `voicemail`. `hang_up` requires `--on-voicemail hang_up`, and
-the flag only applies to an outbound call to a single recipient with
-`--on-voicemail hang_up`.
+press the requested key when keypad input is available, and wait to be
+connected. `hang_up` stops the agent once it recognizes a screener and ends
+the call at the screener's next pause, with `hangup_reason` `voicemail` (the
+same reason a voicemail hang-up reports). `hang_up` requires
+`--on-voicemail hang_up`, and the flag takes effect only on an outbound call
+between the agent and one other party, with `--on-voicemail hang_up`.
 
 For outbound Voice AI calls, `--outbound-greeting-wait-seconds 5` waits up to
 five seconds for the recipient before the agent opens. Accepts 0–60 seconds;
