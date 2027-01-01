@@ -292,26 +292,26 @@ function registerContactRuleCommands(parent: Command): void {
 export function registerIMessageCommands(program: Command): void {
   const imessage = program
     .command("imessage")
-    .description("Send iMessages and manage lines and connections");
+    .description("Send iMessages and manage numbers and connections");
 
   imessage
     .command("lines")
-    .description("List owned lines and Inkbox shared usage (admin API key only)")
+    .description("List your iMessage numbers and Inkbox shared number usage (admin API key only)")
     .action(withErrorHandler(async function (this: Command) {
       const global = getGlobalOpts(this);
       const result = await createClient(global).imessages.listLines();
       if (global.json) return output(result, { json: true });
       output(result.lines, { json: false, columns: LINE_COLUMNS });
       const ownsShared = result.lines.some((line) => line.lineType === "organization_shared");
-      // Once an organization shares its own lines, only earlier connections stay on Inkbox numbers.
-      if (ownsShared) printStatus("Inkbox shared: %d people", result.inkboxShared.personCount);
-      else printStatus("Inkbox shared: %d agents, %d people", result.inkboxShared.agentCount, result.inkboxShared.personCount);
+      // Once an organization shares its own numbers, only earlier connections stay on Inkbox numbers.
+      if (ownsShared) printStatus("Inkbox shared numbers: %d people", result.inkboxShared.personCount);
+      else printStatus("Inkbox shared numbers: %d agents, %d people", result.inkboxShared.agentCount, result.inkboxShared.personCount);
     }));
 
   imessage
     .command("add-lines")
-    .description("Add organization shared lines within quota (admin API key only; watch the short video in the Inkbox console first)")
-    .option("--quantity <n>", "Number of new lines, 1–10", "1")
+    .description("Add shared numbers within quota (admin API key only; watch the short video in the Inkbox console first)")
+    .option("--quantity <n>", "How many numbers to add, 1–10", "1")
     .requiredOption("--idempotency-key <key>", "Generate once; reuse with the same quantity on retries")
     .action(withErrorHandler(async function (this: Command, opts: { quantity: string; idempotencyKey: string }) {
       const global = getGlobalOpts(this);
@@ -323,8 +323,8 @@ export function registerIMessageCommands(program: Command): void {
     }));
 
   for (const [name, description, method] of [
-    ["share-line", "Share a spare line among your agents", "shareLine"],
-    ["stop-sharing-line", "Disconnect everyone on this line and keep it as a spare; billing stays unchanged", "stopSharingLine"],
+    ["share-line", "Share a number nobody uses yet among your agents", "shareLine"],
+    ["stop-sharing-line", "Disconnect everyone on this number and keep it, with nobody using it; billing stays unchanged", "stopSharingLine"],
   ] as const) {
     imessage
       .command(name + " <line-id>")
@@ -341,7 +341,7 @@ export function registerIMessageCommands(program: Command): void {
     .option("--q <query>", "Contact name, number or agent handle")
     .option("--participants <addresses...>", "Match any exact email address or E.164 phone number, including in groups")
     .option("-i, --identity <handle>", "Only this agent identity")
-    .option("--line-id <id>", "Only this line")
+    .option("--line-id <id>", "Only this number")
     .addOption(new Option("--line-type <type>").choices(["dedicated", "organization_shared", "inkbox_shared"]))
     .addOption(new Option("--kind <kind>").choices(["person", "group"]))
     .addOption(new Option("--status <status>").choices(["connected", "no_messages"]))

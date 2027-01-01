@@ -28,8 +28,8 @@ completed call or choose a different messaging destination. An explicit follow-u
 call should use the SDK and your application's authorization flow.
 
 For post-call testing, **exchange a message on the intended channel first**.
-Dedicated phone calls resolve to SMS. Dedicated, organization shared and Inkbox
-shared iMessage calls resolve to an active iMessage conversation. The adapter requires one exact direct
+Dedicated phone calls resolve to SMS. Calls on dedicated, shared and Inkbox
+shared iMessage numbers resolve to an active iMessage conversation. The adapter requires one exact direct
 conversation with existing message history and never falls back between channels.
 Calls with no transcript, no unique destination, or additional connected parties
 remain observations in `lastCall`. See the [voice routing details](../../adapters/chat-sdk/README.md#voice).

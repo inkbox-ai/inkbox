@@ -310,7 +310,7 @@ test("bundled iMessage skills distinguish admin linking from sending to a group"
     assert.ok(section?.includes(create), name);
     assert.ok(section.includes(send), name);
     assert.match(section, /admin API key/);
-    assert.match(section, /Inkbox shared lines/);
+    assert.match(section, /Inkbox shared numbers/);
   }
 });
 

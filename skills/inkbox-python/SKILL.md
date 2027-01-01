@@ -582,15 +582,15 @@ inkbox.texts.update(phone.id, "text-uuid", status="deleted")
 
 ## iMessage
 
-**Lines and connection search (0.7.70+).** Use the Inkbox console login or an
+**Numbers and connection search (0.7.70+).** Use the Inkbox console login or an
 admin API key. An agent's own key cannot search, share or disconnect. Before
-the first organization shared line, someone must watch the short video in
-the Inkbox console under **iMessage → Lines**. People still use the router.
-Without a dedicated line, new connections use organization shared lines if
-present, never Inkbox shared as overflow. Each person can text one of your
-agents per line.
+the first shared number, someone must watch the short video in
+the Inkbox console: **iMessage → Numbers**, **Add numbers**, **All my agents**. People still use the router.
+Without a dedicated number, new connections use shared numbers if
+present, never Inkbox shared numbers as overflow. Each person can text one of your
+agents per number.
 
-`inkbox.imessages.list_lines()` lists owned lines and Inkbox shared usage.
+`inkbox.imessages.list_lines()` lists owned numbers and Inkbox shared usage.
 Use `inkbox.imessages.search_connections(q="@support", include_ended=True)`
 and pass `next_cursor` back as `cursor` with the same filters. Check
 `can_disconnect` and `end_reason`. For one person, pass
@@ -602,14 +602,14 @@ since that reconnects someone who left. Get per-agent totals with
 `inkbox.imessages.share_line(spare_id)` or
 `inkbox.imessages.stop_sharing_line(line_id)`.
 
-Share a spare or add 1–10 new lines within quota. Generate one key per add
+Share an unused number or add 1–10 new numbers within quota. Generate one key per add
 and keep it and the quantity unchanged on retries. Stopping sharing ends
-all connections on the line, including groups. History and billing stay
-unchanged and the line becomes spare. On connect, distinguish a person
-already connected on every line (`imessage_recipient_connections_full`)
-from no line being available (`imessage_pool_unavailable`).
+all connections on the number, including groups. History and billing stay
+unchanged and the number becomes unused. On connect, distinguish a person
+already connected on every number (`imessage_recipient_connections_full`)
+from no number being available (`imessage_pool_unavailable`).
 
-On Inkbox shared lines, a recipient connects first through the
+On Inkbox shared numbers, a recipient connects first through the
 router. A personal line can initiate one-to-one conversations, subject to
 consent, contact rules and rate limits.
 
@@ -617,7 +617,7 @@ consent, contact rules and rate limits.
 
 **Start a group** with an agent or admin API key. The agent uses its
 personal line or, without one, a shared line belonging to its organization.
-Inkbox shared lines remain one-to-one. Pass 2–20 distinct E.164 numbers
+Inkbox shared numbers remain one-to-one. Pass 2–20 distinct E.164 numbers
 and the first message. An exact match reuses the group; if several match,
 choose the conversation ID explicitly.
 
@@ -724,7 +724,7 @@ print(number.number, number.status, number.agent_identity_id)
 
 Claim and attach atomically during identity create/update. Do not make a
 separate attach call after an atomic claim. `imessage_number_id=None` is
-intentional: it leaves a spare and restores automatic routing. Omitting
+intentional: it leaves the number with nobody using it and restores automatic routing. Omitting
 the argument leaves its attachment unchanged.
 
 New identities default `contact_sharing_enabled=True`. When a personal line
@@ -749,7 +749,7 @@ identity.update(
     idempotency_key="attach-my-agent-2026-07-18",
 )                                                         # claim and attach
 identity.update(imessage_number_id=number.id)             # attach owned number
-identity.update(imessage_number_id=None)                  # detach; leave the number spare
+identity.update(imessage_number_id=None)                  # detach; nobody uses the number
 ```
 
 `claim_number` and atomic identity claims may raise
@@ -1671,7 +1671,7 @@ Use `inkbox.webhooks.subscriptions.list(agent_identity_id=identity.id, scope="id
 
 - **Mail** (envelope, fire-and-forget) — `message.received`, `message.sent`, `message.forwarded`, `message.delivered`, `message.bounced`, `message.failed`. Subscribe via `inkbox.webhooks.subscriptions.create(agent_identity_id=..., url=..., event_types=[...])`. On `message.received`, `data["message"]` includes the plain-text `body` (whole under a size cap, else a prefix with `body_truncated: True` / `body_state: "truncated"`); when truncated, fetch the full message with `inkbox.messages.get(message["email_address"], message["id"])` — use `id` (row id), not `message_id` (RFC 5322 header). These fields are present-with-`null` on the other events and absent on pre-feature payloads.
 - **Text** (envelope, fire-and-forget) — `text.received`, `text.sent`, `text.delivered`, `text.delivery_failed`, `text.delivery_unconfirmed`. Subscribe via `inkbox.webhooks.subscriptions.create(agent_identity_id=..., url=..., event_types=[...])`. The text-message body carries `delivery_status` as an outbound message-level rollup; 1:1 traffic also hoists `error_code`, `error_detail`, `sent_at`, `delivered_at`, and `failed_at`. On group outbound those legacy detail fields are `None` and per-recipient state lives in `recipients[]`.
-- **iMessage** (envelope, fire-and-forget) — `imessage.received`, `imessage.reaction_received`, plus the outbound delivery lifecycle `imessage.sent`, `imessage.delivered`, `imessage.delivery_failed` (declined/error; details on the message object). Subscribe via `inkbox.webhooks.subscriptions.create(agent_identity_id=..., url=..., event_types=[...])` — owned by the **agent identity**, not the line. `data["message"]` is populated on `imessage.received` and the three delivery-lifecycle events; `data["reaction"]` on `imessage.reaction_received`. Fan-out only happens while the identity is active and `imessage_enabled`; contact-rule-blocked traffic is never delivered.
+- **iMessage** (envelope, fire-and-forget) — `imessage.received`, `imessage.reaction_received`, plus the outbound delivery lifecycle `imessage.sent`, `imessage.delivered`, `imessage.delivery_failed` (declined/error; details on the message object). Subscribe via `inkbox.webhooks.subscriptions.create(agent_identity_id=..., url=..., event_types=[...])` — owned by the **agent identity**, not the number. `data["message"]` is populated on `imessage.received` and the three delivery-lifecycle events; `data["reaction"]` on `imessage.reaction_received`. Fan-out only happens while the identity is active and `imessage_enabled`; contact-rule-blocked traffic is never delivered.
 - **Call lifecycle** (envelope, fire-and-forget + replayable) — `call.ended`, owned by the **agent identity** (like iMessage). Subscribe via `inkbox.webhooks.subscriptions.create(agent_identity_id=..., url=..., event_types=["call.ended"])`. `CallEndedWebhookPayload.data` carries the `call` (`WebhookPhoneCall`, with derived `duration_seconds`), resolved `contacts` / `agent_identities`, an always-present `transcript_url` (authoritative verbatim, fetch with an admin API key), and an inline `transcript` block (`WebhookCallTranscript`, middle-cut/abridged) present when the platform captured a transcript for the call, otherwise `None` — discriminate a turn from the abridgment marker on `"marker" in entry`. Voice AI call fields (all optional so pre-Voice AI payloads parse): `data["call"]` carries `mode` / `reason`; `data` carries `outcome` (`"completed" | "no_answer" | "declined" | "failed"`, `None` iff `mode` is `client_websocket`) and `post_call_action_items` (open items only, seq-ascending, mirroring `PhoneCall.post_call_action_items`). Voice AI calls fire `call.ended` on **every** terminal state (including never-connected ones like `no_answer`), not just connected calls. These events can share one subscription with mail, text and A2A notifications.
 - **Inbound call** (flat, synchronous) — `PhoneIncomingCallWebhookPayload` on a phone number's `incoming_call_webhook_url`. Not subscribable; the URL stays on the phone-number resource because the response (`action: "answer" | "reject"` + optional `client_websocket_url`) decides the call's fate. Non-200, invalid bodies, and timeouts are treated as "decline routing" by Inkbox. (Contrast `call.ended` above, which is the replayable post-call fan-out.)
 
@@ -2147,7 +2147,7 @@ require a native reply instead.
 ## WhatsApp dedicated and shared numbers
 
 In 0.7.70+, iMessage and WhatsApp records can show `local_number` and
-`line_type`. These are not send selectors. An Inkbox shared assignment
+`line_type`. These are not send selectors. An assignment on an Inkbox shared number
 can show a number even when `assigned_number` is null. Calls use
 `local_phone_number` with `line_type`; keep using `origin` for call routing.
 Webhook fields use snake_case and may be missing on older deliveries.

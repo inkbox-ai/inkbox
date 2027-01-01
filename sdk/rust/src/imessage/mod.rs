@@ -1,9 +1,9 @@
-//! Inkbox iMessage messaging, line management and connection search.
+//! Inkbox iMessage messaging, number management and connection search.
 //!
 //! Messages and conversations are identity-scoped. One-to-one conversations may
 //! carry assignment state; groups use the agent's own line or a shared line
 //! belonging to its organization.
-//! Organization-owned lines are listed and claimed through
+//! Numbers your organization owns are listed and claimed through
 //! [`IMessagesResource`].
 
 pub mod resources;

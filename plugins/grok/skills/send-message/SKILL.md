@@ -17,9 +17,9 @@ Messages go out from the connected Inkbox identity, not from the user's personal
 
 What each channel needs:
 
-- **iMessage on Inkbox shared or organization shared lines (one-to-one):** the person must have connected to this agent first. If they have not, use `inkbox_imessage_onboarding_get` and share the steps.
-- **iMessage groups:** use a dedicated or organization shared line. Inkbox shared lines are one-to-one only.
-- **iMessage on a dedicated line (Startup or Enterprise):** can message people first, and can start or reply in group chats of up to 20 people.
+- **iMessage on shared numbers or Inkbox shared numbers (one-to-one):** the person must have connected to this agent first. If they have not, use `inkbox_imessage_onboarding_get` and share the steps.
+- **iMessage groups:** use a dedicated or shared number. Inkbox shared numbers are one-to-one only.
+- **iMessage on a dedicated number (Startup or Enterprise):** can message people first, and can start or reply in group chats of up to 20 people.
 - **SMS:** a dedicated phone number (Developer plan) and the recipient's opt-in.
 - **WhatsApp (Developer plan and up):** on a shared line, the person must connect to this agent first by sending the connect command. If they have not, follow the WhatsApp step in the `set-up-inkbox` skill. The agent can reply in an existing group after another member has posted, but cannot create a WhatsApp group.
 - **Slack:** a workspace connected to this identity.

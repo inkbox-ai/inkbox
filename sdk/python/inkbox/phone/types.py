@@ -123,7 +123,7 @@ class CallOrigin(StrEnum):
     """How a call is placed / which line it rides.
 
     ``dedicated_number`` uses the identity's own provisioned phone number;
-    ``shared_imessage_number`` uses either kind of shared iMessage line; ``dedicated_imessage_number``
+    ``shared_imessage_number`` uses either kind of shared iMessage number; ``dedicated_imessage_number``
     rides the identity's dedicated iMessage line.
     """
 

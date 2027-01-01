@@ -84,15 +84,15 @@ class IMessagesResource:
         return IMessageTriageNumber._from_dict(data)
 
     def list_lines(self) -> IMessageLineList:
-        """List owned lines and Inkbox shared usage (admin API key)."""
+        """List your iMessage numbers and Inkbox shared number usage (admin API key)."""
         return IMessageLineList._from_dict(self._http.get("/lines"))
 
     def add_lines(
         self, *, idempotency_key: str, quantity: int = 1
     ) -> IMessageAddedLines:
-        """Claim 1–10 organization shared lines within quota, all or none (admin API key).
+        """Add 1–10 shared numbers within quota, all or none (admin API key).
 
-        Before the first shared line, someone must watch the short video in the
+        Before the first shared number, someone must watch the short video in the
         Inkbox console. Generate a key once and reuse it with the same quantity
         when retrying the same request.
         """
@@ -109,11 +109,11 @@ class IMessagesResource:
         return IMessageAddedLines._from_dict(data)
 
     def share_line(self, line_id: UUID | str) -> IMessageLine:
-        """Share a spare line (admin API key, same video requirement as add_lines)."""
+        """Share a number nobody uses yet (admin API key, same video requirement as add_lines)."""
         return self._set_line_type(line_id, "organization_shared")
 
     def stop_sharing_line(self, line_id: UUID | str) -> IMessageLine:
-        """Disconnect everyone on this line and keep it as a spare (admin API key).
+        """Disconnect everyone on this number and keep it, with nobody using it (admin API key).
 
         History, quota usage and billing are unchanged.
         """
@@ -288,7 +288,7 @@ class IMessagesResource:
     ) -> IMessage:
         """Send an outbound iMessage.
 
-        On Inkbox shared lines, a recipient must connect first.
+        On Inkbox shared numbers, a recipient must connect first.
         An agent can start a group on its dedicated line or, without one,
         on a shared line belonging to its organization. A dedicated line
         can also start one-to-one conversations, subject to policy checks.

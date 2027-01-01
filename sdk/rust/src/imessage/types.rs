@@ -239,7 +239,7 @@ impl IMessageReactionType {
     }
 }
 
-/// An owned line. A dedicated line without an agent is spare.
+/// A number your organization owns. A dedicated number without an agent is not in use yet.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct IMessageLine {
     pub id: Uuid,

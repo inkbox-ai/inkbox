@@ -150,7 +150,7 @@ export interface IMessageRecipient {
   failedAt: Date | null;
 }
 
-/** An owned line. A dedicated line without an agent is spare. */
+/** A number your organization owns. A dedicated number without an agent is not in use yet. */
 export interface IMessageLine {
   id: string;
   number: string | null;

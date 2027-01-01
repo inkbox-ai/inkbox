@@ -1,6 +1,6 @@
 //! iMessage contact rules (per-identity allow/block rules + org-wide list).
 //!
-//! On both Inkbox shared and organization shared lines, the policy
+//! On both Inkbox shared numbers and your shared numbers, the policy
 //! owner is the agent identity being reached — rules are addressed by
 //! `agent_handle`, not by a phone-number id.
 

@@ -4,13 +4,13 @@
 
 ### Added
 
-- Manage organization shared iMessage lines in Python, TypeScript, Rust and the CLI. List owned lines, add 1–10 within your allowance, share a spare or stop sharing it.
-- Search iMessage connections across people and groups, page through results, read why connections ended and get counts per agent. Line management and search require an admin API key.
+- Manage shared iMessage numbers in Python, TypeScript, Rust and the CLI. List owned numbers, add 1–10 within your allowance, share a number nobody uses, or stop sharing one.
+- Search iMessage connections across people and groups, page through results, read why connections ended and get counts per agent. Number management and search require an admin API key.
 - Find connections by exact phone number or email address with `participants`, and read one by ID with `get_connection` (`getConnection` in TypeScript, `inkbox imessage get-connection` in the CLI). The ID is the assignment ID returned when you connect someone, so you can check their number and whether they are still connected without calling connect again.
 
 ### Changed
 
-- iMessage and WhatsApp records and webhooks now show the local number and line type when available. Calls keep their existing origin and can show a shared number too.
+- iMessage and WhatsApp records and webhooks now show the local number and its `line_type` when available. Calls keep their existing origin and can show a shared number too.
 - In Rust, the incoming call webhook's local number is now optional so older deliveries with a missing or null number can be read. Include the new optional fields when constructing records directly.
 
 ## 0.7.69 (unreleased)

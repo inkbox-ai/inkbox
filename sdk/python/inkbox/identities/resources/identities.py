@@ -292,8 +292,8 @@ class IdentitiesResource:
             contact_sharing_enabled: Toggle automatic name and optional photo
                 sharing for an attached dedicated iMessage line.
             imessage_number_id: Attach an already-owned dedicated line by
-                UUID, pass ``None`` to leave the line spare and use
-                organization shared lines (Inkbox shared if none), or
+                UUID, pass ``None`` to leave the number unused and use
+                shared numbers (Inkbox shared numbers if none), or
                 omit to leave the current attachment unchanged.
             claim_imessage_number: Claim and attach a new dedicated iMessage
                 line. Cannot be combined with

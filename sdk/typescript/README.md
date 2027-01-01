@@ -944,33 +944,33 @@ await inkbox.smsOptIns.optOut("+15551234567");
 ## iMessage
 
 iMessage is **opt-in per identity** (`imessageEnabled`). On Inkbox shared
-lines, a human connects first. Personal lines may initiate conversations,
+numbers, a human connects first. Dedicated numbers may initiate conversations,
 subject to consent and rate limits.
 
-### Organization shared lines and connections
+### Shared numbers and connections
 
 **0.7.70+** · Sign in to the Inkbox console or use an **admin API key**. An
 agent's own key can read its assignments, but cannot search connections,
-manage lines or disconnect anyone. Before adding or sharing your first
-organization shared line, someone in your organization must watch the short
-video under **iMessage → Lines** in the Inkbox console.
+manage numbers or disconnect anyone. Before adding or sharing your first
+shared number, someone in your organization must watch the short
+video in the Inkbox console: **iMessage → Numbers**, **Add numbers**, **All my agents**.
 
 On Startup or Enterprise, dedicate a number to one agent or share it only
-among your agents. Each person can text one of your agents per line.
+among your agents. Each person can text one of your agents per number.
 People still connect through the router. Once you have an organization
-shared line, agents without a dedicated line use your lines automatically
-for new connections. Existing connections keep their numbers. Full lines
-do not overflow to Inkbox shared lines.
+shared number, agents without a dedicated number use your numbers automatically
+for new connections. Existing connections keep their numbers. Full numbers
+do not overflow to Inkbox shared numbers.
 
-A spare is a dedicated line with no agent. Share a spare or add 1–10 new
-lines within your existing allowance, all or none. Adding does not buy more
+A number nobody uses is a dedicated number with no agent. Share it or add 1–10 new
+numbers within your existing allowance, all or none. Adding does not buy more
 allowance. Save the key before submitting and reuse it with the same quantity
-on retries. **Stop sharing** disconnects everyone on the line, including
-groups. You keep the history and the number as a spare. Billing and quota
+on retries. **Stop sharing** disconnects everyone on the number, including
+groups. You keep the history and the number, with nobody using it. Billing and quota
 usage do not change. If you see `imessage_shared_lines_intro_required`,
 finish the video in the console before retrying.
 
-The existing `listNumbers` method lists dedicated lines only.
+The existing `listNumbers` method lists dedicated numbers only.
 
 ```ts
 const inventory = await inkbox.imessages.listLines();
@@ -1009,11 +1009,11 @@ Use `no_messages` for connections without messages. Ended results require
 `q` or `participants` and come after the live rows. Only the first
 page includes counts. Check `canDisconnect` before disconnecting a person
 or group. A missing `endReason` means unknown; `line_unshared` means your
-organization stopped sharing that line.
+organization stopped sharing that number.
 
 On connect, `409 imessage_recipient_connections_full` means this person is
-already connected on every eligible line. `409 imessage_pool_unavailable`
-means no line is available at all.
+already connected on every eligible number. `409 imessage_pool_unavailable`
+means no number is available at all.
 
 On iMessage and WhatsApp assignments, conversations, messages and reactions,
 read `localNumber` and `lineType` when present. Calls use
@@ -1027,7 +1027,7 @@ Webhook payloads use `local_number`, `local_phone_number` and `line_type`.
 
 **Start a group** with an agent or admin API key. The agent uses its
 personal line or, without one, a shared line belonging to its organization.
-Inkbox shared lines remain one-to-one. Pass 2–20 distinct E.164 numbers
+Inkbox shared numbers remain one-to-one. Pass 2–20 distinct E.164 numbers
 and the first message. An exact match reuses the group; if several match,
 choose the conversation ID explicitly.
 
@@ -1223,7 +1223,7 @@ console.log(current.groupCreationStatus);
 
 // Claim and attach during update. To attach an already-owned
 // number, pass imessageNumberId instead. Pass imessageNumberId: null to move
-// back to automatic routing and keep the old line as a spare. The two options cannot be
+// back to automatic routing and keep the old number, with nobody using it. The two options cannot be
 // combined in one update.
 await identity.update({
   claimIMessageNumber: true,

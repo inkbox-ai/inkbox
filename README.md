@@ -93,7 +93,7 @@ process is required.
 
 The Free plan includes agent email, Inkbox shared iMessage with a one-time
 allowance of call minutes, and A2A. Dedicated phone numbers, SMS, and WhatsApp
-need the Developer plan. Startup includes one iMessage line. Dedicate it to
+need the Developer plan. Startup includes one iMessage number. Dedicate it to
 one agent or share it among your agents. See
 [pricing](https://inkbox.ai/pricing).
 
@@ -220,7 +220,7 @@ inkbox phone call -i my-agent --to +15551234567 \
 # Send a text message (SMS/MMS; comma-separate --to for groups)
 inkbox text send -i my-agent --to +15551234567 --text "Hi from my agent!"
 
-# Reply to a connected recipient on Inkbox shared lines
+# Reply to a connected recipient on Inkbox shared numbers
 inkbox imessage send -i my-agent --to +15551234567 --text "Hi over iMessage!"
 
 # Read text messages
@@ -734,30 +734,30 @@ is no longer accessible through Inkbox. Removal always attempts permanent deleti
 of the old app from Slack, with its outcome reported separately. See the SDK and
 CLI Slack sections above.
 
-## iMessage lines and connections
+## iMessage numbers and connections
 
 **0.7.70+** · Sign in to the Inkbox console or use an **admin API key**. An
 agent's own key can read its assignments, but cannot search connections,
-manage lines or disconnect anyone. Before adding or sharing your first
-organization shared line, someone in your organization must watch the short
-video under **iMessage → Lines** in the Inkbox console.
+manage numbers or disconnect anyone. Before adding or sharing your first
+shared number, someone in your organization must watch the short
+video in the Inkbox console: **iMessage → Numbers**, **Add numbers**, **All my agents**.
 
 On Startup or Enterprise, dedicate a number to one agent or share it only
-among your agents. Each person can text one of your agents per line.
+among your agents. Each person can text one of your agents per number.
 People still connect through the router. Once you have an organization
-shared line, agents without a dedicated line use your lines automatically
-for new connections. Existing connections keep their numbers. Full lines
-do not overflow to Inkbox shared lines.
+shared number, agents without a dedicated number use your numbers automatically
+for new connections. Existing connections keep their numbers. Full numbers
+do not overflow to Inkbox shared numbers.
 
-A spare is a dedicated line with no agent. Share a spare or add 1–10 new
-lines within your existing allowance, all or none. Adding does not buy more
+A number nobody uses is a dedicated number with no agent. Share it or add 1–10 new
+numbers within your existing allowance, all or none. Adding does not buy more
 allowance. Save the key before submitting and reuse it with the same quantity
-on retries. **Stop sharing** disconnects everyone on the line, including
-groups. You keep the history and the number as a spare. Billing and quota
+on retries. **Stop sharing** disconnects everyone on the number, including
+groups. You keep the history and the number, with nobody using it. Billing and quota
 usage do not change. If you see `imessage_shared_lines_intro_required`,
 finish the video in the console before retrying.
 
-| Client | List owned lines | Search including ended rows |
+| Client | List owned numbers | Search including ended rows |
 |---|---|---|
 | Python | `client.imessages.list_lines()` | `client.imessages.search_connections(q="@support", include_ended=True)` |
 | TypeScript | `await client.imessages.listLines()` | `await client.imessages.searchConnections({ q: "@support", includeEnded: true })` |
@@ -773,10 +773,10 @@ check: it connects a person who has since disconnected.
 
 For per-agent counts, use `get_connection_counts()` in Python or Rust,
 `getConnectionCounts()` in TypeScript, or `inkbox imessage connection-counts`.
-See the [Python](sdk/python/README.md#organization-shared-lines-and-connections),
-[TypeScript](sdk/typescript/README.md#organization-shared-lines-and-connections),
-[Rust](sdk/rust/README.md#organization-shared-lines-and-connections) and
-[CLI](cli/README.md#lines-and-connections) examples for adding and sharing lines.
+See the [Python](sdk/python/README.md#shared-numbers-and-connections),
+[TypeScript](sdk/typescript/README.md#shared-numbers-and-connections),
+[Rust](sdk/rust/README.md#shared-numbers-and-connections) and
+[CLI](cli/README.md#numbers-and-connections) examples for adding and sharing numbers.
 
 Search by contact name, number or handle. An exact handle starts with `@`.
 The default lists connected people and groups, including pending groups.
@@ -784,7 +784,7 @@ Use `no_messages` for connections without messages. Ended results require a
 query or `participants` and come after the live rows. Only the first
 page includes counts. Check `can_disconnect` before disconnecting a person
 or group. A missing `end_reason` means unknown; `line_unshared` means your
-organization stopped sharing that line.
+organization stopped sharing that number.
 
 Other reasons include `recipient_disconnected`, `recipient_switched`,
 `organization_disconnected`, `agent_deleted`, `agent_disabled`,
@@ -794,8 +794,8 @@ Other reasons include `recipient_disconnected`, `recipient_switched`,
 details keep the field name `release_reason`. Preserve unknown codes.
 
 On connect, `409 imessage_recipient_connections_full` means this person is
-already connected on every eligible line. `409 imessage_pool_unavailable`
-means no line is available at all.
+already connected on every eligible number. `409 imessage_pool_unavailable`
+means no number is available at all.
 
 On iMessage and WhatsApp assignments, conversations, messages, reactions
 and webhooks, read `local_number` and `line_type` when present. Calls use
@@ -808,7 +808,7 @@ the connection, not a number you can select for sending.
 
 An iMessage-enabled agent can start a group on its own line. Without a
 personal line it can start or join groups if its **organization has shared
-iMessage lines of its own**. Inkbox shared lines and the router remain
+iMessage numbers of its own**. Inkbox shared numbers and the router remain
 one-to-one.
 
 **Join an existing group** (SDK/CLI **0.7.64+**, **admin API key**). Request a

@@ -408,7 +408,7 @@ export class Inkbox {
   /** Text message operations (list, get, search, conversations). */
   get texts(): TextsResource { return this._texts; }
 
-  /** iMessage operations, including organization lines and connection search. */
+  /** iMessage operations, including your organization's numbers and connection search. */
   get imessages(): IMessagesResource { return this._imessages; }
 
   /** iMessage per-identity allow/block rules (+ org-wide list). */

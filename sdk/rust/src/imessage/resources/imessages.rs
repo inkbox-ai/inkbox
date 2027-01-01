@@ -269,15 +269,15 @@ impl IMessagesResource {
         Ok(serde_json::from_value(data)?)
     }
 
-    /// List owned lines and Inkbox shared usage (admin API key).
+    /// List your iMessage numbers and Inkbox shared number usage (admin API key).
     pub fn list_lines(&self) -> Result<IMessageLineList> {
         Ok(serde_json::from_value(
             self.http.get("/lines", crate::http::NO_QUERY)?,
         )?)
     }
 
-    /// Claim 1–10 organization shared lines within quota, all or none (admin API key).
-    /// Before the first shared line, someone must watch the short video in the Inkbox console.
+    /// Add 1–10 shared numbers within quota, all or none (admin API key).
+    /// Before the first shared number, someone must watch the short video in the Inkbox console.
     /// Generate one key and reuse it with the same quantity on retries.
     pub fn add_lines(&self, quantity: u32, idempotency_key: &str) -> Result<IMessageAddedLines> {
         if !(1..=10).contains(&quantity) {
@@ -295,12 +295,12 @@ impl IMessagesResource {
         Ok(serde_json::from_value(data)?)
     }
 
-    /// Share a spare line (admin API key, same video requirement as add_lines).
+    /// Share a number nobody uses yet (admin API key, same video requirement as add_lines).
     pub fn share_line(&self, line_id: &Uuid) -> Result<IMessageLine> {
         self.set_line_type(line_id, "organization_shared")
     }
 
-    /// Disconnect everyone and keep the line as a spare (admin API key).
+    /// Disconnect everyone and keep the number, with nobody using it (admin API key).
     /// History, quota usage and billing are unchanged.
     pub fn stop_sharing_line(&self, line_id: &Uuid) -> Result<IMessageLine> {
         self.set_line_type(line_id, "dedicated")
@@ -429,7 +429,7 @@ impl IMessagesResource {
 
     /// Send an outbound iMessage or reply by conversation ID.
     ///
-    /// On Inkbox shared lines, a one-to-one recipient must connect first.
+    /// On Inkbox shared numbers, a one-to-one recipient must connect first.
     /// A dedicated line can initiate a conversation, subject to consent and rate limits.
     ///
     /// # Arguments

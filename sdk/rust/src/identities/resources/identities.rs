@@ -617,8 +617,8 @@ impl IdentitiesResource {
     /// Update an identity and optionally change its dedicated iMessage line.
     ///
     /// `imessage_number_id` distinguishes omission from explicit `null`:
-    /// `Unset::Value(None)` leaves a spare and uses organization shared lines
-    /// for new connections (Inkbox shared if none),
+    /// `Unset::Value(None)` leaves the number unused and uses shared numbers
+    /// for new connections (Inkbox shared numbers if none),
     /// while `Unset::Value(Some(id))` attaches an already-owned number.
     /// `claim_imessage_number` atomically claims and attaches a new line and cannot
     /// be combined with an explicit `imessage_number_id`.

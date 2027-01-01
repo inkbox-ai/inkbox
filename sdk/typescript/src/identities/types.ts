@@ -125,8 +125,8 @@ export interface UpdateIdentityOptions {
   urlManagement?: UrlManagement;
   /**
    * Attach an already-owned dedicated line by id, atomically swap lines,
-   * or pass `null` to leave a spare and use organization shared lines for new
-   * connections (Inkbox shared if none).
+   * or pass `null` to leave the number unused and use shared numbers for new
+   * connections (Inkbox shared numbers if none).
    */
   imessageNumberId?: string | null;
   /** Claim and atomically attach or swap to a new dedicated line. */

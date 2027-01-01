@@ -253,17 +253,17 @@ There are no Slack-specific filters. Context applies only to received mail, text
 and iMessage events; Slack historical delivery replay is unsupported. The runtime owns attention rules,
 watched threads, and its own memory. Webhook delivery order is not guaranteed.
 
-## iMessage lines and connections
+## iMessage numbers and connections
 
-**Lines and connection search (0.7.70+).** Use the Inkbox console login or an
+**Numbers and connection search (0.7.70+).** Use the Inkbox console login or an
 admin API key. An agent's own key cannot search, share or disconnect. Before
-the first organization shared line, someone must watch the short video in
-the Inkbox console under **iMessage → Lines**. People still use the router.
-Without a dedicated line, new connections use organization shared lines if
-present, never Inkbox shared as overflow. Each person can text one of your
-agents per line.
+the first shared number, someone must watch the short video in
+the Inkbox console: **iMessage → Numbers**, **Add numbers**, **All my agents**. People still use the router.
+Without a dedicated number, new connections use shared numbers if
+present, never Inkbox shared numbers as overflow. Each person can text one of your
+agents per number.
 
-| Client | List owned lines | Search including ended rows |
+| Client | List owned numbers | Search including ended rows |
 |---|---|---|
 | Python | `client.imessages.list_lines()` | `client.imessages.search_connections(q="@support", include_ended=True)` |
 | TypeScript | `await client.imessages.listLines()` | `await client.imessages.searchConnections({ q: "@support", includeEnded: true })` |
@@ -279,18 +279,18 @@ reconnects someone who left. Rust uses `client.imessages()` with
 `add_lines(quantity, &key)`, `share_line(&spare_id)`,
 `stop_sharing_line(&line_id)` and `get_connection_counts()`.
 
-Share a spare or add 1–10 new lines within quota. Generate one key per add
+Share an unused number or add 1–10 new numbers within quota. Generate one key per add
 and keep it and the quantity unchanged on retries. Stopping sharing ends
-all connections on the line, including groups. History and billing stay
-unchanged and the line becomes spare. On connect, distinguish a person
-already connected on every line (`imessage_recipient_connections_full`)
-from no line being available (`imessage_pool_unavailable`).
+all connections on the number, including groups. History and billing stay
+unchanged and the number becomes unused. On connect, distinguish a person
+already connected on every number (`imessage_recipient_connections_full`)
+from no number being available (`imessage_pool_unavailable`).
 
 ## iMessage groups
 
 An iMessage-enabled agent can start a group on its own line. Without a
 personal line it can start or join groups if its **organization has shared
-iMessage lines of its own**. Inkbox shared lines and the router remain
+iMessage numbers of its own**. Inkbox shared numbers and the router remain
 one-to-one.
 
 **Join an existing group** (SDK/CLI **0.7.64+**, **admin API key**). Request a
@@ -420,7 +420,7 @@ because delivery webhooks do not cover every failure before dispatch.
 ## WhatsApp dedicated and shared numbers
 
 In 0.7.70+, iMessage and WhatsApp records can show `local_number` and
-`line_type`. These are not send selectors. An Inkbox shared assignment
+`line_type`. These are not send selectors. An assignment on an Inkbox shared number
 can show a number even when `assigned_number` is null. Calls use
 `local_phone_number` with `line_type`; keep using `origin` for call routing.
 Webhook fields use snake_case and may be missing on older deliveries.

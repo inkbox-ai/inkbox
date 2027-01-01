@@ -134,7 +134,7 @@ pub enum TextMessageOrigin {
 /// Where an outbound (or observed) call originates.
 ///
 /// `dedicated_number` rides an identity's own provisioned phone number;
-/// `shared_imessage_number` uses an Inkbox shared or organization shared line;
+/// `shared_imessage_number` uses an Inkbox shared number or one of your shared numbers;
 /// `dedicated_imessage_number` rides the identity's dedicated iMessage line.
 /// Both iMessage origins are scoped by agent identity. Defaults to `dedicated_number`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
@@ -665,7 +665,7 @@ pub struct PhoneNumber {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhoneCall {
     pub id: Uuid,
-    /// The number used on this call, including shared lines when available.
+    /// The number used on this call, including shared numbers when available.
     #[serde(default)]
     pub local_phone_number: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

@@ -88,14 +88,14 @@ function validateSendableReaction(reaction: IMessageReactionType | string): stri
 export class IMessagesResource {
   constructor(private readonly http: HttpTransport) {}
 
-  /** List owned lines and Inkbox shared usage (admin API key). */
+  /** List your iMessage numbers and Inkbox shared number usage (admin API key). */
   async listLines(): Promise<IMessageLineList> {
     return parseIMessageLineList(await this.http.get<RawIMessageLineList>("/lines"));
   }
 
   /**
-   * Claim 1–10 organization shared lines within quota, all or none (admin API key).
-   * Before the first shared line, someone must watch the short video in the Inkbox console.
+   * Add 1–10 shared numbers within quota, all or none (admin API key).
+   * Before the first shared number, someone must watch the short video in the Inkbox console.
    * Generate a key once and reuse it with the same quantity on retries.
    */
   async addLines({ quantity = 1, idempotencyKey }: {
@@ -111,12 +111,12 @@ export class IMessagesResource {
     return parseIMessageAddedLines(result);
   }
 
-  /** Share a spare line (admin API key, same video requirement as addLines). */
+  /** Share a number nobody uses yet (admin API key, same video requirement as addLines). */
   shareLine(lineId: string): Promise<IMessageLine> {
     return this.setLineType(lineId, "organization_shared");
   }
 
-  /** Disconnect everyone and keep the line as a spare. History and billing stay unchanged (admin API key). */
+  /** Disconnect everyone and keep the number, with nobody using it. History and billing stay unchanged (admin API key). */
   stopSharingLine(lineId: string): Promise<IMessageLine> {
     return this.setLineType(lineId, "dedicated");
   }
@@ -234,7 +234,7 @@ export class IMessagesResource {
    * ambiguous request. A new key can claim another number.
    *
    * @throws {DedicatedIMessageNumberQuotaExceededError} 402 when the
-   *   organization has reached its iMessage line quota.
+   *   organization has reached its iMessage number quota.
    * @throws {DedicatedIMessageNumberInventoryPendingError} 503 when number
    *   inventory is pending; inspect `retryAfterSeconds` before retrying.
    * @throws {IdempotencyKeyReusedError} 409 when the key was already used
@@ -253,7 +253,7 @@ export class IMessagesResource {
   /**
    * Send an outbound iMessage.
    *
-   * On Inkbox shared lines, a recipient must connect first.
+   * On Inkbox shared numbers, a recipient must connect first.
    * An agent can start a group on its dedicated line or, without one,
    * on a shared line belonging to its organization. A dedicated line
    * can also start one-to-one conversations, subject to consent and rate limits.

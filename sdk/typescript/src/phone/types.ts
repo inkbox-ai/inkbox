@@ -92,8 +92,8 @@ export enum TextMessageOrigin {
  *
  * - `dedicated_number` — placed from the identity's own dedicated phone
  *   number (requires `fromNumber`).
- * - `shared_imessage_number` — placed over an Inkbox shared or organization
- *   shared line (requires `agentIdentityId`, no `fromNumber`).
+ * - `shared_imessage_number` — placed over an Inkbox shared number or one of your
+ *   shared numbers (requires `agentIdentityId`, no `fromNumber`).
  * - `dedicated_imessage_number` — placed over the identity's dedicated
  *   iMessage line (requires `agentIdentityId`, no `fromNumber`).
  */
@@ -563,7 +563,7 @@ export interface SenderNumberMoveResult {
 
 export interface PhoneCall {
   id: string;
-  /** The number used on this call, including shared lines when available. */
+  /** The number used on this call, including shared numbers when available. */
   localPhoneNumber: string | null;
   lineType?: string | null;
   remotePhoneNumber: string;

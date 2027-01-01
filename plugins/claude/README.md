@@ -25,7 +25,7 @@ Give Claude its own email and phone number. Chat over SMS, iMessage, WhatsApp, a
 2. Choose the one Inkbox identity Claude should use, then approve access.
 3. Ask Claude to set up Inkbox, or run `/inkbox:set-up-inkbox`.
 
-Email, Inkbox shared iMessage, and A2A are included in the free plan. SMS and WhatsApp need the Developer plan. Startup includes one iMessage line to dedicate to one agent or share among your agents. See [pricing](https://inkbox.ai/pricing).
+Email, Inkbox shared iMessage, and A2A are included in the free plan. SMS and WhatsApp need the Developer plan. Startup includes one iMessage number to dedicate to one agent or share among your agents. See [pricing](https://inkbox.ai/pricing).
 
 Some channels need a one-time step from the person you are writing to. Claude checks this before sending.
 
