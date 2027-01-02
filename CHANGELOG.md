@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.7.71 (unreleased)
+
+### Added
+
+- Python, TypeScript, Rust and the CLI can list recent computer commands, page through available output, check status and request cancellation. Use `inkbox computers execs`, `exec-events`, `exec-get`, `exec-cancel` and `operation`.
+- Transfer files up to 500 MB in binary chunks. Use `inkbox computers files` to upload to a new path, download one version, inspect, abort, delete an inspected version or recover a disputed file. Poll the returned operation ID for publication, deletion and recovery.
+- Check the expected disk size when creating a computer, or require both the reviewed version and disk generation when deleting it.
+
+### Compatibility
+
+- Rust code that constructs `Computer`, `ComputerTemplate` or `ComputerOperation` with struct literals must add the new optional fields. Existing create, delete, exec and file copy calls are unchanged.
+
 ## 0.7.70 (unreleased)
 
 ### Added

@@ -270,3 +270,49 @@ def test_computer_error_codes_surface_on_the_error(status, code):
     with pytest.raises(InkboxAPIError) as caught:
         ComputersResource(http).create(name="box", template_id="t1", shape_id="s1", identity_id="i1")
     assert caught.value.detail["code"] == code and code in str(caught.value)
+
+
+def test_exec_pages_and_versioned_transfers():
+    requests = []
+
+    def handle(request):
+        requests.append(request)
+        if request.method == 'GET' and '/files/' in request.url.path:
+            return httpx.Response(200, content=b'\xff\x00')
+        return httpx.Response(200, json={'operation_id': 'op'})
+
+    api = ComputersResource(_http(handle))
+    api.create(name='build', template_id='t', shape_id='s', expected_disk_bytes=42)
+    assert json.loads(requests[-1].content)['expected_disk_bytes'] == 42
+    api.list_execs('m', after='e', limit=3)
+    assert requests[-1].url.path.endswith('/machines/m/execs')
+    assert dict(requests[-1].url.params) == {'after': 'e', 'limit': '3'}
+    api.exec_events('e', after=7)
+    assert requests[-1].url.path.endswith('/execs/e/events')
+    assert dict(requests[-1].url.params) == {'snapshot': 'true', 'after': '7'}
+    api.get_exec('e')
+    assert requests[-1].url.path.endswith('/execs/e')
+    assert api.cancel_exec('e') == {'operation_id': 'op'}
+    assert requests[-1].url.path.endswith('/execs/e/cancel')
+    file = {'transfer_id': 't', 'path': '/a & b', 'disk_generation': 'initial'}
+    api.inspect_file('m', file)
+    assert json.loads(requests[-1].content) == {**file, 'action': 'inspect'}
+    assert api.read_file_chunk('m', file, version='v', offset=3) == b'\xff\x00'
+    assert requests[-1].url.path.endswith('/files/transfers/t')
+    assert dict(requests[-1].url.params) == {'path': '/a & b', 'disk_generation': 'initial', 'offset': '3', 'version': 'v'}
+    api.write_file_chunk('m', file, b'', offset=0)
+    assert requests[-1].method == 'PUT' and requests[-1].content == b''
+    assert 'version' not in requests[-1].url.params
+    api.publish_file('m', file, size_bytes=0, sha256='a' * 64, idempotency_key='publish')
+    assert requests[-1].headers['idempotency-key'] == 'publish'
+    assert json.loads(requests[-1].content) == {**file, 'action': 'publish', 'size_bytes': 0, 'sha256': 'a' * 64}
+    api.abort_file_transfer('m', file)
+    assert json.loads(requests[-1].content) == {**file, 'action': 'abort'}
+    api.delete_file('m', file, version='v', idempotency_key='remove')
+    assert requests[-1].method == 'DELETE' and requests[-1].headers['idempotency-key'] == 'remove'
+    assert json.loads(requests[-1].content) == {**file, 'version': 'v'}
+    api.delete_if_unchanged('m', expected_version=3, expected_disk_generation='initial')
+    assert dict(requests[-1].url.params) == {'expected_version': '3', 'expected_disk_generation': 'initial'}
+    api.restore_file('m', file, version='v', idempotency_key='restore')
+    assert requests[-1].method == 'POST' and requests[-1].headers['idempotency-key'] == 'restore'
+    assert json.loads(requests[-1].content) == {**file, 'version': 'v', 'action': 'restore'}
