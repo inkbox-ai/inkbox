@@ -150,6 +150,250 @@ export interface IMessageRecipient {
   failedAt: Date | null;
 }
 
+/** A number your organization owns. A dedicated number without an agent is not in use yet. */
+export interface IMessageLine {
+  id: string;
+  number: string | null;
+  lineType: "dedicated" | "organization_shared" | "inkbox_shared" | (string & {}) | null;
+  status: "active" | "updating" | "paused" | "unavailable" | (string & {}) | null;
+  agentIdentityId: string | null;
+  agentHandle: string | null;
+  agentCount: number;
+  personCount: number;
+  groupCount: number;
+  createdAt: Date;
+}
+
+export interface RawIMessageLine {
+  id: string;
+  number?: string | null;
+  line_type?: string | null;
+  status?: string | null;
+  agent_identity_id?: string | null;
+  agent_handle?: string | null;
+  agent_count: number;
+  person_count: number;
+  group_count: number;
+  created_at: string;
+}
+
+export function parseIMessageLine(r: RawIMessageLine): IMessageLine {
+  return {
+    id: r.id,
+    number: r.number ?? null,
+    lineType: r.line_type ?? null,
+    status: r.status ?? null,
+    agentIdentityId: r.agent_identity_id ?? null,
+    agentHandle: r.agent_handle ?? null,
+    agentCount: r.agent_count,
+    personCount: r.person_count,
+    groupCount: r.group_count,
+    createdAt: new Date(r.created_at),
+  };
+}
+
+export interface IMessageInkboxShared {
+  agentCount: number;
+  personCount: number;
+}
+
+export interface RawIMessageInkboxShared {
+  agent_count: number;
+  person_count: number;
+}
+
+export function parseIMessageInkboxShared(r: RawIMessageInkboxShared): IMessageInkboxShared {
+  return {
+    agentCount: r.agent_count,
+    personCount: r.person_count,
+  };
+}
+
+export interface IMessageLineList {
+  lines: IMessageLine[];
+  inkboxShared: IMessageInkboxShared;
+}
+
+export interface RawIMessageLineList {
+  lines: RawIMessageLine[];
+  inkbox_shared: RawIMessageInkboxShared;
+}
+
+export function parseIMessageLineList(r: RawIMessageLineList): IMessageLineList {
+  return {
+    lines: r.lines.map(parseIMessageLine),
+    inkboxShared: parseIMessageInkboxShared(r.inkbox_shared),
+  };
+}
+
+export interface IMessageAddedLines {
+  lines: IMessageLine[];
+}
+
+export interface RawIMessageAddedLines {
+  lines: RawIMessageLine[];
+}
+
+export function parseIMessageAddedLines(r: RawIMessageAddedLines): IMessageAddedLines {
+  return {
+    lines: r.lines.map(parseIMessageLine),
+  };
+}
+
+export interface IMessageConnectionSearchOptions {
+  q?: string;
+  kind?: "person" | "group";
+  status?: "connected" | "no_messages";
+  /** Requires q or participants. */
+  includeEnded?: boolean;
+  /** Exact E.164 numbers or email addresses (1–100). Any match counts, including groups they are in. */
+  participants?: string[];
+  lineId?: string;
+  lineType?: "dedicated" | "organization_shared" | "inkbox_shared";
+  agentIdentityId?: string;
+  sort?: "newest" | "oldest";
+  cursor?: string;
+  limit?: number;
+}
+
+/** Older connections may have no recorded reason. Keep unrecognized codes intact. */
+export type IMessageEndReason =
+  | "recipient_disconnected"
+  | "recipient_switched"
+  | "organization_disconnected"
+  | "agent_deleted"
+  | "agent_disabled"
+  | "agent_line_changed"
+  | "line_unshared"
+  | "line_removed"
+  | "inkbox_disconnected"
+  | "inactivity_timeout"
+  | "line_drain"
+  | "expired"
+  | "disconnected"
+  | "account_unavailable"
+  | "creation_failed"
+  | (string & {});
+
+export interface IMessageConnection {
+  id: string;
+  kind: string;
+  status: "connected" | "pending" | "ended" | (string & {}) | null;
+  canDisconnect: boolean;
+  agentIdentityId: string;
+  agentHandle: string | null;
+  participants: string[];
+  conversationId: string | null;
+  lineId: string | null;
+  localNumber: string | null;
+  lineType: "dedicated" | "organization_shared" | "inkbox_shared" | (string & {}) | null;
+  connectedAt: Date | null;
+  lastMessageAt: Date | null;
+  codeExpiresAt: Date | null;
+  endedAt: Date | null;
+  endReason: IMessageEndReason | null;
+}
+
+export interface RawIMessageConnection {
+  id: string;
+  kind: string;
+  status?: string | null;
+  can_disconnect: boolean;
+  agent_identity_id: string;
+  agent_handle?: string | null;
+  participants: string[];
+  conversation_id?: string | null;
+  line_id?: string | null;
+  local_number?: string | null;
+  line_type?: string | null;
+  connected_at?: string | null;
+  last_message_at?: string | null;
+  code_expires_at?: string | null;
+  ended_at?: string | null;
+  end_reason?: string | null;
+}
+
+export function parseIMessageConnection(r: RawIMessageConnection): IMessageConnection {
+  return {
+    id: r.id,
+    kind: r.kind,
+    status: r.status ?? null,
+    canDisconnect: r.can_disconnect,
+    agentIdentityId: r.agent_identity_id,
+    agentHandle: r.agent_handle ?? null,
+    participants: r.participants,
+    conversationId: r.conversation_id ?? null,
+    lineId: r.line_id ?? null,
+    localNumber: r.local_number ?? null,
+    lineType: r.line_type ?? null,
+    connectedAt: r.connected_at ? new Date(r.connected_at) : null,
+    lastMessageAt: r.last_message_at ? new Date(r.last_message_at) : null,
+    codeExpiresAt: r.code_expires_at ? new Date(r.code_expires_at) : null,
+    endedAt: r.ended_at ? new Date(r.ended_at) : null,
+    endReason: r.end_reason ?? null,
+  };
+}
+
+export interface IMessageConnectionPage {
+  items: IMessageConnection[];
+  nextCursor: string | null;
+  connectedCount: number | null;
+  noMessagesCount: number | null;
+  hasGroups: boolean;
+}
+
+export interface RawIMessageConnectionPage {
+  items: RawIMessageConnection[];
+  next_cursor?: string | null;
+  connected_count?: number | null;
+  no_messages_count?: number | null;
+  has_groups: boolean;
+}
+
+export function parseIMessageConnectionPage(r: RawIMessageConnectionPage): IMessageConnectionPage {
+  return {
+    items: r.items.map(parseIMessageConnection),
+    nextCursor: r.next_cursor ?? null,
+    connectedCount: r.connected_count ?? null,
+    noMessagesCount: r.no_messages_count ?? null,
+    hasGroups: r.has_groups,
+  };
+}
+
+export interface IMessageAgentConnectionCount {
+  agentIdentityId: string;
+  personCount: number;
+  groupCount: number;
+}
+
+export interface RawIMessageAgentConnectionCount {
+  agent_identity_id: string;
+  person_count: number;
+  group_count: number;
+}
+
+export function parseIMessageAgentConnectionCount(r: RawIMessageAgentConnectionCount): IMessageAgentConnectionCount {
+  return {
+    agentIdentityId: r.agent_identity_id,
+    personCount: r.person_count,
+    groupCount: r.group_count,
+  };
+}
+
+export interface IMessageConnectionCounts {
+  agents: IMessageAgentConnectionCount[];
+}
+
+export interface RawIMessageConnectionCounts {
+  agents: RawIMessageAgentConnectionCount[];
+}
+
+export function parseIMessageConnectionCounts(r: RawIMessageConnectionCounts): IMessageConnectionCounts {
+  return {
+    agents: r.agents.map(parseIMessageAgentConnectionCount),
+  };
+}
+
 /** A live tapback attached to a message in read responses. */
 export interface IMessageMessageReaction {
   id: string;
@@ -173,6 +417,8 @@ export interface IMessageMessageReaction {
  * and expose per-recipient outbound delivery state.
  */
 export interface IMessage {
+  localNumber?: string | null;
+  lineType?: string | null;
   replyToMessageId?: string | null;
   threadId?: string | null;
   threadRootMessageId?: string | null;
@@ -245,6 +491,8 @@ export function parseIMessageThread(r: RawIMessageThread): IMessageThread {
  * expose a best-known participant snapshot and creation lifecycle instead.
  */
 export interface IMessageConversation {
+  localNumber?: string | null;
+  lineType?: string | null;
   id: string;
   assignmentId: string | null;
   assignmentStatus: IMessageAssignmentStatus | null;
@@ -259,6 +507,8 @@ export interface IMessageConversation {
 
 /** Conversation list row with latest-message preview. */
 export interface IMessageConversationSummary {
+  localNumber?: string | null;
+  lineType?: string | null;
   id: string;
   assignmentId: string | null;
   assignmentStatus: IMessageAssignmentStatus | null;
@@ -277,6 +527,8 @@ export interface IMessageConversationSummary {
 
 /** A tapback reaction on an iMessage. */
 export interface IMessageReaction {
+  localNumber?: string | null;
+  lineType?: string | null;
   id: string;
   conversationId: string;
   assignmentId: string | null;
@@ -295,6 +547,8 @@ export interface IMessageReaction {
 
 /** An active connection between one recipient and one agent identity. */
 export interface IMessageAssignment {
+  localNumber?: string | null;
+  lineType?: string | null;
   id: string;
   remoteNumber: string;
   agentIdentityId: string;
@@ -318,14 +572,7 @@ export interface IMessageGroupConnection {
   origin: "code" | "direct" | (string & {});
   code: string | null;
   status: "pending" | "active" | "released" | (string & {});
-  releaseReason:
-    | "expired"
-    | "disconnected"
-    | "agent_disabled"
-    | "account_unavailable"
-    | "creation_failed"
-    | (string & {})
-    | null;
+  releaseReason: IMessageEndReason | null;
   expiresAt: Date | null;
   conversationId: string | null;
   groupName: string | null;
@@ -406,6 +653,8 @@ export interface RawIMessageMessageReaction {
 }
 
 export interface RawIMessage {
+  local_number?: string | null;
+  line_type?: string | null;
   reply_to_message_id?: string | null;
   thread_id?: string | null;
   thread_root_message_id?: string | null;
@@ -437,6 +686,8 @@ export interface RawIMessage {
 }
 
 export interface RawIMessageConversation {
+  local_number?: string | null;
+  line_type?: string | null;
   id: string;
   assignment_id: string | null;
   assignment_status?: string | null;
@@ -449,6 +700,8 @@ export interface RawIMessageConversation {
 }
 
 export interface RawIMessageAssignment {
+  local_number?: string | null;
+  line_type?: string | null;
   id: string;
   remote_number: string;
   agent_identity_id: string;
@@ -487,6 +740,8 @@ export interface RawIMessageConversationSummary extends RawIMessageConversation 
 }
 
 export interface RawIMessageReaction {
+  local_number?: string | null;
+  line_type?: string | null;
   id: string;
   conversation_id: string;
   assignment_id: string | null;
@@ -583,6 +838,8 @@ export function parseIMessageMessageReaction(
 
 export function parseIMessage(r: RawIMessage): IMessage {
   return {
+    localNumber: r.local_number ?? null,
+    lineType: r.line_type ?? null,
     replyToMessageId: r.reply_to_message_id ?? null,
     threadId: r.thread_id ?? null,
     threadRootMessageId: r.thread_root_message_id ?? null,
@@ -618,6 +875,8 @@ export function parseIMessageConversation(
   r: RawIMessageConversation,
 ): IMessageConversation {
   return {
+    localNumber: r.local_number ?? null,
+    lineType: r.line_type ?? null,
     id: r.id,
     assignmentId: r.assignment_id,
     assignmentStatus: r.assignment_status
@@ -635,6 +894,8 @@ export function parseIMessageConversation(
 
 export function parseIMessageAssignment(r: RawIMessageAssignment): IMessageAssignment {
   return {
+    localNumber: r.local_number ?? null,
+    lineType: r.line_type ?? null,
     id: r.id,
     remoteNumber: r.remote_number,
     agentIdentityId: r.agent_identity_id,
@@ -670,6 +931,8 @@ export function parseIMessageConversationSummary(
   r: RawIMessageConversationSummary,
 ): IMessageConversationSummary {
   return {
+    localNumber: r.local_number ?? null,
+    lineType: r.line_type ?? null,
     id: r.id,
     assignmentId: r.assignment_id,
     assignmentStatus: r.assignment_status
@@ -691,6 +954,8 @@ export function parseIMessageConversationSummary(
 
 export function parseIMessageReaction(r: RawIMessageReaction): IMessageReaction {
   return {
+    localNumber: r.local_number ?? null,
+    lineType: r.line_type ?? null,
     id: r.id,
     conversationId: r.conversation_id,
     assignmentId: r.assignment_id,

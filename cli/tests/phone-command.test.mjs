@@ -1185,6 +1185,8 @@ test("text send and list work with a UK identity phone without a state", async (
 
 test("calls JSON preserves canonical connections without dropping legacy history", async () => {
   const call = JSON.parse(readFileSync(new URL("../../tests/fixtures/phone_call_connections.json", import.meta.url), "utf8"));
+  call.origin = "shared_imessage_number";
+  call.line_type = "organization_shared";
   const requests = [];
   const mock = await listen((req, res) => {
     requests.push({ method: req.method, url: req.url });
@@ -1201,6 +1203,8 @@ test("calls JSON preserves canonical connections without dropping legacy history
     assert.equal(requests.length, 2);
     assert.ok(requests.every(request => request.method === "GET"));
     const calls = JSON.parse(result.stdout);
+    assert.equal(calls[0].localPhoneNumber, call.local_phone_number);
+    assert.equal(calls[0].lineType, "organization_shared");
     assert.equal(calls[0].connections[2].kind, "conference");
     assert.equal(calls[0].connections[2].status, "connected");
     assert.equal(calls[0].connections[2].connectedAt, "2026-10-09T12:02:03.000Z");

@@ -112,6 +112,13 @@ describe("parsePhoneCall", () => {
     expect(c.forwardings).toEqual([]);
   });
 
+  it("distinguishes line type from shared call origin", () => {
+    const c = parsePhoneCall({ ...RAW_PHONE_CALL, origin: "shared_imessage_number", line_type: "future_line" });
+    expect(c.localPhoneNumber).toBe(RAW_PHONE_CALL.local_phone_number);
+    expect(c.lineType).toBe("future_line");
+    expect(c.origin).toBe(CallOrigin.SHARED_IMESSAGE_NUMBER);
+  });
+
   it("parses shared-pool origin and null localPhoneNumber", () => {
     const c = parsePhoneCall({
       ...RAW_PHONE_CALL,

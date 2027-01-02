@@ -14,7 +14,7 @@ from __future__ import annotations
 
 from inkbox._conversation_filters import conversation_filter_params
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal
 from uuid import UUID
 
 from inkbox._message_requests import post_message
@@ -22,6 +22,12 @@ from inkbox.imessage.types import (
     IMessage,
     IMessageThread,
     IMessageAssignment,
+    IMessageLine,
+    IMessageLineList,
+    IMessageAddedLines,
+    IMessageConnection,
+    IMessageConnectionPage,
+    IMessageConnectionCounts,
     IMessageConversation,
     IMessageConversationSummary,
     IMessageGroupConnection,
@@ -76,6 +82,124 @@ class IMessagesResource:
         """
         data = self._http.get("/triage-number")
         return IMessageTriageNumber._from_dict(data)
+
+    def list_lines(self) -> IMessageLineList:
+        """List your iMessage numbers and Inkbox shared number usage (admin API key)."""
+        return IMessageLineList._from_dict(self._http.get("/lines"))
+
+    def add_lines(
+        self, *, idempotency_key: str, quantity: int = 1
+    ) -> IMessageAddedLines:
+        """Add 1–10 shared numbers within quota, all or none (admin API key).
+
+        Before the first shared number, someone must watch the short video in the
+        Inkbox console. Generate a key once and reuse it with the same quantity
+        when retrying the same request.
+        """
+        if (
+            isinstance(quantity, bool)
+            or not isinstance(quantity, int)
+            or not 1 <= quantity <= 10
+        ):
+            raise ValueError("quantity must be an integer from 1 to 10")
+        key = _validate_idempotency_key(idempotency_key)
+        data = self._http.post(
+            "/lines", json={"quantity": quantity}, headers={"Idempotency-Key": key}
+        )
+        return IMessageAddedLines._from_dict(data)
+
+    def share_line(self, line_id: UUID | str) -> IMessageLine:
+        """Share a number nobody uses yet (admin API key, same video requirement as add_lines)."""
+        return self._set_line_type(line_id, "organization_shared")
+
+    def stop_sharing_line(self, line_id: UUID | str) -> IMessageLine:
+        """Disconnect everyone on this number and keep it, with nobody using it (admin API key).
+
+        History, quota usage and billing are unchanged.
+        """
+        return self._set_line_type(line_id, "dedicated")
+
+    def _set_line_type(self, line_id: UUID | str, line_type: str) -> IMessageLine:
+        data = self._http.patch(
+            f"/lines/{UUID(str(line_id))}", json={"line_type": line_type}
+        )
+        return IMessageLine._from_dict(data)
+
+    def search_connections(
+        self,
+        *,
+        q: str | None = None,
+        kind: Literal["person", "group"] | None = None,
+        status: Literal["connected", "no_messages"] | None = None,
+        include_ended: bool | None = None,
+        participants: list[str] | None = None,
+        line_id: UUID | str | None = None,
+        line_type: Literal["dedicated", "organization_shared", "inkbox_shared"]
+        | None = None,
+        agent_identity_id: UUID | str | None = None,
+        sort: Literal["newest", "oldest"] | None = None,
+        cursor: str | None = None,
+        limit: int = 50,
+    ) -> IMessageConnectionPage:
+        """Search people and groups with an admin API key, one page at a time.
+
+        Use a contact name, number or handle for q. participants matches exact
+        E.164 numbers or email addresses (1–100, any match), including groups
+        they are in. include_ended adds ended rows after connected ones and
+        requires q or participants. Keep filters unchanged when passing
+        next_cursor as cursor. Counts are first-page only.
+        """
+        if (
+            isinstance(limit, bool)
+            or not isinstance(limit, int)
+            or not 1 <= limit <= 100
+        ):
+            raise ValueError("limit must be an integer from 1 to 100")
+        if q is not None and len(q) > 255:
+            raise ValueError("q cannot exceed 255 characters")
+        if include_ended and participants is None and not (q and q.strip()):
+            raise ValueError("q or participants is required to search ended connections")
+        if include_ended and status not in (None, "connected"):
+            raise ValueError("include_ended requires connected status")
+        params: dict[str, Any] = {
+            "limit": limit,
+            **conversation_filter_params(participants, None),
+        }
+        for name, value in (
+            ("q", q),
+            ("kind", kind),
+            ("status", status),
+            ("include_ended", include_ended),
+            ("line_id", line_id),
+            ("line_type", line_type),
+            ("agent_identity_id", agent_identity_id),
+            ("sort", sort),
+            ("cursor", cursor),
+        ):
+            if value is not None:
+                params[name] = str(value) if isinstance(value, UUID) else value
+        return IMessageConnectionPage._from_dict(
+            self._http.get("/connections", params=params)
+        )
+
+    def get_connection(self, connection_id: UUID | str) -> IMessageConnection:
+        """Read one connection, connected or ended. Requires an admin API key.
+
+        Shows its number, status and end reason. Reading never connects anyone.
+
+        Args:
+            connection_id: A search result's id, or the assignment id returned
+                when you connected a person.
+        """
+        return IMessageConnection._from_dict(
+            self._http.get(f"/connections/{UUID(str(connection_id))}")
+        )
+
+    def get_connection_counts(self) -> IMessageConnectionCounts:
+        """Return person and group counts per agent (admin API key)."""
+        return IMessageConnectionCounts._from_dict(
+            self._http.get("/connections/counts")
+        )
 
     def list_numbers(self) -> list[IMessageNumber]:
         """List the organization's dedicated iMessage lines.
@@ -164,7 +288,7 @@ class IMessagesResource:
     ) -> IMessage:
         """Send an outbound iMessage.
 
-        Standard shared service requires a recipient to connect first.
+        On Inkbox shared numbers, a recipient must connect first.
         An agent can start a group on its dedicated line or, without one,
         on a shared line belonging to its organization. A dedicated line
         can also start one-to-one conversations, subject to policy checks.

@@ -239,6 +239,102 @@ impl IMessageReactionType {
     }
 }
 
+/// A number your organization owns. A dedicated number without an agent is not in use yet.
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct IMessageLine {
+    pub id: Uuid,
+    pub number: Option<String>,
+    pub line_type: Option<String>,
+    pub status: Option<String>,
+    pub agent_identity_id: Option<Uuid>,
+    pub agent_handle: Option<String>,
+    pub agent_count: u64,
+    pub person_count: u64,
+    pub group_count: u64,
+    pub created_at: String,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct IMessageInkboxShared {
+    pub agent_count: u64,
+    pub person_count: u64,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct IMessageLineList {
+    pub lines: Vec<IMessageLine>,
+    pub inkbox_shared: IMessageInkboxShared,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct IMessageAddedLines {
+    pub lines: Vec<IMessageLine>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct IMessageConnection {
+    pub id: Uuid,
+    pub kind: String,
+    pub status: Option<String>,
+    pub can_disconnect: bool,
+    pub agent_identity_id: Uuid,
+    pub agent_handle: Option<String>,
+    pub participants: Vec<String>,
+    pub conversation_id: Option<Uuid>,
+    pub line_id: Option<Uuid>,
+    pub local_number: Option<String>,
+    pub line_type: Option<String>,
+    pub connected_at: Option<String>,
+    pub last_message_at: Option<String>,
+    pub code_expires_at: Option<String>,
+    pub ended_at: Option<String>,
+    pub end_reason: Option<String>,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct IMessageConnectionPage {
+    pub items: Vec<IMessageConnection>,
+    pub next_cursor: Option<String>,
+    pub connected_count: Option<u64>,
+    pub no_messages_count: Option<u64>,
+    pub has_groups: bool,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct IMessageAgentConnectionCount {
+    pub agent_identity_id: Uuid,
+    pub person_count: u64,
+    pub group_count: u64,
+}
+
+#[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
+pub struct IMessageConnectionCounts {
+    pub agents: Vec<IMessageAgentConnectionCount>,
+}
+
+/// Filters for one page of people and groups. Reuse the same filters with the next cursor.
+#[derive(Debug, Clone, Default)]
+pub struct IMessageConnectionSearchOptions {
+    pub q: Option<String>,
+    /// person or group.
+    pub kind: Option<String>,
+    /// connected (default) or no_messages.
+    pub status: Option<String>,
+    /// Requires q or participants.
+    pub include_ended: Option<bool>,
+    /// Exact E.164 numbers or email addresses (1–100). Any match counts,
+    /// including groups they are in.
+    pub participants: Option<Vec<String>>,
+    pub line_id: Option<Uuid>,
+    pub line_type: Option<String>,
+    pub agent_identity_id: Option<Uuid>,
+    /// newest or oldest.
+    pub sort: Option<String>,
+    pub cursor: Option<String>,
+    /// 1–100, default 50.
+    pub limit: Option<u32>,
+}
+
 /// Media attachment on an iMessage.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct IMessageMediaItem {
@@ -299,6 +395,10 @@ pub struct IMessageMessageReaction {
 /// and expose per-recipient outbound delivery state.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct IMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub id: Uuid,
     pub conversation_id: Uuid,
     pub assignment_id: Option<Uuid>,
@@ -407,6 +507,10 @@ impl Default for IMessageThreadListOptions {
 /// expose a best-known participant snapshot and creation lifecycle instead.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct IMessageConversation {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub id: Uuid,
     pub assignment_id: Option<Uuid>,
     /// Sender address; non-phone one-to-one conversations are receive-only.
@@ -428,6 +532,10 @@ pub struct IMessageConversation {
 /// Conversation list row with latest-message preview.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct IMessageConversationSummary {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub id: Uuid,
     pub assignment_id: Option<Uuid>,
     /// Sender address; non-phone one-to-one conversations are receive-only.
@@ -458,6 +566,10 @@ pub struct IMessageConversationSummary {
 /// A tapback reaction on an iMessage.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct IMessageReaction {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub id: Uuid,
     pub conversation_id: Uuid,
     pub assignment_id: Option<Uuid>,
@@ -496,6 +608,10 @@ pub struct IMessageMediaUpload {
 /// An active connection between one recipient and one agent identity.
 #[derive(Debug, Clone, serde::Serialize, serde::Deserialize)]
 pub struct IMessageAssignment {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub id: Uuid,
     pub remote_number: String,
     pub agent_identity_id: Uuid,

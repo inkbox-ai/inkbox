@@ -143,10 +143,14 @@ class WhatsAppReaction:
     created_at: datetime
     updated_at: datetime
     removed_at: datetime | None
+    local_number: str | None = None
+    line_type: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> WhatsAppReaction:
-        return cls(id=UUID(d["id"]), target_message_id=UUID(d["target_message_id"]),
+        return cls(
+            local_number=d.get("local_number"), line_type=d.get("line_type"),
+            id=UUID(d["id"]), target_message_id=UUID(d["target_message_id"]),
             conversation_id=UUID(d["conversation_id"]), agent_identity_id=UUID(d["agent_identity_id"]),
             direction=WhatsAppDirection(d["direction"]), remote_number=d.get("remote_number"),
             reaction=WhatsAppReactionType(d["reaction"]), custom_emoji=d.get("custom_emoji"), emoji=d["emoji"],
@@ -205,10 +209,12 @@ class WhatsAppMessage:
     is_group: bool = field(default=False, kw_only=True)
     group_name: str | None = field(default=None, kw_only=True)
     unresolved_participant_count: int = field(default=0, kw_only=True)
+    line_type: str | None = field(default=None, kw_only=True)
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> WhatsAppMessage:
         return cls(
+            line_type=d.get("line_type"),
             mentions=[WhatsAppMention._from_dict(item) for item in d.get("mentions", [])],
             sender_access=d.get("sender_access"),
             agent_mentioned=d.get("agent_mentioned") is True,
@@ -220,7 +226,7 @@ class WhatsAppMessage:
             conversation_id=UUID(d["conversation_id"]),
             logical_conversation_id=UUID(d["logical_conversation_id"]) if d.get("logical_conversation_id") else None,
             direction=WhatsAppDirection(d["direction"]),
-            local_number=d["local_number"],
+            local_number=d.get("local_number"),
             remote_number=d["remote_number"],
             sender_number=d["sender_number"],
             participants=d["participants"],
@@ -264,17 +270,19 @@ class WhatsAppConversation:
     is_group: bool = field(default=False, kw_only=True)
     group_name: str | None = field(default=None, kw_only=True)
     unresolved_participant_count: int = field(default=0, kw_only=True)
+    line_type: str | None = field(default=None, kw_only=True)
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> WhatsAppConversation:
         return cls(
             UUID(d["id"]),
             UUID(d["agent_identity_id"]),
-            d["local_number"],
+            d.get("local_number"),
             d["remote_number"],
             d["participants"],
             datetime.fromisoformat(d["created_at"]),
             datetime.fromisoformat(d["updated_at"]),
+            line_type=d.get("line_type"),
             active_conversation_id=UUID(d["active_conversation_id"]) if d.get("active_conversation_id") else None,
             is_group=d.get("is_group", False),
             group_name=d.get("group_name"),
@@ -370,7 +378,7 @@ class WhatsAppLimits:
 
 @dataclass
 class WhatsAppAssignment:
-    """An agent's shared-number assignment, without exposing the shared number."""
+    """An agent's shared-number assignment."""
 
     id: UUID
     remote_number: str
@@ -380,12 +388,15 @@ class WhatsAppAssignment:
     released_at: datetime | None
     created_at: datetime
     updated_at: datetime
+    local_number: str | None = None
+    line_type: str | None = None
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> WhatsAppAssignment:
         return cls(UUID(d["id"]), d["remote_number"], UUID(d["agent_identity_id"]),
                    d["organization_id"], d["status"], _dt(d.get("released_at")),
-                   datetime.fromisoformat(d["created_at"]), datetime.fromisoformat(d["updated_at"]))
+                   datetime.fromisoformat(d["created_at"]), datetime.fromisoformat(d["updated_at"]),
+                   local_number=d.get("local_number"), line_type=d.get("line_type"))
 
 
 @dataclass

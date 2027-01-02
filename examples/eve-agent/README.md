@@ -98,8 +98,9 @@ receiving and replying to messages.
   completion does not start another turn.
 - Completed-call transcripts enter the caller’s existing SMS or iMessage
   conversation when the adapter resolves one unambiguous direct destination on
-  the call’s originating channel. They trigger an Eve turn; any reply is a text
-  in that conversation, not speech on the finished call. The instructions ask
+  the call’s originating channel. An iMessage number on the call is not enough;
+  the conversation must still be active. A matched transcript triggers an Eve
+  turn. Any reply is a text in that conversation, not speech on the finished call. The instructions ask
   Eve to follow up only when useful, rather than acknowledge every call.
 - **Exchange a message first on the channel you intend to call.** A call without
   existing message history has no discoverable messaging destination. Calls with

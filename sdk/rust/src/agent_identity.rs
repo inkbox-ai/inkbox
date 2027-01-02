@@ -1576,7 +1576,7 @@ impl AgentIdentity {
 
     /// Send an outbound iMessage as this identity.
     ///
-    /// On standard shared lines, a one-to-one recipient must connect first.
+    /// On Inkbox shared numbers, a one-to-one recipient must connect first.
     /// A dedicated line can initiate a conversation, subject to consent and rate limits.
     ///
     /// # Arguments
@@ -2202,7 +2202,8 @@ impl AgentIdentity {
     /// Update this identity and optionally change its dedicated iMessage line.
     ///
     /// Use `Unset::Value(Some(id))` to attach an already-owned number,
-    /// `Unset::Value(None)` to move back to shared iMessage service, or
+    /// `Unset::Value(None)` to leave the number unused and use shared numbers
+    /// for new connections (Inkbox shared numbers if none), or
     /// `claim_imessage_number` to atomically claim and attach a new line.
     #[allow(clippy::too_many_arguments)]
     pub fn update_with_imessage_number(

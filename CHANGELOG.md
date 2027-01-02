@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.7.70 (unreleased)
+
+### Added
+
+- Manage shared iMessage numbers in Python, TypeScript, Rust and the CLI. List owned numbers, add 1–10 within your allowance, share a number nobody uses, or stop sharing one.
+- Search iMessage connections across people and groups, page through results, read why connections ended and get counts per agent. Number management and search require an admin API key.
+- Find connections by exact phone number or email address with `participants`, and read one by ID with `get_connection` (`getConnection` in TypeScript, `inkbox imessage get-connection` in the CLI). The ID is the assignment ID returned when you connect someone, so you can check their number and whether they are still connected without calling connect again.
+
+### Changed
+
+- iMessage and WhatsApp records and webhooks now show the local number and its `line_type` when available. Calls keep their existing origin and can show a shared number too.
+- In Rust, the incoming call webhook's local number is now optional so older deliveries with a missing or null number can be read. Include the new optional fields when constructing records directly.
+
 ## 0.7.69 (unreleased)
 
 ### Added
@@ -20,6 +33,7 @@
 - Python's new field has a default and `PhoneCall.on_screener` is keyword-only, so existing constructors, including positional `PhoneCallWithRateLimit(...)` calls, bind as before.
 - TypeScript code that builds `PhoneCall` object literals must add `onScreener`.
 - Rust: `PhoneCall` and the webhook call add a public `on_screener` field, and `HostedCallPlacementOptions` adds one optional field. JSON deserialization stays backward-compatible, but struct literals that list every field must now include it; literals that end with `..Default::default()` are unchanged.
+
 
 ## 0.7.67 (unreleased)
 

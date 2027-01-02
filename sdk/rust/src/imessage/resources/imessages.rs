@@ -16,10 +16,12 @@ use crate::error::{InkboxError, Result};
 use crate::filters::DateRangeFilter;
 use crate::http::{validate_idempotency_key, HttpTransport};
 use crate::imessage::types::{
-    IMessage, IMessageAssignment, IMessageConversation, IMessageConversationSummary,
-    IMessageGroupConnection, IMessageMarkReadResult, IMessageMediaUpload, IMessageNumber,
-    IMessageReaction, IMessageReactionType, IMessageSendStyle, IMessageThread,
-    IMessageThreadListOptions, IMessageTriageNumber, ThreadedIMessage,
+    IMessage, IMessageAddedLines, IMessageAssignment, IMessageConnection, IMessageConnectionCounts,
+    IMessageConnectionPage, IMessageConnectionSearchOptions, IMessageConversation,
+    IMessageConversationSummary, IMessageGroupConnection, IMessageLine, IMessageLineList,
+    IMessageMarkReadResult, IMessageMediaUpload, IMessageNumber, IMessageReaction,
+    IMessageReactionType, IMessageSendStyle, IMessageThread, IMessageThreadListOptions,
+    IMessageTriageNumber, ThreadedIMessage,
 };
 
 /// The `to` argument of [`IMessagesResource::send_voice_note`]: one E.164
@@ -267,6 +269,136 @@ impl IMessagesResource {
         Ok(serde_json::from_value(data)?)
     }
 
+    /// List your iMessage numbers and Inkbox shared number usage (admin API key).
+    pub fn list_lines(&self) -> Result<IMessageLineList> {
+        Ok(serde_json::from_value(
+            self.http.get("/lines", crate::http::NO_QUERY)?,
+        )?)
+    }
+
+    /// Add 1–10 shared numbers within quota, all or none (admin API key).
+    /// Before the first shared number, someone must watch the short video in the Inkbox console.
+    /// Generate one key and reuse it with the same quantity on retries.
+    pub fn add_lines(&self, quantity: u32, idempotency_key: &str) -> Result<IMessageAddedLines> {
+        if !(1..=10).contains(&quantity) {
+            return Err(InkboxError::InvalidArgument(
+                "quantity must be between 1 and 10".into(),
+            ));
+        }
+        validate_idempotency_key(idempotency_key)?;
+        let data = self.http.post_with_headers(
+            "/lines",
+            Some(&json!({"quantity": quantity})),
+            crate::http::NO_QUERY,
+            &[("Idempotency-Key", idempotency_key)],
+        )?;
+        Ok(serde_json::from_value(data)?)
+    }
+
+    /// Share a number nobody uses yet (admin API key, same video requirement as add_lines).
+    pub fn share_line(&self, line_id: &Uuid) -> Result<IMessageLine> {
+        self.set_line_type(line_id, "organization_shared")
+    }
+
+    /// Disconnect everyone and keep the number, with nobody using it (admin API key).
+    /// History, quota usage and billing are unchanged.
+    pub fn stop_sharing_line(&self, line_id: &Uuid) -> Result<IMessageLine> {
+        self.set_line_type(line_id, "dedicated")
+    }
+
+    fn set_line_type(&self, line_id: &Uuid, line_type: &str) -> Result<IMessageLine> {
+        let data = self.http.patch(
+            &format!("/lines/{line_id}"),
+            &json!({"line_type": line_type}),
+        )?;
+        Ok(serde_json::from_value(data)?)
+    }
+
+    /// Search people and groups with an admin API key. Only page one includes counts.
+    /// Use a contact name, number or handle for q. Ended rows require q or participants.
+    pub fn search_connections(
+        &self,
+        options: &IMessageConnectionSearchOptions,
+    ) -> Result<IMessageConnectionPage> {
+        let limit = options.limit.unwrap_or(50);
+        if !(1..=100).contains(&limit) {
+            return Err(InkboxError::InvalidArgument(
+                "limit must be between 1 and 100".into(),
+            ));
+        }
+        if options
+            .q
+            .as_deref()
+            .is_some_and(|q| q.chars().count() > 255)
+        {
+            return Err(InkboxError::InvalidArgument(
+                "q cannot exceed 255 characters".into(),
+            ));
+        }
+        let status = options.status.as_deref().unwrap_or("connected");
+        let include_ended = options.include_ended.unwrap_or(false);
+        if include_ended
+            && options.participants.is_none()
+            && options.q.as_deref().unwrap_or("").trim().is_empty()
+        {
+            return Err(InkboxError::InvalidArgument(
+                "q or participants is required to search ended connections".into(),
+            ));
+        }
+        if include_ended && status != "connected" {
+            return Err(InkboxError::InvalidArgument(
+                "include_ended requires connected status".into(),
+            ));
+        }
+        let mut params = vec![("limit", limit.to_string())];
+        for (key, value) in [
+            ("q", &options.q),
+            ("kind", &options.kind),
+            ("status", &options.status),
+            ("line_type", &options.line_type),
+            ("sort", &options.sort),
+            ("cursor", &options.cursor),
+        ] {
+            if let Some(value) = value {
+                params.push((key, value.clone()));
+            }
+        }
+        if let Some(value) = options.include_ended {
+            params.push(("include_ended", value.to_string()));
+        }
+        if let Some(values) = &options.participants {
+            crate::ConversationParticipantFilter::Participants(values.clone())
+                .apply(&mut params)?;
+        }
+        if let Some(id) = options.line_id {
+            params.push(("line_id", id.to_string()));
+        }
+        if let Some(id) = options.agent_identity_id {
+            params.push(("agent_identity_id", id.to_string()));
+        }
+        Ok(serde_json::from_value(
+            self.http.get("/connections", &params)?,
+        )?)
+    }
+
+    /// Read one connection, connected or ended: its number, status and end
+    /// reason (admin API key). Pass a search result's id, or the assignment id
+    /// returned when you connected a person. Reading never connects anyone.
+    pub fn get_connection(&self, connection_id: &Uuid) -> Result<IMessageConnection> {
+        Ok(serde_json::from_value(self.http.get(
+            &format!("/connections/{connection_id}"),
+            crate::http::NO_QUERY,
+        )?)?)
+    }
+
+    /// Person and group counts per agent (admin API key).
+    pub fn get_connection_counts(&self) -> Result<IMessageConnectionCounts> {
+        Ok(serde_json::from_value(
+            self.http
+                .get("/connections/counts", crate::http::NO_QUERY)?,
+        )?)
+    }
+
     /// List the organization's dedicated iMessage lines, including lines that
     /// are not currently attached to an identity.
     pub fn list_numbers(&self) -> Result<Vec<IMessageNumber>> {
@@ -297,7 +429,7 @@ impl IMessagesResource {
 
     /// Send an outbound iMessage or reply by conversation ID.
     ///
-    /// On standard shared lines, a one-to-one recipient must connect first.
+    /// On Inkbox shared numbers, a one-to-one recipient must connect first.
     /// A dedicated line can initiate a conversation, subject to consent and rate limits.
     ///
     /// # Arguments

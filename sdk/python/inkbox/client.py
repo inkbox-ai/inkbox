@@ -437,7 +437,7 @@ class Inkbox:
 
     @property
     def imessages(self) -> IMessagesResource:
-        """Access org-level iMessage operations (send, list, conversations, reactions)."""
+        """Access iMessage operations, including your organization's numbers and connection search."""
         return self._imessages
 
     @property

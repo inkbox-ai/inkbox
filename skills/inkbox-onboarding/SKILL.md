@@ -34,7 +34,7 @@ API key, use `inkbox-agent-self-signup` first.
 | Email | The identity has a mailbox | None |
 | SMS/MMS | The identity has a local phone number and its SMS status is `ready` | The recipient must text `START` before the first outbound message |
 | Calls | The identity has a phone number, or a supported connected shared iMessage line is selected for the call | Shared-line calls require an existing iMessage connection |
-| iMessage, shared service | iMessage is enabled for the identity | The person texts the runtime-provided `connect @handle` command to the current router number |
+| iMessage, shared number or Inkbox shared number | iMessage is enabled for the identity | The person texts the runtime-provided `connect @handle` command to the current router number |
 | iMessage, dedicated line | iMessage is enabled and a dedicated line is attached | Server-side contact policy must allow the send |
 | [WhatsApp](https://inkbox.ai/docs/capabilities/whatsapp) | WhatsApp is enabled for the identity (paid plans) | On shared numbers, the recipient must connect and message the assigned number first. On dedicated numbers, the recipient messages first by default. |
 
@@ -47,6 +47,12 @@ than retrying sends. Canadian numbers can text as soon as they are provisioned.
 
 Router numbers and connection commands can change. Always retrieve the current
 iMessage triage details at runtime and present them exactly as returned.
+Without a dedicated number, new connections use the organization's shared
+numbers if it has any. Keep using the router, not the number from a past
+connection. Before the first shared number, someone in the organization must
+watch the short video in the Inkbox console: **iMessage → Numbers**, **Add numbers**, **All my agents**.
+Number management and connection search require console login or an admin
+API key. An agent key cannot search, share or disconnect.
 
 ## CLI
 

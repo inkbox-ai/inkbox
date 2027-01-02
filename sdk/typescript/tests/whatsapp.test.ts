@@ -61,6 +61,7 @@ describe("WhatsApp public wire", () => {
       "logical-send",
     );
     expect(message.status).toBe("sent");
+    expect(message.lineType).toBe("dedicated");
     expect(message.deliveryState).toBe("unknown");
     expect(message.failedAt).toBeNull();
   });
