@@ -711,6 +711,8 @@ fn group_metadata_and_quoted_animation_preserve_stable_ids() {
     let direct: inkbox::WhatsAppMessage =
         serde_json::from_value(fixture()["message"].clone()).unwrap();
     assert!(!direct.is_group && direct.group_name.is_none());
+    assert_eq!(direct.line_type.as_deref(), Some("dedicated"));
+    assert!(message.line_type.is_none());
     assert_eq!(direct.unresolved_participant_count, 0);
     let webhook: inkbox::webhooks::WhatsAppWebhookMessage =
         serde_json::from_value(f["message"].clone()).unwrap();

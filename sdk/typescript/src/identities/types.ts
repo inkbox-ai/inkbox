@@ -76,8 +76,7 @@ export interface CreateIdentityOptions {
    */
   description?: string | null;
   /**
-   * Whether this identity can be reached over the shared iMessage
-   * service. Defaults server-side to `false`; pass `true` to opt in.
+   * Whether this identity can be reached over iMessage. Defaults server-side to `false`; pass `true` to opt in.
    */
   imessageEnabled?: boolean;
   whatsappEnabled?: boolean;
@@ -126,7 +125,8 @@ export interface UpdateIdentityOptions {
   urlManagement?: UrlManagement;
   /**
    * Attach an already-owned dedicated line by id, atomically swap lines,
-   * or pass `null` to return to the shared iMessage service.
+   * or pass `null` to leave the number unused and use shared numbers for new
+   * connections (Inkbox shared numbers if none).
    */
   imessageNumberId?: string | null;
   /** Claim and atomically attach or swap to a new dedicated line. */

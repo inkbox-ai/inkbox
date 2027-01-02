@@ -126,8 +126,9 @@ transcript and one matching direct messaging conversation, the adapter delivers
 that transcript as a normal incoming message in the existing conversation:
 
 - Calls on a dedicated phone number route to SMS on that same number.
-- Calls on a shared or dedicated iMessage number route to an active iMessage
-  conversation with the caller.
+- Calls on dedicated, shared and Inkbox shared iMessage numbers require an
+  active iMessage conversation with the caller. Seeing a local number on a
+  call does not establish a connection or give permission to send.
 
 The call’s recorded origin selects the channel; the adapter never chooses a
 channel merely because the caller has the same phone number there. Dedicated

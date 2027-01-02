@@ -868,15 +868,89 @@ inkbox.sms_opt_ins.opt_out("+15551234567")
 
 ## iMessage
 
-iMessage is **opt-in per identity** (`imessage_enabled`). On standard shared
-service a human connects first. Personal lines may initiate conversations,
+iMessage is **opt-in per identity** (`imessage_enabled`). On Inkbox shared
+numbers, a human connects first. Dedicated numbers may initiate conversations,
 subject to consent, contact-rule, and rate-limit checks.
+
+### Shared numbers and connections
+
+**0.7.70+** · Sign in to the Inkbox console or use an **admin API key**. An
+agent's own key can read its assignments, but cannot search connections,
+manage numbers or disconnect anyone. Before adding or sharing your first
+shared number, someone in your organization must watch the short
+video in the Inkbox console: **iMessage → Numbers**, **Add numbers**, **All my agents**.
+
+On Startup or Enterprise, dedicate a number to one agent or share it only
+among your agents. Each person can text one of your agents per number.
+People still connect through the router. Once you have an organization
+shared number, agents without a dedicated number use your numbers automatically
+for new connections. Existing connections keep their numbers. Full numbers
+do not overflow to Inkbox shared numbers.
+
+A number nobody uses is a dedicated number with no agent. Share it or add 1–10 new
+numbers within your existing allowance, all or none. Adding does not buy more
+allowance. Save the key before submitting and reuse it with the same quantity
+on retries. **Stop sharing** disconnects everyone on the number, including
+groups. You keep the history and the number, with nobody using it. Billing and quota
+usage do not change. If you see `imessage_shared_lines_intro_required`,
+finish the video in the console before retrying.
+
+The existing `list_numbers` method lists dedicated numbers only.
+
+```python
+from uuid import uuid4
+
+lines = inkbox.imessages.list_lines()
+for line in lines.lines:
+    print(line.id, line.number, line.line_type, line.status)
+print(inkbox.imessages.get_connection_counts().agents)
+
+page = inkbox.imessages.search_connections(q="@support", include_ended=True)
+for row in page.items:
+    print(row.participants, row.local_number, row.line_type, row.end_reason)
+if page.next_cursor:
+    page = inkbox.imessages.search_connections(
+        q="@support", include_ended=True, cursor=page.next_cursor
+    )
+
+# Everything for one exact number, then one connection by ID.
+for row in inkbox.imessages.search_connections(
+    participants=["+15551234567"], include_ended=True
+).items:
+    row = inkbox.imessages.get_connection(row.id)
+    print(row.status, row.local_number, row.end_reason)
+
+# Separate actions, not a sequence. Use IDs from list_lines().
+key = str(uuid4())  # Generate once for this request.
+# added = inkbox.imessages.add_lines(quantity=1, idempotency_key=key)
+# shared = inkbox.imessages.share_line(spare_id)
+# spare = inkbox.imessages.stop_sharing_line(shared_id)
+```
+
+Search by contact name, number or handle. An exact handle starts with `@`.
+The default lists connected people and groups, including pending groups.
+Use `no_messages` for connections without messages. Ended results require
+`q` or `participants` and come after the live rows. Only the first
+page includes counts. Check `can_disconnect` before disconnecting a person
+or group. A missing `end_reason` means unknown; `line_unshared` means your
+organization stopped sharing that number.
+
+On connect, `409 imessage_recipient_connections_full` means this person is
+already connected on every eligible number. `409 imessage_pool_unavailable`
+means no number is available at all.
+
+On iMessage and WhatsApp assignments, conversations, messages, reactions
+and webhooks, read `local_number` and `line_type` when present. Calls use
+`local_phone_number` and `line_type`; `origin` still describes how the call
+was placed. Types include `dedicated`, `organization_shared` and `inkbox_shared`.
+A number can be missing even when the type is known. These fields describe
+the connection, not a number you can select for sending.
 
 ### iMessage groups
 
 **Start a group** with an agent or admin API key. The agent uses its
 personal line or, without one, a shared line belonging to its organization.
-Standard shared lines remain one-to-one. Pass 2–20 distinct E.164 numbers
+Inkbox shared numbers remain one-to-one. Pass 2–20 distinct E.164 numbers
 and the first message. An exact match reuses the group; if several match,
 choose the conversation ID explicitly.
 
@@ -981,11 +1055,11 @@ dedicated_identity = inkbox.create_identity(
 )
 print(dedicated_identity.imessage_number.number)
 
-# Existing identities can atomically claim/swap a new number, attach an already
-# owned number by UUID, or move back to the shared service with explicit None.
+# Claim a new number or attach an owned number by UUID. Explicit None
+# leaves the previous number with nobody using it and restores automatic routing.
 identity.update(
     claim_imessage_number=True,
-    idempotency_key="swap-my-agent-2026-07-18",
+    idempotency_key="attach-my-agent-2026-07-18",
 )
 identity.update(imessage_number_id=number.id)
 identity.update(imessage_number_id=None)
@@ -1488,7 +1562,7 @@ placed = inkbox.calls.place(
     client_websocket_url="wss://example.com/ws",
 )
 
-# Place an outbound call over the shared iMessage-number pool
+# Place an outbound call over an existing shared iMessage connection
 from inkbox import CallOrigin
 shared = inkbox.calls.place(
     to_number="+15551234567",
@@ -2766,7 +2840,8 @@ result = client.whatsapp.connect(
     agent_identity_id=identity.id, recipient_number="+15555550101",
     idempotency_key=str(uuid4()),
 )
-print(result.assigned_number)  # organization-owned number; None for global shared assignments
+print(result.assigned_number)  # organization-owned number; None for Inkbox shared assignments
+print(result.assignment.local_number, result.assignment.line_type)
 connections = client.whatsapp.list_assignments(agent_identity_id=identity.id)
 client.whatsapp.disconnect(
     agent_identity_id=identity.id, recipient_number="+15555550101",

@@ -91,10 +91,10 @@ Enable the Inkbox MCP server if prompted, and select **Connect** to authorize an
 organization and identity in the browser. No API key, client secret, or local
 process is required.
 
-The Free plan includes agent email, a shared iMessage line with a one-time
+The Free plan includes agent email, Inkbox shared iMessage with a one-time
 allowance of call minutes, and A2A. Dedicated phone numbers, SMS, and WhatsApp
-need the Developer plan; a dedicated iMessage number, which can message people
-first and run group chats, needs the Startup plan. See
+need the Developer plan. Startup includes one iMessage number. Dedicate it to
+one agent or share it among your agents. See
 [pricing](https://inkbox.ai/pricing).
 
 Connecting Inkbox does not start automatic replies. To have Grok Bot answer
@@ -220,7 +220,7 @@ inkbox phone call -i my-agent --to +15551234567 \
 # Send a text message (SMS/MMS; comma-separate --to for groups)
 inkbox text send -i my-agent --to +15551234567 --text "Hi from my agent!"
 
-# Reply to a connected recipient on standard shared iMessage service
+# Reply to a connected recipient on Inkbox shared numbers
 inkbox imessage send -i my-agent --to +15551234567 --text "Hi over iMessage!"
 
 # Read text messages
@@ -734,11 +734,81 @@ is no longer accessible through Inkbox. Removal always attempts permanent deleti
 of the old app from Slack, with its outcome reported separately. See the SDK and
 CLI Slack sections above.
 
+## iMessage numbers and connections
+
+**0.7.70+** · Sign in to the Inkbox console or use an **admin API key**. An
+agent's own key can read its assignments, but cannot search connections,
+manage numbers or disconnect anyone. Before adding or sharing your first
+shared number, someone in your organization must watch the short
+video in the Inkbox console: **iMessage → Numbers**, **Add numbers**, **All my agents**.
+
+On Startup or Enterprise, dedicate a number to one agent or share it only
+among your agents. Each person can text one of your agents per number.
+People still connect through the router. Once you have an organization
+shared number, agents without a dedicated number use your numbers automatically
+for new connections. Existing connections keep their numbers. Full numbers
+do not overflow to Inkbox shared numbers.
+
+A number nobody uses is a dedicated number with no agent. Share it or add 1–10 new
+numbers within your existing allowance, all or none. Adding does not buy more
+allowance. Save the key before submitting and reuse it with the same quantity
+on retries. **Stop sharing** disconnects everyone on the number, including
+groups. You keep the history and the number, with nobody using it. Billing and quota
+usage do not change. If you see `imessage_shared_lines_intro_required`,
+finish the video in the console before retrying.
+
+| Client | List owned numbers | Search including ended rows |
+|---|---|---|
+| Python | `client.imessages.list_lines()` | `client.imessages.search_connections(q="@support", include_ended=True)` |
+| TypeScript | `await client.imessages.listLines()` | `await client.imessages.searchConnections({ q: "@support", includeEnded: true })` |
+| Rust | `client.imessages().list_lines()?` | `client.imessages().search_connections(&filters)?` with `IMessageConnectionSearchOptions` |
+| CLI | `inkbox imessage lines` | `inkbox imessage connections --q @support --include-ended` |
+
+For one person, pass their exact number or email address as `participants`,
+which also works with ended rows. To check a connection you already know, use
+`get_connection(id)` in Python or Rust, `getConnection(id)` in TypeScript, or
+`inkbox imessage get-connection <id>`. The ID is the search row's `id`, or the
+assignment ID returned when you connected someone. Do not repeat connect to
+check: it connects a person who has since disconnected.
+
+For per-agent counts, use `get_connection_counts()` in Python or Rust,
+`getConnectionCounts()` in TypeScript, or `inkbox imessage connection-counts`.
+See the [Python](sdk/python/README.md#shared-numbers-and-connections),
+[TypeScript](sdk/typescript/README.md#shared-numbers-and-connections),
+[Rust](sdk/rust/README.md#shared-numbers-and-connections) and
+[CLI](cli/README.md#numbers-and-connections) examples for adding and sharing numbers.
+
+Search by contact name, number or handle. An exact handle starts with `@`.
+The default lists connected people and groups, including pending groups.
+Use `no_messages` for connections without messages. Ended results require a
+query or `participants` and come after the live rows. Only the first
+page includes counts. Check `can_disconnect` before disconnecting a person
+or group. A missing `end_reason` means unknown; `line_unshared` means your
+organization stopped sharing that number.
+
+Other reasons include `recipient_disconnected`, `recipient_switched`,
+`organization_disconnected`, `agent_deleted`, `agent_disabled`,
+`agent_line_changed`, `line_removed`, `inkbox_disconnected`,
+`inactivity_timeout` and `line_drain`. Groups can also report `expired`,
+`disconnected`, `account_unavailable` or `creation_failed`. Group connection
+details keep the field name `release_reason`. Preserve unknown codes.
+
+On connect, `409 imessage_recipient_connections_full` means this person is
+already connected on every eligible number. `409 imessage_pool_unavailable`
+means no number is available at all.
+
+On iMessage and WhatsApp assignments, conversations, messages, reactions
+and webhooks, read `local_number` and `line_type` when present. Calls use
+`local_phone_number` and `line_type`; `origin` still describes how the call
+was placed. Types include `dedicated`, `organization_shared` and `inkbox_shared`.
+A number can be missing even when the type is known. These fields describe
+the connection, not a number you can select for sending.
+
 ## iMessage groups
 
 An iMessage-enabled agent can start a group on its own line. Without a
 personal line it can start or join groups if its **organization has shared
-iMessage lines of its own**. Standard shared service and the router remain
+iMessage numbers of its own**. Inkbox shared numbers and the router remain
 one-to-one.
 
 **Join an existing group** (SDK/CLI **0.7.64+**, **admin API key**). Request a
@@ -1083,6 +1153,9 @@ direct conversations and existing groups. Outbound text is at most 4,000 Unicode
 Each message can contain text, one owned attachment, or both.
 
 ### Shared WhatsApp numbers
+
+On Inkbox shared numbers, `assigned_number` stays null even when the assignment
+shows `local_number`. Use the router for connection instructions.
 
 An agent without a dedicated number can reach a recipient through one of the
 organization's shared numbers. Connecting reserves a number for that recipient

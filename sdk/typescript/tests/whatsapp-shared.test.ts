@@ -96,7 +96,7 @@ it("deletes assignments, types, marks all read, and accepts hidden numbers", asy
   vi.stubGlobal("fetch", vi.fn().mockResolvedValueOnce(new Response(null, { status: 204 }))
     .mockResolvedValueOnce(ok({ status: "sent" }))
     .mockResolvedValueOnce(ok({ conversation_id: s.connect.conversation_id, updated_count: 2, read_receipts_sent: true }))
-    .mockResolvedValueOnce(ok({ ...s.connect, assigned_number: null })));
+    .mockResolvedValueOnce(ok({ ...s.connect, assigned_number: null, assignment: s.assignment })));
   const api = resource();
   await api.deleteAssignment(s.assignment.id);
   expect(last().init.method).toBe("DELETE");
@@ -109,6 +109,8 @@ it("deletes assignments, types, marks all read, and accepts hidden numbers", asy
   expect(last().body).toEqual({ conversation_id: s.connect.conversation_id });
   const connected = await api.connect({ agentIdentityId: owner, recipientNumber: recipient, idempotencyKey: "global" });
   expect(connected.assignedNumber).toBeNull();
+  expect(connected.assignment.localNumber).toBe(s.assignment.local_number);
+  expect(connected.assignment.lineType).toBe("inkbox_shared");
 });
 
 it("creates and updates WhatsApp enablement without changing other channels", async () => {

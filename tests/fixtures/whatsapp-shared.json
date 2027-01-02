@@ -5,6 +5,8 @@
     "already_connected": false,
     "awaiting_inbound": true,
     "assignment": {
+      "local_number": "+15555550190",
+      "line_type": "organization_shared",
       "id": "70000000-0000-4000-8000-000000000007",
       "agent_identity_id": "10000000-0000-4000-8000-000000000001",
       "created_at": "2026-10-01T12:00:00Z",
@@ -32,6 +34,8 @@
   },
   "assignment": {
     "id": "70000000-0000-4000-8000-000000000007",
+    "local_number": "+15555550180",
+    "line_type": "inkbox_shared",
     "agent_identity_id": "10000000-0000-4000-8000-000000000001",
     "created_at": "2026-10-01T12:00:00Z",
     "remote_number": "+15555550101",

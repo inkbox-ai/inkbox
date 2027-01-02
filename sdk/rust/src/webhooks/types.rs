@@ -737,6 +737,10 @@ pub struct IMessageMessageReactionWire {
 /// be non-phone, receive-only sender addresses.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IMessageWebhookMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     /// Receipt-time admission; omitted when unknown or inapplicable.
     #[serde(
         default,
@@ -779,6 +783,10 @@ pub struct IMessageWebhookMessage {
 /// `None` for named reactions.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct IMessageWebhookReaction {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub local_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub id: String,
     pub conversation_id: String,
     pub assignment_id: Option<String>,
@@ -862,7 +870,9 @@ pub struct ThreadedIMessageWebhookPayload {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PhoneIncomingCallWebhookPayload {
     pub id: String,
-    pub local_phone_number: String,
+    pub local_phone_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub remote_phone_number: String,
     pub direction: CallDirectionWire,
     pub status: CallStatusWire,
@@ -895,9 +905,7 @@ pub enum CallLifecycleWebhookEventType {
 /// Stored phone call embedded in a call-lifecycle webhook payload.
 ///
 /// Mirrors `PhoneCallResponse` minus `is_blocked` (blocked calls never reach
-/// the webhook). `local_phone_number` is `None` and `origin` is
-/// `SharedImessageNumber` on shared-line calls (the pool line is never
-/// surfaced). `duration_seconds` is the connected length in whole seconds,
+/// the webhook). `duration_seconds` is the connected length in whole seconds,
 /// or `None` when the call never connected. `mode` says who drove the call
 /// (`"client_websocket"` / `"hosted_agent"`) and `reason` carries the
 /// outbound Voice AI task brief (`None` inbound and on client-driven calls);
@@ -907,6 +915,8 @@ pub struct WebhookPhoneCall {
     pub id: String,
     pub origin: CallOriginWire,
     pub local_phone_number: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub remote_phone_number: String,
     pub direction: CallDirectionWire,
     pub status: CallStatusWire,
@@ -1324,6 +1334,8 @@ pub struct WhatsAppWebhookRecipient {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct WhatsAppWebhookMessage {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub line_type: Option<String>,
     pub id: String,
     pub agent_identity_id: String,
     pub conversation_id: String,

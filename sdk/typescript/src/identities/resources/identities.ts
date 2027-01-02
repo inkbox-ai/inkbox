@@ -244,7 +244,7 @@ export class IdentitiesResource {
    * @param options.contactSharingEnabled - Toggle automatic name and optional
    *   photo sharing for an attached dedicated iMessage line.
    * @param options.imessageNumberId - Attach an owned dedicated line, or
-   *   pass `null` to return to shared service.
+   *   pass `null` to leave the number unused and use shared numbers (Inkbox shared numbers if none).
    * @param options.claimIMessageNumber - Claim and attach a new dedicated line.
    * @param options.idempotencyKey - Stable caller-generated key required for
    *   `claimIMessageNumber`. Reuse it after an ambiguous failure.

@@ -1601,7 +1601,7 @@ class AgentIdentity:
     ) -> IMessage:
         """Send an outbound iMessage as this identity.
 
-        Standard shared service requires a recipient to connect first.
+        On Inkbox shared numbers, a recipient must connect first.
         An agent can start a group on its dedicated line or, without one,
         on a shared line belonging to its organization. A dedicated line
         can also start one-to-one conversations, subject to policy checks.
@@ -2462,7 +2462,8 @@ class AgentIdentity:
             contact_sharing_enabled: Toggle automatic name and optional photo
                 sharing for an attached dedicated iMessage line.
             imessage_number_id: Attach an already-owned dedicated line by
-                UUID, pass ``None`` to move back to the shared service, or
+                UUID, pass ``None`` to leave the number unused and use
+                shared numbers (Inkbox shared numbers if none), or
                 omit to keep the current attachment.
             claim_imessage_number: Claim and attach a new dedicated iMessage
                 line. Cannot be combined with

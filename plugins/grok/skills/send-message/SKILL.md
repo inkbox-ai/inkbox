@@ -17,8 +17,9 @@ Messages go out from the connected Inkbox identity, not from the user's personal
 
 What each channel needs:
 
-- **iMessage on the shared line:** the person must have connected to this agent first. If they have not, use `inkbox_imessage_onboarding_get` and share the steps.
-- **iMessage on a dedicated line (Startup plan):** can message people first, and can start or reply in group chats of up to 20 people.
+- **iMessage on shared numbers or Inkbox shared numbers (one-to-one):** the person must have connected to this agent first. If they have not, use `inkbox_imessage_onboarding_get` and share the steps.
+- **iMessage groups:** use a dedicated or shared number. Inkbox shared numbers are one-to-one only.
+- **iMessage on a dedicated number (Startup or Enterprise):** can message people first, and can start or reply in group chats of up to 20 people.
 - **SMS:** a dedicated phone number (Developer plan) and the recipient's opt-in.
 - **WhatsApp (Developer plan and up):** on a shared line, the person must connect to this agent first by sending the connect command. If they have not, follow the WhatsApp step in the `set-up-inkbox` skill. The agent can reply in an existing group after another member has posted, but cannot create a WhatsApp group.
 - **Slack:** a workspace connected to this identity.
@@ -47,7 +48,7 @@ Common blocks:
 | The tool reports | What it means | What to do |
 |---|---|---|
 | Unanswered-message limit reached | The person has not replied to the agent's last messages | Wait for their reply. Do not resend. |
-| iMessage connection expired | The person's connection to the shared line ended | Ask them to connect again with `inkbox_imessage_onboarding_get` |
+| iMessage connection expired | The person's Inkbox shared connection expired after inactivity | Ask them to connect again with `inkbox_imessage_onboarding_get` |
 | No assignment or awaiting inbound | The person has not connected or written first | Share the connection steps; wait for their first message |
 | Recipient not opted in | No SMS consent | Share the opt-in link from `inkbox_sms_onboarding_get` |
 | Blocked by spam filter | The carrier rejected the SMS text | Tell the user; suggest plainer wording without links or promotions |

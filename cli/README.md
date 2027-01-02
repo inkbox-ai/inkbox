@@ -585,6 +585,7 @@ Shared origination uses the identity's active iMessage-line assignment and
 does not require a dedicated phone number. The recipient must already have a
 shared iMessage connection to the identity; otherwise the call fails with
 `409 no_shared_connection`.
+Read `localPhoneNumber` and `lineType` on the call; `from` and `to` remain available on placement.
 
 #### Call connection history
 
@@ -649,8 +650,74 @@ inkbox text mark-conversation-read <conversation-key> -i <handle>  # Mark conver
 
 ### imessage
 
-On standard shared iMessage service, recipients connect first. An agent
+On Inkbox shared numbers, recipients connect first. An agent
 with a dedicated line can also initiate one-to-one conversations.
+
+#### Numbers and connections
+
+**0.7.70+** · Sign in to the Inkbox console or use an **admin API key**. An
+agent's own key can read its assignments, but cannot search connections,
+manage numbers or disconnect anyone. Before adding or sharing your first
+shared number, someone in your organization must watch the short
+video in the Inkbox console: **iMessage → Numbers**, **Add numbers**, **All my agents**.
+
+On Startup or Enterprise, dedicate a number to one agent or share it only
+among your agents. Each person can text one of your agents per number.
+People still connect through the router. Once you have an organization
+shared number, agents without a dedicated number use your numbers automatically
+for new connections. Existing connections keep their numbers. Full numbers
+do not overflow to Inkbox shared numbers.
+
+A number nobody uses is a dedicated number with no agent. Share it or add 1–10 new
+numbers within your existing allowance, all or none. Adding does not buy more
+allowance. Save the key before submitting and reuse it with the same quantity
+on retries. **Stop sharing** disconnects everyone on the number, including
+groups. You keep the history and the number, with nobody using it. Billing and quota
+usage do not change. If you see `imessage_shared_lines_intro_required`,
+finish the video in the console before retrying.
+
+```bash
+inkbox imessage lines
+inkbox imessage connection-counts
+inkbox imessage connections --q "@support" --include-ended --limit 25 --json
+inkbox imessage connections --participants +15551234567 --include-ended
+# One connection, by a search row's id or the assignment ID that connect returned:
+# inkbox imessage get-connection "$connection_id"
+# For another page, set cursor to nextCursor from the previous response.
+# inkbox imessage connections --q "@support" --include-ended --limit 25 --cursor "$cursor" --json
+
+# Separate actions, not a sequence. Use line IDs from "inkbox imessage lines".
+key="$(uuidgen)"  # Generate once for this request.
+# inkbox imessage add-lines --quantity 1 --idempotency-key "$key"
+# inkbox imessage share-line "$spare_id"
+# inkbox imessage stop-sharing-line "$shared_id"
+```
+
+Filter with `--identity <handle>`, `--line-id`, `--line-type`, `--kind person|group`,
+`--status connected|no_messages` and `--sort newest|oldest`. Use the
+returned `nextCursor` with the same filters for the next page.
+
+Search by contact name, number or handle. An exact handle starts with `@`.
+The default lists connected people and groups, including pending groups.
+Use `no_messages` for connections without messages. Ended results require
+`--q` or `--participants` and come after the live rows. Only the first
+page includes counts. Check `canDisconnect` before disconnecting a person
+or group. A missing `endReason` means unknown; `line_unshared` means your
+organization stopped sharing that number.
+
+On connect, `409 imessage_recipient_connections_full` means this person is
+already connected on every eligible number. `409 imessage_pool_unavailable`
+means no number is available at all.
+
+On iMessage and WhatsApp assignments, conversations, messages and reactions,
+read `localNumber` and `lineType` when present. Calls use
+`localPhoneNumber` and `lineType`; `origin` still describes how the call
+was placed. Types include `dedicated`, `organization_shared` and `inkbox_shared`.
+A number can be missing even when the type is known. These fields describe
+the connection, not a number you can select for sending.
+Webhook payloads use `local_number`, `local_phone_number` and `line_type`.
+
+#### Messages and assignments
 
 Dedicated lines can also receive one-to-one messages from non-phone sender
 addresses, such as `sender@example.com`. Read responses and `imessage.received`
@@ -741,7 +808,7 @@ Deleting cancels or disconnects without removing the number from the chat.
 **Start a group** with an agent or admin key. Send to 2–20 distinct E.164
 numbers separated by commas. An exact match reuses the group. New groups use
 the agent's personal line or, without one, a shared line belonging to the
-organization. Standard shared lines remain one-to-one. A new shared-line
+organization. Inkbox shared numbers remain one-to-one. A new shared-number
 group appears with `origin: "direct"`, no code and no expiry. For either
 flow, reply with `--conversation-id`, not the connection ID. Include
 `--include-groups` when listing conversations.
@@ -1787,6 +1854,9 @@ opt-in contact correspondence. Native quoted replies and versioned whole-message
 reactions are supported. Typing and read receipts are supported for eligible direct and group conversations; WhatsApp calls are not.
 
 ### Shared WhatsApp numbers
+
+On Inkbox shared numbers, `assignedNumber` stays null even when the assignment
+shows `localNumber`. Use the router for connection instructions.
 
 An agent without a dedicated number can reach a recipient through one of the
 organization's shared numbers. Connecting reserves a number for that recipient

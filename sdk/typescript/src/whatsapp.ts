@@ -18,19 +18,26 @@ export type WhatsAppDeliveryState = "pending" | "delivered" | "unknown";
 export type WhatsAppReactionType = "love" | "like" | "dislike" | "laugh" | "emphasize" | "question" | "eyes";
 export type WhatsAppReactionStatus = "queued" | "sending" | "applied" | "removed" | "failed" | "uncertain" | "superseded";
 export interface WhatsAppReaction {
+  localNumber?: string | null;
+  lineType?: string | null;
   id: string; targetMessageId: string; conversationId: string; agentIdentityId: string;
   direction: WhatsAppDirection; remoteNumber: string | null;
   reaction: WhatsAppReactionType | "custom"; customEmoji: string | null; emoji: string;
   status: WhatsAppReactionStatus; revision: number; createdAt: Date; updatedAt: Date; removedAt: Date | null;
 }
 export interface RawWhatsAppReaction {
+  local_number?: string | null;
+  line_type?: string | null;
   id: string; target_message_id: string; conversation_id: string; agent_identity_id: string;
   direction: WhatsAppDirection; remote_number: string | null;
   reaction: WhatsAppReactionType | "custom"; custom_emoji: string | null; emoji: string;
   status: WhatsAppReactionStatus; revision: number; created_at: string; updated_at: string; removed_at: string | null;
 }
 export function parseWhatsAppReaction(r: RawWhatsAppReaction): WhatsAppReaction {
-  return { id: r.id, targetMessageId: r.target_message_id, conversationId: r.conversation_id,
+  return {
+    localNumber: r.local_number ?? null,
+    lineType: r.line_type ?? null,
+    id: r.id, targetMessageId: r.target_message_id, conversationId: r.conversation_id,
     agentIdentityId: r.agent_identity_id, direction: r.direction, remoteNumber: r.remote_number,
     reaction: r.reaction, customEmoji: r.custom_emoji, emoji: r.emoji, status: r.status, revision: r.revision,
     createdAt: new Date(r.created_at), updatedAt: new Date(r.updated_at), removedAt: r.removed_at ? new Date(r.removed_at) : null };
@@ -52,17 +59,24 @@ function reactionBody(o: WhatsAppReactionOptions): Record<string, string> {
   if (o.customEmoji != null && (!o.customEmoji || Array.from(o.customEmoji).length > 32 || /[\s\p{Cc}\p{Cs}]/u.test(o.customEmoji))) throw new Error("customEmoji must contain 1–32 non-whitespace characters");
   return { message_id: o.messageId, ...(o.reaction != null ? { reaction: o.reaction } : { custom_emoji: o.customEmoji! }) };
 }
-/** A shared-number assignment. The shared number itself is not exposed. */
+/** A shared-number assignment. */
 export interface WhatsAppAssignment {
+  localNumber?: string | null;
+  lineType?: string | null;
   id: string; agentIdentityId: string; remoteNumber: string; organizationId: string;
   status: "active" | "released" | (string & {}); releasedAt: Date | null; createdAt: Date; updatedAt: Date;
 }
 export interface RawWhatsAppAssignment {
+  local_number?: string | null;
+  line_type?: string | null;
   id: string; agent_identity_id: string; remote_number: string; organization_id: string;
   status: string; released_at: string | null; created_at: string; updated_at: string;
 }
 export function parseWhatsAppAssignment(r: RawWhatsAppAssignment): WhatsAppAssignment {
-  return { id: r.id, agentIdentityId: r.agent_identity_id, remoteNumber: r.remote_number,
+  return {
+    localNumber: r.local_number ?? null,
+    lineType: r.line_type ?? null,
+    id: r.id, agentIdentityId: r.agent_identity_id, remoteNumber: r.remote_number,
     organizationId: r.organization_id, status: r.status,
     releasedAt: r.released_at ? new Date(r.released_at) : null,
     createdAt: new Date(r.created_at), updatedAt: new Date(r.updated_at) };
@@ -209,6 +223,7 @@ export interface WhatsAppMessage {
   conversationId: string;
   direction: WhatsAppDirection;
   localNumber: string | null;
+  lineType?: string | null;
   remoteNumber: string | null;
   senderNumber: string | null;
   participants: string[];
@@ -246,7 +261,8 @@ export interface RawWhatsAppMessage {
   agent_identity_id: string;
   conversation_id: string;
   direction: WhatsAppDirection;
-  local_number: string | null;
+  local_number?: string | null;
+  line_type?: string | null;
   remote_number: string | null;
   sender_number: string | null;
   participants: string[];
@@ -291,7 +307,8 @@ export function parseWhatsAppMessage(r: RawWhatsAppMessage): WhatsAppMessage {
     conversationId: r.conversation_id,
     logicalConversationId: r.logical_conversation_id ?? null,
     direction: r.direction,
-    localNumber: r.local_number,
+    localNumber: r.local_number ?? null,
+    lineType: r.line_type ?? null,
     remoteNumber: r.remote_number,
     senderNumber: r.sender_number,
     participants: r.participants,
@@ -326,6 +343,7 @@ export interface WhatsAppConversation {
   id: string;
   agentIdentityId: string;
   localNumber: string | null;
+  lineType?: string | null;
   remoteNumber: string | null;
   participants: string[];
   createdAt: Date;
@@ -338,7 +356,8 @@ export interface RawWhatsAppConversation {
   active_conversation_id?: string | null;
   id: string;
   agent_identity_id: string;
-  local_number: string | null;
+  local_number?: string | null;
+  line_type?: string | null;
   remote_number: string | null;
   participants: string[];
   created_at: string;
@@ -357,7 +376,8 @@ export function parseWhatsAppConversation(
     activeConversationId: r.active_conversation_id ?? null,
     id: r.id,
     agentIdentityId: r.agent_identity_id,
-    localNumber: r.local_number,
+    localNumber: r.local_number ?? null,
+    lineType: r.line_type ?? null,
     remoteNumber: r.remote_number,
     participants: r.participants,
     createdAt: new Date(r.created_at),

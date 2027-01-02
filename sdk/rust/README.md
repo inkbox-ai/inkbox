@@ -12,14 +12,14 @@ match the other SDKs exactly — they all speak to the same server.
 
 ```toml
 [dependencies]
-inkbox = "0.7.67"
+inkbox = "0.7.71"
 ```
 
 The tunnels data-plane runtime is behind an optional feature:
 
 ```toml
 [dependencies]
-inkbox = { version = "0.7.67", features = ["tunnels-runtime"] }
+inkbox = { version = "0.7.71", features = ["tunnels-runtime"] }
 ```
 
 ### Tunnel proxies
@@ -685,6 +685,93 @@ match inkbox.get_identity("unknown") {
 }
 ```
 
+### Shared numbers and connections
+
+**0.7.70+** · Sign in to the Inkbox console or use an **admin API key**. An
+agent's own key can read its assignments, but cannot search connections,
+manage numbers or disconnect anyone. Before adding or sharing your first
+shared number, someone in your organization must watch the short
+video in the Inkbox console: **iMessage → Numbers**, **Add numbers**, **All my agents**.
+
+On Startup or Enterprise, dedicate a number to one agent or share it only
+among your agents. Each person can text one of your agents per number.
+People still connect through the router. Once you have an organization
+shared number, agents without a dedicated number use your numbers automatically
+for new connections. Existing connections keep their numbers. Full numbers
+do not overflow to Inkbox shared numbers.
+
+A number nobody uses is a dedicated number with no agent. Share it or add 1–10 new
+numbers within your existing allowance, all or none. Adding does not buy more
+allowance. Save the key before submitting and reuse it with the same quantity
+on retries. **Stop sharing** disconnects everyone on the number, including
+groups. You keep the history and the number, with nobody using it. Billing and quota
+usage do not change. If you see `imessage_shared_lines_intro_required`,
+finish the video in the console before retrying.
+
+The existing `list_numbers` method lists dedicated numbers only.
+
+```rust
+use inkbox::imessage::IMessageConnectionSearchOptions;
+
+let api = inkbox.imessages();
+let inventory = api.list_lines()?;
+for line in inventory.lines {
+    println!("{} {:?} {:?} {:?}", line.id, line.number, line.line_type, line.status);
+}
+println!("{:?}", api.get_connection_counts()?.agents);
+
+let mut filters = IMessageConnectionSearchOptions {
+    q: Some("@support".into()),
+    include_ended: Some(true),
+    ..Default::default()
+};
+let page = api.search_connections(&filters)?;
+for row in page.items {
+    println!("{:?} {:?} {:?} {:?}", row.participants, row.local_number, row.line_type, row.end_reason);
+}
+if page.next_cursor.is_some() {
+    filters.cursor = page.next_cursor;
+    let next = api.search_connections(&filters)?;
+    println!("{:?}", next.items);
+}
+
+// Everything for one exact number, then one connection by ID.
+let person = api.search_connections(&IMessageConnectionSearchOptions {
+    participants: Some(vec!["+15551234567".into()]),
+    include_ended: Some(true),
+    ..Default::default()
+})?;
+for found in person.items {
+    let row = api.get_connection(&found.id)?;
+    println!("{:?} {:?} {:?}", row.status, row.local_number, row.end_reason);
+}
+
+// Separate actions, not a sequence. Use IDs from list_lines().
+// let key = uuid::Uuid::new_v4().to_string(); // Generate once for this request.
+// let added = api.add_lines(1, &key)?;
+// let shared = api.share_line(&spare_id)?;
+// let spare = api.stop_sharing_line(&shared_id)?;
+```
+
+Search by contact name, number or handle. An exact handle starts with `@`.
+The default lists connected people and groups, including pending groups.
+Use `no_messages` for connections without messages. Ended results require
+`q` or `participants` and come after the live rows. Only the first
+page includes counts. Check `can_disconnect` before disconnecting a person
+or group. A missing `end_reason` means unknown; `line_unshared` means your
+organization stopped sharing that number.
+
+On connect, `409 imessage_recipient_connections_full` means this person is
+already connected on every eligible number. `409 imessage_pool_unavailable`
+means no number is available at all.
+
+On iMessage and WhatsApp assignments, conversations, messages, reactions
+and webhooks, read `local_number` and `line_type` when present. Calls use
+`local_phone_number` and `line_type`; `origin` still describes how the call
+was placed. Types include `dedicated`, `organization_shared` and `inkbox_shared`.
+A number can be missing even when the type is known. These fields describe
+the connection, not a number you can select for sending.
+
 ### Personal iMessage lines
 
 List or claim personal iMessage lines through the iMessage resource:
@@ -729,7 +816,7 @@ assert_eq!(number.r#type, "dedicated_outbound");
 ```
 
 For an existing identity, `update_with_imessage_number` can attach an already
-owned number by id, move back to shared iMessage service with an explicit null,
+owned number by id, leave it unused and resume automatic routing with an explicit null,
 or claim and attach a new line. Claims require a stable 1–255 character
 idempotency key; reuse the same key after an ambiguous result. The response
 `type` remains `"dedicated_outbound"` for compatibility and is not a capability
@@ -741,7 +828,7 @@ To start or reuse a group, pass 2–20 distinct E.164 numbers to
 `send_imessage_group`. An exact participant match reuses the group. If
 several match, choose the conversation ID explicitly. New groups use the
 agent's personal line or, without one, a shared line belonging to its
-organization. Standard shared lines remain one-to-one. An agent key can
+organization. Inkbox shared numbers remain one-to-one. An agent key can
 send the first message and reply with `send_imessage`:
 
 ```rust
@@ -1740,7 +1827,8 @@ let identity = client.get_identity("my-agent")?;
 let result = client
     .whatsapp()
     .connect(&identity.id(), "+15555550101", &uuid::Uuid::new_v4().to_string())?;
-println!("{:?}", result.assigned_number); // None for global shared assignments
+println!("{:?}", result.assigned_number); // None for Inkbox shared assignments
+println!("{:?} {:?}", result.assignment.local_number, result.assignment.line_type);
 let connections = client.whatsapp().list_assignments(Some(&identity.id()))?;
 client
     .whatsapp()

@@ -224,7 +224,7 @@ test("CLI uses real SDK ownership, current delivery state, fresh media, and loca
   const plain = await exec(process.execPath, [cli, "--api-key", "test-only", "--base-url",
     `http://127.0.0.1:${server.address().port}`, "whatsapp", "conversation", f.conversation.id,
     "--identity", "agent"], { env: { ...process.env, NODE_USE_ENV_PROXY: "0" }, timeout: 10000 });
-  assert.match(plain.stdout.split("\n")[0], /^id\s+conversationId\s+direction\s+groupName\s+remoteNumber\s+senderNumber\s+content\s+status\s+deliveryState$/);
+  assert.match(plain.stdout.split("\n")[0], /^id\s+conversationId\s+direction\s+groupName\s+remoteNumber\s+localNumber\s+lineType\s+senderNumber\s+content\s+status\s+deliveryState$/);
   const beforeEmptyQuote = calls.length;
   for (const selector of [["--conversation-id", f.conversation.id], ["--to", "+15555550101"]]) {
     await assert.rejects(() => run("send", ...selector, "--reply-to-message-id", "", "--text", "Do not silently send plain"));
@@ -348,7 +348,10 @@ test("shared-number connect, connections, disconnect, router, and media recipien
   assert.equal(connected.awaitingInbound, true);
   assert.deepEqual(calls.at(-1).body, body);
   assert.equal(calls.at(-1).key, "c-1");
-  assert.equal((await run("assignments", "--identity", "agent"))[0].remoteNumber, shared.recipient_number);
+  const [assignment] = await run("assignments", "--identity", "agent");
+  assert.equal(assignment.remoteNumber, shared.recipient_number);
+  assert.equal(assignment.localNumber, shared.assignment.local_number);
+  assert.equal(assignment.lineType, "inkbox_shared");
   assert.equal(calls.at(-1).query.agent_identity_id, shared.identity_id);
   const released = await run("disconnect", "--identity", "agent", "--recipient", shared.recipient_number, "--idempotency-key", "d-1");
   assert.deepEqual(released, { assignmentId: shared.disconnect.assignment_id, disconnected: true });

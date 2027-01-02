@@ -464,7 +464,38 @@ inkbox text mark-conversation-read <conversation-key> -i <handle>
 
 ## iMessage
 
-Use `-i <handle>` to send and read messages. On standard shared service,
+**Numbers and connection search (0.7.70+).** Use the Inkbox console login or an
+admin API key. An agent's own key cannot search, share or disconnect. Before
+the first shared number, someone must watch the short video in
+the Inkbox console: **iMessage → Numbers**, **Add numbers**, **All my agents**. People still use the router.
+Without a dedicated number, new connections use shared numbers if
+present, never Inkbox shared numbers as overflow. Each person can text one of your
+agents per number.
+
+```bash
+inkbox imessage lines
+inkbox imessage connection-counts
+inkbox imessage connections --q "@support" --include-ended --json
+# Only for a requested change:
+# inkbox imessage add-lines --quantity 1 --idempotency-key "$key"
+# inkbox imessage share-line "$spare_id"
+# inkbox imessage stop-sharing-line "$line_id"
+```
+
+Pass `nextCursor` as `--cursor` with unchanged filters. Check `canDisconnect`
+and `endReason`. For one person, use `--participants +15551234567` instead of
+`--q`. Check a known connection with `inkbox imessage get-connection <id>`;
+never repeat connect to check, since that reconnects someone who left. Filter by `--identity`, `--kind`, `--status`, `--line-id` or
+`--line-type`.
+
+Share an unused number or add 1–10 new numbers within quota. Generate one key per add
+and keep it and the quantity unchanged on retries. Stopping sharing ends
+all connections on the number, including groups. History and billing stay
+unchanged and the number becomes unused. On connect, distinguish a person
+already connected on every number (`imessage_recipient_connections_full`)
+from no number being available (`imessage_pool_unavailable`).
+
+Use `-i <handle>` to send and read messages. On Inkbox shared numbers,
 the recipient connects first. A personal line can start a one-to-one
 conversation. The identity must be opted in
 (`inkbox identity update <handle> --imessage-enabled true`).
@@ -501,7 +532,7 @@ Deleting cancels or disconnects without removing the number from the chat.
 **Start a group** with an agent or admin key. Send to 2–20 distinct E.164
 numbers separated by commas. An exact match reuses the group. New groups use
 the agent's personal line or, without one, a shared line belonging to the
-organization. Standard shared lines remain one-to-one. A new shared-line
+organization. Inkbox shared numbers remain one-to-one. A new shared-number
 group appears with `origin: "direct"`, no code and no expiry. For either
 flow, reply with `--conversation-id`, not the connection ID. Include
 `--include-groups` when listing conversations.
@@ -1191,7 +1222,7 @@ The body can be any of:
   `imessage.reaction_received`, `imessage.sent`, `imessage.delivered`,
   `imessage.delivery_failed`. Subscribe via `inkbox webhook
   subscription create --agent-identity-id ...` — owned by the agent
-  identity, since shared iMessage pool numbers are not org resources.
+  identity, not the number.
 - **WhatsApp** (envelope): `whatsapp.received`,
   `whatsapp.sent`, `whatsapp.delivered`, `whatsapp.delivery_failed`,
   `whatsapp.delivery_unconfirmed`, `whatsapp.reaction_received`. Subscribe via
@@ -1514,6 +1545,12 @@ Add `--no-plain-reply-fallback` to `imessage send` to require a native reply
 instead.
 
 ## WhatsApp dedicated and shared numbers
+
+In 0.7.70+, iMessage and WhatsApp records can show `localNumber` and
+`lineType`. These are not send selectors. An assignment on an Inkbox shared number
+can show a number even when `assignedNumber` is null. Calls use
+`localPhoneNumber` with `lineType`; keep using `origin` for call routing.
+Webhook fields use snake_case and may be missing on older deliveries.
 
 WhatsApp requires a paid plan. For `402 whatsapp_plan_limit`, check the plan and how many agents already have WhatsApp enabled.
 
