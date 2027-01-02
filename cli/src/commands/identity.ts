@@ -170,7 +170,7 @@ function registerIdentityPhoneRuleCommands(parent: Command): void {
     .command("list <handle>")
     .description("List an identity's shared phone and iMessage contact rules")
     .option("--action <action>", "Filter by action: allow or block")
-    .option("--match-type <type>", "Filter by match_type: exact_number")
+    .option("--match-type <type>", "Filter by match_type: exact_number or whatsapp_username")
     .option("--limit <n>", "Max rows", (v) => parseInt(v, 10))
     .option("--offset <n>", "Offset", (v) => parseInt(v, 10))
     .action(
@@ -197,7 +197,7 @@ function registerIdentityPhoneRuleCommands(parent: Command): void {
     .description("List phone contact rules across the org (admin-only)")
     .option("--agent-identity-id <id>", "Narrow to a single agent identity id")
     .option("--action <action>", "Filter by action: allow or block")
-    .option("--match-type <type>", "Filter by match_type: exact_number")
+    .option("--match-type <type>", "Filter by match_type: exact_number or whatsapp_username")
     .option("--limit <n>", "Max rows", (v) => parseInt(v, 10))
     .option("--offset <n>", "Offset", (v) => parseInt(v, 10))
     .action(
@@ -241,8 +241,8 @@ function registerIdentityPhoneRuleCommands(parent: Command): void {
     .command("create <handle>")
     .description("Create a shared phone and iMessage contact rule (admin API key required)")
     .requiredOption("--action <action>", "allow or block")
-    .requiredOption("--match-target <value>", "E.164 phone number to match")
-    .option("--match-type <type>", "Match type (default exact_number)", "exact_number")
+    .requiredOption("--match-target <value>", "E.164 phone number, or a WhatsApp username with --match-type whatsapp_username")
+    .option("--match-type <type>", "exact_number (default) or whatsapp_username (WhatsApp only)", "exact_number")
     .action(
       withErrorHandler(async function (
         this: Command,

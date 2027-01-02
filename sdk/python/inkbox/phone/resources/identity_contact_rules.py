@@ -90,6 +90,10 @@ class PhoneIdentityContactRulesResource:
 
         Requires admin credentials, not a provisioned number. Duplicate coverage
         raises :class:`DuplicateContactRuleError`.
+
+        ``match_target`` is an E.164 phone number, or a WhatsApp username when
+        ``match_type`` is ``whatsapp_username``. Username rules apply to
+        WhatsApp only.
         """
         body: dict[str, Any] = {
             **_direction_fields(direction),
@@ -135,7 +139,7 @@ class PhoneIdentityContactRulesResource:
         Args:
             agent_identity_id: Narrow to a single agent identity by id.
             action: Filter by ``allow`` or ``block``.
-            match_type: Filter by ``exact_number``.
+            match_type: Filter by ``exact_number`` or ``whatsapp_username``.
         """
         params: dict[str, Any] = _direction_fields(direction)
         if agent_identity_id is not None:

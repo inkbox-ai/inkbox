@@ -22,9 +22,14 @@ export enum PhoneRuleAction {
   BLOCK = "block",
 }
 
-/** What a phone contact rule matches on. */
+/**
+ * What a phone contact rule matches on. `EXACT_NUMBER` matches an E.164 phone
+ * number. `WHATSAPP_USERNAME` matches a WhatsApp username and applies to
+ * WhatsApp only.
+ */
 export enum PhoneRuleMatchType {
   EXACT_NUMBER = "exact_number",
+  WHATSAPP_USERNAME = "whatsapp_username",
 }
 
 /**
@@ -414,6 +419,11 @@ export interface PhoneIdentityContactRule {
   action: PhoneRuleAction;
   matchType: PhoneRuleMatchType;
   matchTarget: string;
+  /**
+   * On a WhatsApp username rule, the username now used by the person who had
+   * `matchTarget`. A block still applies to them; an allow does not.
+   */
+  renamedTo?: string | null;
   status: ContactRuleStatus;
   createdAt: Date;
   updatedAt: Date;
@@ -928,6 +938,7 @@ export interface RawPhoneIdentityContactRule {
   action: string;
   match_type: string;
   match_target: string;
+  renamed_to?: string | null;
   status?: string;
   created_at: string;
   updated_at: string;
@@ -1277,6 +1288,7 @@ export function parsePhoneIdentityContactRule(
     action: r.action as PhoneRuleAction,
     matchType: r.match_type as PhoneRuleMatchType,
     matchTarget: r.match_target,
+    renamedTo: r.renamed_to ?? null,
     status: (r.status as ContactRuleStatus) ?? ("active" as ContactRuleStatus),
     createdAt: new Date(r.created_at),
     updatedAt: new Date(r.updated_at),

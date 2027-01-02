@@ -373,6 +373,8 @@ class Contact:
     updated_at: datetime = field(default_factory=lambda: datetime.fromtimestamp(0))
     latest_memory: ContactMemorySummary | None = None
     slack_accounts: list[ContactSlackAccount] = field(default_factory=list)
+    whatsapp_usernames: list[str] = field(default_factory=list)
+    """WhatsApp usernames linked to this contact, without the ``@``. Read-only."""
 
     @classmethod
     def _from_dict(cls, d: dict[str, Any]) -> Contact:
@@ -401,6 +403,7 @@ class Contact:
                 workspace_id=a["workspace_id"], user_id=a["user_id"],
                 workspace_name=a.get("workspace_name"),
             ) for a in d.get("slack_accounts") or []],
+            whatsapp_usernames=list(d.get("whatsapp_usernames") or []),
             creation_source=ContactCreationSource(d.get("creation_source", "backfill")),
             review_status=ContactReviewStatus(d.get("review_status", "confirmed")),
             reviewed_at=_opt_datetime(d.get("reviewed_at")),
